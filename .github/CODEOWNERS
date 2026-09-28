@@ -1,0 +1,13 @@
+# Review routing. Replace @ARUN_GITHUB_USERNAME with Arun's GitHub handle.
+# Later rules take precedence over earlier ones.
+
+# Track A: application (Arun)
+*                                   @ARUN_GITHUB_USERNAME
+
+# Track B: fine-tuned audit LLM (Santosh)
+/audit-llm/                         @san-to-sh
+
+# Shared contract: both owners review
+/audit_core/assessor_contract.py    @san-to-sh @ARUN_GITHUB_USERNAME
+/tests/test_assessor_contract.py    @san-to-sh @ARUN_GITHUB_USERNAME
+/plan.md                            @san-to-sh @ARUN_GITHUB_USERNAME
