@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.env
+.envrc
+
+# Streamlit secrets never go in git
+.streamlit/secrets.toml
+
+# Local run state: uploaded files, SQLite metadata
+/.workpaper/
+
+.DS_Store
