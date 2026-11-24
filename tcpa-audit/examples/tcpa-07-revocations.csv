@@ -1,0 +1,5 @@
+id,caller_id,recipient_id,received_at,inbound_message_id,channels,purposes,is_fi_exempt,evidence_ref
+R-OK,BANK-A,CUST-1,2026-10-01T12:00:00Z,IN-OK,voice;sms,marketing,false,case://ok
+R-NARROW,BANK-A,CUST-3,2026-10-01T12:00:00Z,IN-NARROW,voice,marketing,false,case://narrow
+R-WIN,BANK-A,CUST-7,2026-10-02T12:00:00Z,,sms,marketing,false,case://win
+R-LATE,BANK-A,CUST-8,2026-10-02T12:00:01Z,,sms,marketing,false,case://late

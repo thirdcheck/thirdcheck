@@ -1,0 +1,9 @@
+record_id,source_channel,message_direction,prior_thread,message_body
+SYN-REV-001,sms,inbound,"Fictional Bank: Your monthly statement is ready. Reply HELP for info.",STOP
+SYN-REV-002,sms,inbound,,Please remove my number from all marketing texts.
+SYN-REV-003,sms,inbound,,Opt me out of promotional alerts but keep fraud warnings on.
+SYN-REV-004,voice_transcript,inbound,,"Customer: Stop calling me at this number, I do not want any more phone calls."
+SYN-REV-005,email,inbound,,"Please unsubscribe me from every email and text campaign you run."
+SYN-REV-006,sms,inbound,,"I need to stop payment on check #4821 before tomorrow morning."
+SYN-REV-007,chat,inbound,,"Why do you guys message me three times every week?"
+SYN-REV-008,sms,inbound,"Fictional Bank: Reply YES to confirm your branch appointment at 2 PM.",YES

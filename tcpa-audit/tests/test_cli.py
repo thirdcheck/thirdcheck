@@ -20,8 +20,8 @@ class CliTests(unittest.TestCase):
     def test_catalog_and_detail(self):
         code, stdout, _ = self.invoke(["catalog", "--implemented", "--json"])
         self.assertEqual(code, 0)
-        self.assertEqual(len(json.loads(stdout)), 5)
-        code, stdout, _ = self.invoke(["show", "TCPA-17"])
+        self.assertEqual(len(json.loads(stdout)), 25)
+        code, stdout, _ = self.invoke(["show", "TCPA-01"])
         self.assertEqual(json.loads(stdout)["implementation"], "procedure_only")
 
     def test_end_to_end_writes_reconciled_report_and_unexecuted_tests(self):
@@ -38,10 +38,11 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("5 have potential exceptions", stdout)
             report = json.loads((Path(temp) / "audit.json").read_text())
-            self.assertEqual(len(report["results"]), 40)
+            self.assertEqual(len(report["results"]), 43)
             markdown = (Path(temp) / "audit.md").read_text()
             self.assertIn("NOT_EXECUTED", markdown)
             self.assertIn("INSUFFICIENT_DATA", markdown)
+            self.assertIn("Subject type", markdown)
             self.assertIn(report["input_sha256"], markdown)
 
     def test_invalid_json_never_writes_success_report(self):
@@ -76,6 +77,45 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("overwrite", stderr)
             self.assertEqual(path.read_text(), original)
+
+    def test_reproduce_matches_saved_dispositions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            code, _, _ = self.invoke(
+                [
+                    "run",
+                    "--input",
+                    str(ROOT / "examples/tcpa-bank.json"),
+                    "--output",
+                    str(output),
+                ]
+            )
+            self.assertEqual(code, 0)
+            code, stdout, _ = self.invoke(
+                [
+                    "reproduce",
+                    "--input",
+                    str(ROOT / "examples/tcpa-bank.json"),
+                    "--report",
+                    str(output / "audit.json"),
+                ]
+            )
+            self.assertEqual(code, 0)
+            self.assertIn("matched", stdout)
+            report = json.loads((output / "audit.json").read_text())
+            report["results"][0]["status"] = "REVIEW_REQUIRED"
+            (output / "audit.json").write_text(json.dumps(report))
+            code, _, stderr = self.invoke(
+                [
+                    "reproduce",
+                    "--input",
+                    str(ROOT / "examples/tcpa-bank.json"),
+                    "--report",
+                    str(output / "audit.json"),
+                ]
+            )
+            self.assertEqual(code, 2)
+            self.assertIn("do not match", stderr)
 
 
 if __name__ == "__main__":

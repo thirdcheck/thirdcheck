@@ -11,13 +11,14 @@ import json
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .catalog import load_catalog
-
-
-class EvidenceIssue(ValueError):
-    """A record cannot support a reliable analytical disposition."""
+from .tables import TABLES, VIRTUAL_COMPLETENESS
+from .temporal import EvidenceIssue, instant, interval, text_field, zone
+from .wave1 import WAVE1_EXECUTORS
+from .wave2 import WAVE2_EXECUTORS
+from .wave3 import WAVE3_EXECUTORS
+from .wave4 import WAVE4_EXECUTORS
 
 
 def digest(value: object) -> str:
@@ -26,33 +27,6 @@ def digest(value: object) -> str:
             value, sort_keys=True, separators=(",", ":"), allow_nan=False
         ).encode()
     ).hexdigest()
-
-
-def text_field(row: dict, key: str) -> str:
-    value = row.get(key)
-    if not isinstance(value, str) or not value.strip():
-        raise EvidenceIssue(f"Missing or invalid {key}")
-    return value
-
-
-def instant(value: object) -> datetime:
-    if not isinstance(value, str):
-        raise EvidenceIssue("Timestamp must be an ISO 8601 string with a UTC offset")
-    try:
-        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise EvidenceIssue("Invalid ISO 8601 timestamp") from exc
-    if result.tzinfo is None or result.utcoffset() is None:
-        raise EvidenceIssue("Naive timestamp: UTC offset required")
-    return result.astimezone(timezone.utc)
-
-
-def interval(row: dict) -> tuple[datetime, datetime | None]:
-    start = instant(row.get("valid_from"))
-    end = instant(row["valid_to"]) if row.get("valid_to") is not None else None
-    if end is not None and end <= start:
-        raise EvidenceIssue("Invalid interval: valid_to must follow valid_from")
-    return start, end
 
 
 def scope_matches(row: dict, contact: dict) -> bool:
@@ -76,13 +50,30 @@ def outcome(status: str, reason: str, refs: list[str] | None = None) -> dict:
     return {"status": status, "reason": reason, "evidence_refs": refs or []}
 
 
+def test_parameters(test: dict) -> dict:
+    return {
+        key: spec["value"]
+        for key, spec in test.get("parameters", {}).items()
+        if isinstance(spec, dict) and "value" in spec
+    }
+
+
+def resolve_executor(test: dict, at_date: date) -> str | None:
+    variants = test.get("executor_variants")
+    if not variants:
+        return test.get("executor")
+    for variant in variants:
+        v_from = date.fromisoformat(variant["from"])
+        v_through = date.fromisoformat(variant["through"])
+        if v_from <= at_date <= v_through:
+            return variant.get("executor")
+    return None
+
+
 def calling_hours(contact: dict, at: datetime, context: dict) -> dict:
-    zone = text_field(contact, "recipient_timezone")
+    tz_name = text_field(contact, "recipient_timezone")
     ref = text_field(contact, "timezone_evidence_ref")
-    try:
-        local = at.astimezone(ZoneInfo(zone))
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise EvidenceIssue("Unknown IANA recipient timezone") from exc
+    local = at.astimezone(zone(tz_name))
     outside = local.time() < time(8) or local.time() > time(21)
     return outcome(
         "POTENTIAL_EXCEPTION" if outside else "NO_EXCEPTION",
@@ -231,10 +222,17 @@ EXECUTORS = {
     "dnc_freshness": dnc_freshness,
 }
 
+UNIT_EXECUTORS = {
+    **WAVE1_EXECUTORS,
+    **WAVE2_EXECUTORS,
+    **WAVE3_EXECUTORS,
+    **WAVE4_EXECUTORS,
+}
+
 
 def prepare(bundle: dict) -> dict:
-    if not isinstance(bundle, dict) or bundle.get("schema_version") != "1.0":
-        raise ValueError("Evidence bundle requires schema_version '1.0'")
+    if not isinstance(bundle, dict) or bundle.get("schema_version") not in {"1.0", "1.1"}:
+        raise ValueError("Evidence bundle requires schema_version '1.0' or '1.1'")
     if not isinstance(bundle.get("communications"), list):
         raise ValueError("communications must be a list")
     if not isinstance(bundle.get("completeness", {}), dict):
@@ -244,35 +242,64 @@ def prepare(bundle: dict) -> dict:
             raise ValueError(f"Invalid completeness declaration for {name}")
         if declaration.get("complete") is True:
             text_field(declaration, "evidence_ref")
-            if name not in bundle:
+            required_table = VIRTUAL_COMPLETENESS.get(name, name)
+            if required_table not in bundle:
                 raise ValueError(f"{name} declared complete but table is absent")
-    context = {"bundle": bundle}
-    contacts = set()
-    for table in ("communications", "consents", "suppressions", "dnc_checks"):
+    context: dict = {"bundle": bundle}
+    primary_keys: dict[str, set[str]] = {}
+    for table, spec in TABLES.items():
         rows = bundle.get(table, [])
         if not isinstance(rows, list):
             raise ValueError(f"{table} must be a list")
-        ids = set()
-        index = defaultdict(list)
+        ids: set[str] = set()
+        index: dict = defaultdict(list)
+        pk_field = spec["primary_key"]
         for row in rows:
             if not isinstance(row, dict):
                 raise ValueError(f"{table}: every row must be an object")
-            identifier = text_field(row, "id")
+            identifier = text_field(row, pk_field)
             if identifier in ids:
-                raise ValueError(f"Duplicate id in {table}: {identifier}")
+                raise ValueError(f"Duplicate {pk_field} in {table}: {identifier}")
             ids.add(identifier)
-            if table == "communications":
-                contacts.add(identifier)
-            elif table == "dnc_checks":
-                key = text_field(row, "contact_id")
-                if key not in contacts:
-                    raise ValueError("dnc_checks contains an orphan contact_id")
+            for fk_field, parent_table in spec["foreign_keys"]:
+                fk_value = text_field(row, fk_field)
+                if fk_value not in primary_keys.get(parent_table, set()):
+                    raise ValueError(f"{table} contains an orphan {fk_field}")
+            index_by = spec["index_by"]
+            if index_by is not None:
+                if len(index_by) == 1:
+                    key = text_field(row, index_by[0])
+                else:
+                    key = tuple(text_field(row, k) for k in index_by)
                 index[key].append(row)
-            else:
-                key = (text_field(row, "caller_id"), text_field(row, "recipient_id"))
-                index[key].append(row)
+        primary_keys[table] = ids
         context[table] = index
     return context
+
+
+def _sort_tests(checks: list[dict]) -> list[dict]:
+    """Order tests topologically by depends_on while preserving catalog order."""
+    by_id = {t["id"]: t for t in checks}
+    ordered: list[dict] = []
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(test_id: str) -> None:
+        if test_id in visited:
+            return
+        if test_id in visiting:
+            raise ValueError(f"Cyclic test dependency involving {test_id}")
+        visiting.add(test_id)
+        for dep in by_id[test_id].get("depends_on", []):
+            if dep in by_id:
+                visit(dep)
+        visiting.remove(test_id)
+        visited.add(test_id)
+        ordered.append(by_id[test_id])
+
+    for test in checks:
+        visit(test["id"])
+    return ordered
 
 
 def assess(contact: dict, test: dict, context: dict, first: date, last: date) -> dict:
@@ -304,7 +331,12 @@ def assess(contact: dict, test: dict, context: dict, first: date, last: date) ->
                 "Excluded by an evidenced applicability decision",
                 [scope_ref],
             )
-        result = EXECUTORS[test["executor"]](contact, at, context)
+        executor_name = resolve_executor(test, at.date())
+        if not executor_name:
+            raise EvidenceIssue(
+                f"{test['id']}: no effective-dated executor variant for {at.date().isoformat()}"
+            )
+        result = EXECUTORS[executor_name](contact, at, context)
         result["evidence_refs"] = [scope_ref] + result["evidence_refs"]
         return result
     except (EvidenceIssue, TypeError, KeyError) as exc:
@@ -315,13 +347,14 @@ def assess(contact: dict, test: dict, context: dict, first: date, last: date) ->
 def run_audit(
     bundle: dict, regulation: str = "tcpa", test_ids: list[str] | None = None
 ) -> dict:
-    """Return JSON-serializable evidence results for every supplied contact.
+    """Return JSON-serializable evidence results for every supplied subject.
 
     Structural ambiguity (e.g. duplicate IDs) raises ValueError. Record-level
     missing facts produce INSUFFICIENT_DATA. No network or AI calls are made.
     """
     pack = load_catalog(regulation)
     context = prepare(bundle)
+    context["pack"] = pack
     first = date.fromisoformat(pack["supported_event_dates"]["from"])
     last = date.fromisoformat(pack["supported_event_dates"]["through"])
     contacts = bundle["communications"]
@@ -340,16 +373,41 @@ def run_audit(
         if len(set(test_ids)) != len(test_ids):
             raise ValueError("Duplicate selected test ID")
         checks = [test for test in checks if test["id"] in test_ids]
+
+    ordered_checks = _sort_tests(checks)
+    results_by_test: dict[str, list[dict]] = {}
+    context["prior_results"] = results_by_test
+
+    for test in ordered_checks:
+        unit = test.get("unit", "communication")
+        test_results: list[dict] = []
+        if unit == "communication":
+            for contact in contacts:
+                result = assess(contact, test, context, first, last)
+                refs = result["evidence_refs"]
+                if isinstance(contact.get("evidence_ref"), str) and contact["evidence_ref"]:
+                    refs.insert(0, contact["evidence_ref"])
+                test_results.append(
+                    {
+                        "test_id": test["id"],
+                        "subject_type": "communication",
+                        "subject_id": contact["id"],
+                        "contact_id": contact["id"],
+                        **result,
+                    }
+                )
+        else:
+            executor_name = test.get("executor")
+            for item in UNIT_EXECUTORS[executor_name](
+                test, context, first, last, test_parameters(test)
+            ):
+                test_results.append({"test_id": test["id"], **item})
+        results_by_test[test["id"]] = test_results
+
     results = []
-    for contact in contacts:
-        for test in checks:
-            result = assess(contact, test, context, first, last)
-            refs = result["evidence_refs"]
-            if isinstance(contact.get("evidence_ref"), str) and contact["evidence_ref"]:
-                refs.insert(0, contact["evidence_ref"])
-            results.append(
-                {"test_id": test["id"], "contact_id": contact["id"], **result}
-            )
+    for test in checks:
+        results.extend(results_by_test.get(test["id"], []))
+
     reconciliation = bundle.get("reconciliation", {})
     if not isinstance(reconciliation, dict):
         raise ValueError("reconciliation must be an object")
@@ -373,29 +431,36 @@ def run_audit(
         "REVIEW_REQUIRED",
         "NOT_APPLICABLE",
     )
+    selected_ids = {t["id"] for t in checks}
     for test in pack["tests"]:
-        counts = Counter(r["status"] for r in results if r["test_id"] == test["id"])
-        denominator = len(contacts) - counts["NOT_APPLICABLE"]
+        unit = test.get("unit", "communication")
+        t_results = [r for r in results if r["test_id"] == test["id"]]
+        counts = Counter(r["status"] for r in t_results)
+        if unit == "communication":
+            executed = test["id"] in selected_ids and bool(contacts)
+            denominator = len(contacts) - counts["NOT_APPLICABLE"]
+        else:
+            executed = test["id"] in selected_ids and bool(t_results)
+            denominator = len(t_results) - counts["NOT_APPLICABLE"]
         assessed = counts["NO_EXCEPTION"] + counts["POTENTIAL_EXCEPTION"]
         coverage.append(
             {
                 "test_id": test["id"],
                 "title": test["title"],
-                "execution": "EXECUTED"
-                if test in checks and contacts
-                else "NOT_EXECUTED",
+                "unit": unit,
+                "execution": "EXECUTED" if executed else "NOT_EXECUTED",
                 "counts": {key: counts[key] for key in statuses},
                 "assessment_coverage": assessed / denominator
-                if test in checks and denominator
+                if executed and denominator
                 else None,
             }
         )
     code_hash = hashlib.sha256()
-    for filename in ("__init__.py", "catalog.py", "engine.py", "cli.py"):
-        code_hash.update(filename.encode())
-        code_hash.update(Path(__file__).with_name(filename).read_bytes())
+    for path in sorted(Path(__file__).parent.glob("*.py"), key=lambda p: p.name):
+        code_hash.update(path.name.encode())
+        code_hash.update(path.read_bytes())
     return {
-        "report_schema_version": "1.0",
+        "report_schema_version": "1.1",
         "package_version": "0.1.0",
         "pack_version": pack["version"],
         "regulation": pack["regulation"],
@@ -417,7 +482,12 @@ def run_audit(
         },
         "summary": dict(Counter(r["status"] for r in results)),
         "unique_contacts_with_potential_exceptions": len(
-            {r["contact_id"] for r in results if r["status"] == "POTENTIAL_EXCEPTION"}
+            {
+                r["contact_id"]
+                for r in results
+                if r.get("subject_type", "communication") == "communication"
+                and r["status"] == "POTENTIAL_EXCEPTION"
+            }
         ),
         "coverage": coverage,
         "results": results,

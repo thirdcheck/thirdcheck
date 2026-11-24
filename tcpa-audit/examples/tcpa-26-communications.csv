@@ -1,0 +1,2 @@
+id,caller_id,recipient_id,channel,purpose,occurred_at,evidence_ref
+C-1,BANK-A,CUST-1,voice,marketing,2026-10-15T15:00:00Z,call://1

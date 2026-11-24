@@ -5,32 +5,32 @@ Proposed procedures for bank internal audit. Sources researched November 2, 2026
 | ID | Audit test | Automation approach | Full-population potential | Software |
 |---|---|---|---|---|
 | TCPA-01 | Scope and legal applicability | manual | Human judgment | procedure_only |
-| TCPA-02 | Population completeness and accuracy | hybrid | Full population candidate | procedure_only |
-| TCPA-03 | Purpose and technology classification | hybrid | Population screening plus review | procedure_only |
+| TCPA-02 | Population completeness and accuracy | hybrid | Full population candidate | implemented |
+| TCPA-03 | Purpose and technology classification | hybrid | Population screening plus review | implemented |
 | TCPA-04 | Prior consent evidence and timing | hybrid | Full population candidate | implemented |
-| TCPA-05 | Consent disclosure and signature review | hybrid | Population screening plus review | procedure_only |
-| TCPA-06 | Lead and consent provenance | hybrid | Full population candidate | procedure_only |
-| TCPA-07 | Revocation intake and recognition | hybrid | Population screening plus review | procedure_only |
-| TCPA-08 | Revocation processing timeliness | hybrid | Full population candidate | procedure_only |
+| TCPA-05 | Consent disclosure and signature review | hybrid | Population screening plus review | implemented |
+| TCPA-06 | Lead and consent provenance | hybrid | Full population candidate | implemented |
+| TCPA-07 | Revocation intake and recognition | hybrid | Population screening plus review | implemented |
+| TCPA-08 | Revocation processing timeliness | hybrid | Full population candidate | implemented |
 | TCPA-09 | Contacts after effective suppression | deterministic | Full population candidate | implemented |
 | TCPA-10 | National do-not-call screening | hybrid | Full population candidate | implemented |
 | TCPA-11 | National registry snapshot freshness | deterministic | Full population candidate | implemented |
-| TCPA-12 | Internal do-not-call history and scope | hybrid | Full population candidate | procedure_only |
+| TCPA-12 | Internal do-not-call history and scope | hybrid | Full population candidate | implemented |
 | TCPA-13 | Recipient-local contact hours | deterministic | Full population candidate | implemented |
-| TCPA-14 | Caller identification and callback | hybrid | Population screening plus review | procedure_only |
-| TCPA-15 | Interactive opt-out operation | hybrid | Population screening plus review | procedure_only |
-| TCPA-16 | Residential exempt-message conditions | hybrid | Full population candidate | procedure_only |
-| TCPA-17 | Financial-institution exempt-message eligibility | hybrid | Population screening plus review | procedure_only |
-| TCPA-18 | Financial-institution exempt-message frequency | hybrid | Full population candidate | procedure_only |
-| TCPA-19 | Financial-institution exempt-message opt-outs | hybrid | Full population candidate | procedure_only |
-| TCPA-20 | Reassigned-number risk and evidence | hybrid | Full population candidate | procedure_only |
-| TCPA-21 | Abandonment and connection latency | hybrid | Full population candidate | procedure_only |
-| TCPA-22 | Unanswered calls and multiline dialing | hybrid | Full population candidate | procedure_only |
-| TCPA-23 | Fax advertising | hybrid | Population screening plus review | procedure_only |
+| TCPA-14 | Caller identification and callback | hybrid | Population screening plus review | implemented |
+| TCPA-15 | Interactive opt-out operation | hybrid | Population screening plus review | implemented |
+| TCPA-16 | Residential exempt-message conditions | hybrid | Full population candidate | implemented |
+| TCPA-17 | Financial-institution exempt-message eligibility | hybrid | Population screening plus review | implemented |
+| TCPA-18 | Financial-institution exempt-message frequency | hybrid | Full population candidate | implemented |
+| TCPA-19 | Financial-institution exempt-message opt-outs | hybrid | Full population candidate | implemented |
+| TCPA-20 | Reassigned-number risk and evidence | hybrid | Full population candidate | implemented |
+| TCPA-21 | Abandonment and connection latency | hybrid | Full population candidate | implemented |
+| TCPA-22 | Unanswered calls and multiline dialing | hybrid | Full population candidate | implemented |
+| TCPA-23 | Fax advertising | hybrid | Population screening plus review | implemented |
 | TCPA-24 | Policy and staff readiness | manual | Human judgment | procedure_only |
-| TCPA-25 | Third-party operating controls | hybrid | Population screening plus review | procedure_only |
-| TCPA-26 | Complaint and remediation feedback | hybrid | Population screening plus review | procedure_only |
-| TCPA-27 | Evidence retention and integrity | hybrid | Population screening plus review | procedure_only |
+| TCPA-25 | Third-party operating controls | hybrid | Population screening plus review | implemented |
+| TCPA-26 | Complaint and remediation feedback | hybrid | Population screening plus review | implemented |
+| TCPA-27 | Evidence retention and integrity | hybrid | Population screening plus review | implemented |
 | TCPA-28 | Legal change and state overlays | manual | Human judgment | procedure_only |
 | TCPA-29 | Finding validation and audit reporting | manual | Human judgment | procedure_only |
 
@@ -58,13 +58,13 @@ Establish a defensible denominator before interpreting analytical results.
 
 **Applies to:** All in-scope communication attempts, including failed and vendor-originated attempts.
 
-**Data:** carrier_totals, dialer_exports, vendor_exports, source_reconciliation, extract_queries
+**Data:** communications, control_totals, completeness.control_totals
 
 1. Reconcile counts by source, entity, day and channel to independent control totals.
 2. Trace selected source events forward and analytical records backward; test duplicates and cutoff.
 3. Resolve missing partitions and verify joins before claiming population coverage.
 
-**Automation boundary:** The runner compares a supplied total only; matching counts do not prove completeness or accuracy.
+**Automation boundary:** The runner compares supplied partition control totals, duplicate natural keys, and extract cutoff; matching counts do not prove source completeness or accuracy.
 
 **Mapping:** Audit methodology supporting the engagement; no standalone TCPA mandate claimed
 
@@ -82,7 +82,7 @@ Validate classifications used to determine each communication’s obligations.
 2. Review message content for mixed marketing and servicing purposes.
 3. Challenge AI-suggested classifications against source recordings and approved legal criteria.
 
-**Automation boundary:** AI-generated human voices fall within the artificial-voice interpretation; ATDS is a separate legal and technical question.
+**Automation boundary:** The check compares recorded purpose and technology with the campaign register and an approved purpose label. It does not decide ATDS status or replace a recording review.
 
 **Mapping:** Facebook v. Duguid; FCC 24-17
 
@@ -118,7 +118,7 @@ Assess whether the consent artifact supports the recorded permission.
 2. Inspect the disclosure, authorization, number and signature evidence against approved criteria.
 3. Reperform the journey and evaluate presentation, optionality and version linkage.
 
-**Automation boundary:** Text extraction can locate clauses; reviewer judgment is needed for meaning, conspicuousness and authenticity.
+**Automation boundary:** The check links each consent to a form version effective at valid_from and, for written consent, a signature at or before valid_from. It does not judge meaning, conspicuousness, or authenticity.
 
 **Mapping:** 47 CFR 64.1200(f)(9)
 
@@ -136,7 +136,7 @@ Trace purchased leads to evidence supporting the permission relied on by the ban
 2. Reconcile vendor claims to bank records and investigate missing chains.
 3. Review permissions using the operative rule; do not impose the vacated one-to-one amendment.
 
-**Automation boundary:** Provenance controls are proposed audit procedures, not a separate statutory lead-record schema.
+**Automation boundary:** The check traces lead-sourced consents to a capture artifact and reconciles batch counts. It does not apply the vacated one-to-one consent amendment.
 
 **Mapping:** 47 CFR 64.1200(f)(9)
 
@@ -154,7 +154,7 @@ Assess whether consumer requests enter the correct suppression workflow.
 2. Join inbound requests to recorded cases, including unstructured language.
 3. Review recognition failures against the event-date regime and preserve disputed requests.
 
-**Automation boundary:** Pre-November 25 methodology differs from the published later regime; no universal keyword-only validity rule.
+**Automation boundary:** The runner joins an approved revocation label to a recorded case. It does not decide whether unstructured language is a valid revocation. Events after 2026-11-24 need a new pack.
 
 **Mapping:** 47 CFR 64.1200(a)(10)-(11); applicable orders
 
@@ -172,7 +172,7 @@ Compare request receipt, required action and actual propagation across systems.
 2. Calculate elapsed processing time and compare all destination systems.
 3. Review delays even within an outer limit; investigate pending requests and subsequent contacts.
 
-**Automation boundary:** A ten-business-day outer limit is not permission to call for ten days; financial-institution exemptions need separate treatment.
+**Automation boundary:** The runner counts business days against the 10-day outer bound. That bound is not permission to keep calling. Financial-institution exempt requests are scored by TCPA-19.
 
 **Mapping:** 47 CFR 64.1200(a)(10), (d)(3); FCC 24-24
 
@@ -244,7 +244,7 @@ Validate completeness, durability and entity scope of internal suppression histo
 2. Check deletions, overrides and entity mappings against approved requirements.
 3. Review retained history and link active intervals to the suppression contact test.
 
-**Automation boundary:** Existing customer status must not be used as a blanket override of an internal request.
+**Automation boundary:** The runner flags unapproved endings, missing affiliate coverage, and lossy migrations. Existing-customer status is never an approved end reason.
 
 **Mapping:** 47 CFR 64.1200(d)(3), (5), (6)
 
@@ -280,7 +280,7 @@ Verify identity and callback details in delivered communications.
 2. Call back test numbers and validate routing to the responsible entity.
 3. Review timing, clarity and variation across vendors.
 
-**Automation boundary:** Transcription can assist indexing but cannot alone establish what recipients heard.
+**Automation boundary:** The engine checks that each supplied number token is registered to the caller at the contact time and that the variant disclosure review is approved. It does not establish what the recipient heard or whether a callback is answered.
 
 **Mapping:** 47 CFR 64.1200(b)(1)-(2), (d)(4)
 
@@ -298,7 +298,7 @@ Validate that the opt-out path operates through to suppression.
 2. Trigger the opt-out and trace the event through all downstream systems.
 3. Inspect timing, termination and callback paths against the approved script requirements.
 
-**Automation boundary:** End-to-end operational behavior needs functional testing, not just a template scan.
+**Automation boundary:** The engine traces an opt-out keypress to a suppression that starts within the configured delay and a call end within the configured window. It does not place test calls. The 5-second and 60-second values are engagement parameters, not a statutory grace period.
 
 **Mapping:** 47 CFR 64.1200(b)(3)
 
@@ -316,7 +316,7 @@ Assess the conditions for each relied-upon residential exemption.
 2. Aggregate contacts using its required unit and period.
 3. Inspect content and opt-out evidence; investigate exceeded conditions.
 
-**Automation boundary:** No single frequency rule applies to every exemption.
+**Automation boundary:** The engine counts messages against each approved register row. It does not decide which exemptions are valid, and later opt-out contacts stay with TCPA-09.
 
 **Mapping:** 47 CFR 64.1200(a)(3)
 
@@ -334,7 +334,7 @@ Test the bank’s claimed exemption for particular wireless notifications.
 2. Trace the recipient number source and verify delivery and charging conditions.
 3. Inspect content for incompatible purposes and resolve unsupported exemption claims.
 
-**Automation boundary:** Ordinary servicing and collections are not blanket bank exemptions. Number-source provisions change November 25, 2026.
+**Automation boundary:** The engine checks the supplied event, number source, charging flag, and approved purpose label. It does not decide the exemption. Number-source provisions change on November 25, 2026, which is outside this pack.
 
 **Mapping:** 47 CFR 64.1200(a)(9)(iii)
 
@@ -352,7 +352,7 @@ Test event/account message aggregation for the relied-upon exemption.
 2. Assess the three-message, three-day event/account limit under approved window semantics.
 3. Inspect split or reused event identifiers and contacts near period boundaries.
 
-**Automation boundary:** Requires lookback/lookahead evidence; this is not a general TCPA cap on all bank calls.
+**Automation boundary:** The engine counts exempt messages in the configured window. Exactly three is not an exception. A window that crosses the extract period without lookback or lookahead completeness is review required. This is not a cap on all bank calls.
 
 **Mapping:** 47 CFR 64.1200(a)(9)(iii)(F)
 
@@ -370,7 +370,7 @@ Validate immediate opt-out handling for the relied-upon exemption.
 2. Trace immediate suppression and cancel pending deliveries where required.
 3. Investigate subsequent messages across all covered systems.
 
-**Automation boundary:** Do not substitute the general outer processing limit for this exemption condition.
+**Automation boundary:** The runner flags later exempt messages and uncancelled queue items. Do not substitute the general 10-business-day limit for this condition.
 
 **Mapping:** 47 CFR 64.1200(a)(9)(iii)(G)-(H)
 
@@ -388,7 +388,7 @@ Review reliance on a number that may no longer reach the consenting recipient.
 2. Investigate yes and no-data results and corroborating wrong-party complaints.
 3. Assess the full safe-harbor evidence; a no response alone is not a compliance opinion.
 
-**Automation boundary:** RND responses concern permanent disconnection history; a query is not a universal pre-call statutory mandate.
+**Automation boundary:** A yes response is a potential exception. no_data, a missing query, or an input date after the consent date is review required. A no response is only one safe-harbor element. A query is not a universal pre-call mandate.
 
 **Mapping:** 47 CFR 64.1200(m); DA 20-423
 
@@ -406,7 +406,7 @@ Review campaign-level abandoned-call calculations and supporting classifications
 2. Recompute abandoned-call measures and trace exclusions.
 3. Inspect fallback messages and near-threshold campaigns under current criteria.
 
-**Automation boundary:** Do not use all dial attempts as the denominator; validate operative requirements for the audit date.
+**Automation boundary:** The engine recomputes the live-answer abandonment rate by campaign period and flags abandoned calls with no fallback message. It does not validate live-answer classification. A rate within 0.5 points of 3% is called out and is not itself an exception.
 
 **Mapping:** 47 CFR 64.1200(a)(7)
 
@@ -424,7 +424,7 @@ Inspect dialer event timing and restricted simultaneous dialing.
 2. Compare observed settings and events with approved criteria.
 3. Reperform identified failures in a controlled environment.
 
-**Automation boundary:** Requires reliable event telemetry; vendor configuration screenshots alone are insufficient.
+**Automation boundary:** The engine flags unanswered calls disconnected before 15 seconds and overlapping attempts in one business line group. It does not count rings. Reperformance stays with the reviewer.
 
 **Mapping:** 47 CFR 64.1200(a)(5)-(6)
 
@@ -442,7 +442,7 @@ Assess fax advertising permissions, notices and opt-out workflows.
 2. Inspect permission or exemption evidence and delivered notice images.
 3. Trace opt-outs to suppression and investigate later transmissions.
 
-**Automation boundary:** No fax executor is included; do not silently exclude fax from a TCPA scope assessment.
+**Automation boundary:** The check looks for an approved fax permission and a later fax opt-out. It does not read the notice image or decide whether fax belongs in the engagement.
 
 **Mapping:** 47 USC 227(b)(1)(C); 47 CFR 64.1200(a)(4)
 
@@ -478,7 +478,7 @@ Verify that outsourced communications remain covered by the bank’s audit evide
 2. Trace permissions and suppression changes across system boundaries.
 3. Challenge exclusions in vendor reports and independently reperform critical controls.
 
-**Automation boundary:** A vendor certification does not replace testing the bank’s communication population.
+**Automation boundary:** The check compares vendor IDs with the inventory and flags suppression acknowledgements after valid_from. It does not test vendor report exclusions.
 
 **Mapping:** Control design supporting 47 CFR 64.1200(d)(3)
 
@@ -496,7 +496,7 @@ Use complaints and prior findings to challenge analytical false negatives.
 2. Investigate cases not detected by automated checks and update mappings.
 3. Validate corrective actions and retest affected populations.
 
-**Automation boundary:** Complaint counts are risk indicators, not a direct estimate of legal violations.
+**Automation boundary:** The check asks whether a linked complaint's mapped tests all returned no exception. It does not estimate a violation rate or close remediation.
 
 **Mapping:** Audit methodology; no standalone TCPA complaint workflow mandate claimed
 
@@ -514,7 +514,7 @@ Ensure reviewers can reproduce conclusions and recover supporting records.
 2. Recover historical artifacts and test permissions and deletion controls.
 3. Reproduce selected findings using original extracts and pinned software.
 
-**Automation boundary:** There is no single retention duration for every TCPA-related artifact.
+**Automation boundary:** The check compares recorded and observed hashes and deletion dates with the retention schedule. It does not test access control, and it does not read file paths.
 
 **Mapping:** 47 CFR 64.1200(d)(6); other retention controls are audit methodology
 

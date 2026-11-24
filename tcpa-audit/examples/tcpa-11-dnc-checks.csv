@@ -1,0 +1,5 @@
+﻿id,contact_id,snapshot_at,checked_at,evidence_ref
+DNC-1,C001,2026-10-01T00:00:00Z,2026-10-15T12:00:00Z,synthetic://dnc/1
+DNC-2,C002,2026-09-14T18:00:00Z,2026-10-15T12:00:00Z,synthetic://dnc/2
+DNC-3,C003,2026-09-01T00:00:00Z,2026-10-15T12:00:00Z,synthetic://dnc/3
+DNC-4,C004,2026-10-01T00:00:00Z,2026-10-16T00:00:00Z,synthetic://dnc/4

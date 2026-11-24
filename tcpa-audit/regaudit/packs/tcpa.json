@@ -1,15 +1,15 @@
 {
   "regulation": "TCPA",
   "jurisdiction": "US federal",
-  "version": "2026.11.02-alpha.1",
-  "reviewed_on": "2026-11-02",
+  "version": "2026.11.24-alpha.5",
+  "reviewed_on": "2026-11-24",
   "supported_event_dates": {
     "from": "2026-01-06",
     "through": "2026-11-24"
   },
   "status": "Research prototype; engagement legal approval required",
   "audience": "Bank and financial-services internal audit",
-  "coverage": "29 proposed audit procedures; 5 implemented metadata analytics. Not an exhaustive legal inventory.",
+  "coverage": "29 proposed audit procedures; 25 implemented metadata analytics. Not an exhaustive legal inventory.",
   "known_changes": [
     {
       "effective_date": "2026-11-25",
@@ -19,13 +19,13 @@
   ],
   "sources": {
     "CFR": {
-      "title": "47 CFR 64.1200 \u2014 Delivery restrictions",
+      "title": "47 CFR 64.1200 — Delivery restrictions",
       "url": "https://www.ecfr.gov/current/title-47/section-64.1200",
       "kind": "regulation",
       "checked_on": "2026-11-02"
     },
     "USC": {
-      "title": "47 USC 227 \u2014 Restrictions on use of telephone equipment",
+      "title": "47 USC 227 — Restrictions on use of telephone equipment",
       "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title47/html/USCODE-2024-title47-chap5-subchapII-partI-sec227.htm",
       "kind": "statute",
       "checked_on": "2026-11-02"
@@ -37,37 +37,37 @@
       "checked_on": "2026-11-02"
     },
     "AI_VOICE": {
-      "title": "FCC 24-17 \u2014 Artificial voice ruling",
+      "title": "FCC 24-17 — Artificial voice ruling",
       "url": "https://docs.fcc.gov/public/attachments/FCC-24-17A1.pdf",
       "kind": "declaratory_ruling",
       "checked_on": "2026-11-02"
     },
     "REVOCATION": {
-      "title": "FCC 24-24 \u2014 Consent revocation",
+      "title": "FCC 24-24 — Consent revocation",
       "url": "https://docs.fcc.gov/public/attachments/FCC-24-24A1.pdf",
       "kind": "order",
       "checked_on": "2026-11-02"
     },
     "WAIVER": {
-      "title": "DA 26-12 \u2014 Limited revocation waiver",
+      "title": "DA 26-12 — Limited revocation waiver",
       "url": "https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf",
       "kind": "waiver",
       "checked_on": "2026-11-02"
     },
     "NOVEMBER_2026": {
-      "title": "2026-21821 \u2014 Rule effective November 25, 2026",
+      "title": "2026-21821 — Rule effective November 25, 2026",
       "url": "https://www.govinfo.gov/content/pkg/FR-2026-10-26/html/2026-21821.htm",
       "kind": "final_rule",
       "checked_on": "2026-11-02"
     },
     "VACATUR": {
-      "title": "DA 25-621 \u2014 Restore consent definition following vacatur",
+      "title": "DA 25-621 — Restore consent definition following vacatur",
       "url": "https://docs.fcc.gov/public/attachments/DA-25-621A1.pdf",
       "kind": "order",
       "checked_on": "2026-11-02"
     },
     "RND": {
-      "title": "DA 20-423 \u2014 Reassigned Numbers Database responses",
+      "title": "DA 20-423 — Reassigned Numbers Database responses",
       "url": "https://docs.fcc.gov/public/attachments/DA-20-423A1_Rcd.pdf",
       "kind": "public_notice",
       "checked_on": "2026-11-02"
@@ -90,9 +90,10 @@
         "legal_interpretation_memo"
       ],
       "steps": [
-        "Inventory bank, affiliates and vendors; map legal caller and seller identities.",
-        "Segment voice, SMS, fax, purpose, line type and technology; document unknowns.",
-        "Approve event-date applicability and exemption decisions with evidence for each test."
+        "Inventory legal entities, affiliates, vendors, products, and campaigns, and map each caller ID to a legal entity. A caller with no mapping stays unresolved.",
+        "For every procedure, count communications with an evidenced yes decision, an evidenced no decision, and unknown or blank applicability.",
+        "Do not treat a procedure as scoped when it has zero evidenced yes or no decisions. Unknown is not a no.",
+        "Record the rationale for each exemption and for excluding fax, a business line, or a vendor. An automated-dialer label or a customer relationship does not decide applicability."
       ],
       "full_population_feasibility": "Human judgment",
       "limitation": "Applicability cannot be inferred from an automated-dialer label or a customer relationship alone.",
@@ -113,16 +114,32 @@
       "title": "Population completeness and accuracy",
       "area": "data",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "partition_reconciliation",
+      "unit": "partition",
+      "parameters": {
+        "partition_timezone": {
+          "value": "UTC",
+          "unit": "iana_timezone",
+          "source_id": "USC",
+          "provision": "Audit methodology: consistent day-bucketing timezone for partition reconciliation"
+        },
+        "extract_window": {
+          "value": {
+            "from": "2026-01-06",
+            "through": "2026-11-24"
+          },
+          "unit": "date_range",
+          "source_id": "USC",
+          "provision": "Audit methodology: approved extraction window bounded by pack supported dates"
+        }
+      },
       "objective": "Establish a defensible denominator before interpreting analytical results.",
       "applicability": "All in-scope communication attempts, including failed and vendor-originated attempts.",
       "required_data": [
-        "carrier_totals",
-        "dialer_exports",
-        "vendor_exports",
-        "source_reconciliation",
-        "extract_queries"
+        "communications",
+        "control_totals",
+        "completeness.control_totals"
       ],
       "steps": [
         "Reconcile counts by source, entity, day and channel to independent control totals.",
@@ -130,7 +147,7 @@
         "Resolve missing partitions and verify joins before claiming population coverage."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "The runner compares a supplied total only; matching counts do not prove completeness or accuracy.",
+      "limitation": "The runner compares supplied partition control totals, duplicate natural keys, and extract cutoff; matching counts do not prove source completeness or accuracy.",
       "source_ids": [
         "USC"
       ],
@@ -146,9 +163,9 @@
       "title": "Purpose and technology classification",
       "area": "scope",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
-      "objective": "Validate classifications used to determine each communication\u2019s obligations.",
+      "implementation": "implemented",
+      "executor": "classification_consistency",
+      "objective": "Validate classifications used to determine each communication’s obligations.",
       "applicability": "Campaigns, dialer configurations, artificial voices and message variants.",
       "required_data": [
         "campaigns",
@@ -162,7 +179,7 @@
         "Challenge AI-suggested classifications against source recordings and approved legal criteria."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "AI-generated human voices fall within the artificial-voice interpretation; ATDS is a separate legal and technical question.",
+      "limitation": "The check compares recorded purpose and technology with the campaign register and an approved purpose label. It does not decide ATDS status or replace a recording review. TCPA-04 still uses the supplied required_consent.",
       "source_ids": [
         "DUGUID",
         "AI_VOICE"
@@ -172,7 +189,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "unit": "classification"
     },
     {
       "id": "TCPA-04",
@@ -181,6 +199,7 @@
       "automation": "hybrid",
       "implementation": "implemented",
       "executor": "consent",
+      "unit": "communication",
       "objective": "Find contacts without a matching, reviewed consent record valid at contact time.",
       "applicability": "Contacts that the approved applicability assessment marks as requiring consent.",
       "required_data": [
@@ -211,8 +230,8 @@
       "title": "Consent disclosure and signature review",
       "area": "consent",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "consent_artifact_linkage",
       "objective": "Assess whether the consent artifact supports the recorded permission.",
       "applicability": "Consent form versions and electronic capture journeys used in the period.",
       "required_data": [
@@ -227,7 +246,7 @@
         "Reperform the journey and evaluate presentation, optionality and version linkage."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "Text extraction can locate clauses; reviewer judgment is needed for meaning, conspicuousness and authenticity.",
+      "limitation": "The check links each consent to a form version effective at valid_from and, for written consent, a signature at or before valid_from. It does not judge meaning, conspicuousness, or authenticity.",
       "source_ids": [
         "CFR",
         "VACATUR"
@@ -237,15 +256,16 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "unit": "artifact"
     },
     {
       "id": "TCPA-06",
       "title": "Lead and consent provenance",
       "area": "consent",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "lead_provenance",
       "objective": "Trace purchased leads to evidence supporting the permission relied on by the bank.",
       "applicability": "Lead vendors, aggregators and transferred customer lists.",
       "required_data": [
@@ -260,7 +280,7 @@
         "Review permissions using the operative rule; do not impose the vacated one-to-one amendment."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "Provenance controls are proposed audit procedures, not a separate statutory lead-record schema.",
+      "limitation": "The check traces lead-sourced consents to a capture artifact and reconciles each batch claimed count to bank records. It does not apply the vacated one-to-one consent amendment.",
       "source_ids": [
         "CFR",
         "VACATUR"
@@ -270,15 +290,25 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "unit": "artifact"
     },
     {
       "id": "TCPA-07",
       "title": "Revocation intake and recognition",
       "area": "revocation",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "revocation_intake",
+      "unit": "inbound_message",
+      "parameters": {
+        "case_match_window_hours": {
+          "value": 24,
+          "unit": "hours",
+          "source_id": "REVOCATION",
+          "provision": "Engagement parameter for linking an inbound request to a recorded case when no message id is stored"
+        }
+      },
       "objective": "Assess whether consumer requests enter the correct suppression workflow.",
       "applicability": "Inbound requests across bank and vendor communication channels.",
       "required_data": [
@@ -294,7 +324,7 @@
         "Review recognition failures against the event-date regime and preserve disputed requests."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "Pre-November 25 methodology differs from the published later regime; no universal keyword-only validity rule.",
+      "limitation": "Only an approved revocation label is a fact. The runner joins that label to a recorded case; it does not decide whether unstructured language is a valid revocation, and events after 2026-11-24 need a new pack.",
       "source_ids": [
         "REVOCATION",
         "WAIVER",
@@ -312,8 +342,29 @@
       "title": "Revocation processing timeliness",
       "area": "revocation",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "revocation_timeliness",
+      "unit": "revocation_request",
+      "parameters": {
+        "deadline_business_days": {
+          "value": 10,
+          "unit": "business_days",
+          "source_id": "REVOCATION",
+          "provision": "47 CFR 64.1200(a)(10) outer bound; confirm with counsel. Not permission to keep calling."
+        },
+        "receipt_timezone": {
+          "value": "UTC",
+          "unit": "iana_timezone",
+          "source_id": "REVOCATION",
+          "provision": "Engagement parameter: timezone used to count business days from receipt"
+        },
+        "period_end": {
+          "value": "2026-10-31",
+          "unit": "date",
+          "source_id": "REVOCATION",
+          "provision": "Engagement parameter: date through which a still-missing update is measured"
+        }
+      },
       "objective": "Compare request receipt, required action and actual propagation across systems.",
       "applicability": "Revocation and internal do-not-call requests governed by the applicable rule.",
       "required_data": [
@@ -347,6 +398,7 @@
       "automation": "deterministic",
       "implementation": "implemented",
       "executor": "suppression",
+      "unit": "communication",
       "objective": "Detect contacts conflicting with an approved suppression interval.",
       "applicability": "Contacts within reviewed caller, recipient, channel and purpose suppression scope.",
       "required_data": [
@@ -379,6 +431,7 @@
       "automation": "hybrid",
       "implementation": "implemented",
       "executor": "national_dnc",
+      "unit": "communication",
       "objective": "Identify registry matches without an evidenced exception review.",
       "applicability": "Contacts subject to national do-not-call screening under approved scope.",
       "required_data": [
@@ -410,6 +463,7 @@
       "automation": "deterministic",
       "implementation": "implemented",
       "executor": "dnc_freshness",
+      "unit": "communication",
       "objective": "Identify screening evidence using a registry version older than the stated freshness criterion.",
       "applicability": "Contacts assessed against the registry freshness control.",
       "required_data": [
@@ -439,8 +493,20 @@
       "title": "Internal do-not-call history and scope",
       "area": "dnc",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "internal_dnc_history",
+      "unit": "revocation_request",
+      "parameters": {
+        "approved_end_reasons": {
+          "value": [
+            "consumer_request",
+            "wrong_party"
+          ],
+          "unit": "reason_codes",
+          "source_id": "CFR",
+          "provision": "Engagement parameter: end reasons counsel has approved. existing_customer is never approved."
+        }
+      },
       "objective": "Validate completeness, durability and entity scope of internal suppression history.",
       "applicability": "Internal do-not-call requests, migrations and affiliated calling programs.",
       "required_data": [
@@ -472,6 +538,7 @@
       "automation": "deterministic",
       "implementation": "implemented",
       "executor": "calling_hours",
+      "unit": "communication",
       "objective": "Find in-scope contacts initiated outside the federal recipient-local time window.",
       "applicability": "Contacts marked subject to the telephone-solicitation timing restriction.",
       "required_data": [
@@ -500,8 +567,9 @@
       "title": "Caller identification and callback",
       "area": "content",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "caller_identity",
+      "unit": "caller_identity",
       "objective": "Verify identity and callback details in delivered communications.",
       "applicability": "Applicable recorded messages and live-agent scripts.",
       "required_data": [
@@ -516,7 +584,7 @@
         "Review timing, clarity and variation across vendors."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "Transcription can assist indexing but cannot alone establish what recipients heard.",
+      "limitation": "The engine checks that each supplied number token is registered to the caller at the contact time and that the variant disclosure review is approved. It does not establish what the recipient heard or whether a callback is answered.",
       "source_ids": [
         "AI_VOICE",
         "CFR"
@@ -533,8 +601,23 @@
       "title": "Interactive opt-out operation",
       "area": "content",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "ivr_opt_out",
+      "unit": "revocation_request",
+      "parameters": {
+        "max_termination_seconds": {
+          "value": 5,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "Engagement parameter for 47 CFR 64.1200(b)(3). Not a statutory grace period."
+        },
+        "max_suppression_delay_seconds": {
+          "value": 60,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "Engagement parameter for 47 CFR 64.1200(b)(3). Not a statutory grace period."
+        }
+      },
       "objective": "Validate that the opt-out path operates through to suppression.",
       "applicability": "Applicable prerecorded and artificial-voice campaigns.",
       "required_data": [
@@ -549,7 +632,7 @@
         "Inspect timing, termination and callback paths against the approved script requirements."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "End-to-end operational behavior needs functional testing, not just a template scan.",
+      "limitation": "The engine traces an opt-out keypress to a suppression that starts within the configured delay and a call end within the configured window. It does not place test calls. The 5-second and 60-second values are engagement parameters, not a statutory grace period.",
       "source_ids": [
         "AI_VOICE",
         "CFR"
@@ -566,8 +649,9 @@
       "title": "Residential exempt-message conditions",
       "area": "exemptions",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "residential_exemption",
+      "unit": "event_account",
       "objective": "Assess the conditions for each relied-upon residential exemption.",
       "applicability": "Residential prerecorded campaigns with an exemption claim.",
       "required_data": [
@@ -582,7 +666,7 @@
         "Inspect content and opt-out evidence; investigate exceeded conditions."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "No single frequency rule applies to every exemption.",
+      "limitation": "The engine counts messages against each approved register row. It does not decide which exemptions are valid, and later opt-out contacts stay with TCPA-09.",
       "source_ids": [
         "CFR"
       ],
@@ -598,9 +682,37 @@
       "title": "Financial-institution exempt-message eligibility",
       "area": "exemptions",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
-      "objective": "Test the bank\u2019s claimed exemption for particular wireless notifications.",
+      "implementation": "implemented",
+      "executor": "fi_eligibility",
+      "unit": "fi_eligibility",
+      "parameters": {
+        "exemption_code": {
+          "value": "financial_institution",
+          "unit": "code",
+          "source_id": "CFR",
+          "provision": "Messages whose exemption_basis equals this code are screened. The code is an engagement label for 47 CFR 64.1200(a)(9)(iii)."
+        },
+        "qualifying_event_types": {
+          "value": [
+            "fraud_alert",
+            "identity_theft",
+            "data_breach",
+            "money_transfer"
+          ],
+          "unit": "list",
+          "source_id": "CFR",
+          "provision": "Engagement-approved event types for 47 CFR 64.1200(a)(9)(iii) through 2026-11-24. Confirm with counsel."
+        },
+        "approved_number_sources": {
+          "value": [
+            "customer_provided"
+          ],
+          "unit": "list",
+          "source_id": "CFR",
+          "provision": "Number-source list for events through 2026-11-24. The November 25, 2026 change requires a new pack."
+        }
+      },
+      "objective": "Test the bank’s claimed exemption for particular wireless notifications.",
       "applicability": "Messages relying on the financial-institution exemption rather than consent.",
       "required_data": [
         "exemption_register",
@@ -615,7 +727,7 @@
         "Inspect content for incompatible purposes and resolve unsupported exemption claims."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "Ordinary servicing and collections are not blanket bank exemptions. Number-source provisions change November 25, 2026.",
+      "limitation": "The engine checks the supplied event, number source, charging flag, and approved purpose label. It does not decide the exemption. Number-source provisions change on November 25, 2026, which is outside this pack.",
       "source_ids": [
         "CFR",
         "NOVEMBER_2026"
@@ -632,8 +744,35 @@
       "title": "Financial-institution exempt-message frequency",
       "area": "exemptions",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "fi_frequency",
+      "unit": "event_account",
+      "parameters": {
+        "max_messages": {
+          "value": 3,
+          "unit": "messages",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(9)(iii)(F): no more than three exempt messages per event and account."
+        },
+        "window_days": {
+          "value": 3,
+          "unit": "days",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(9)(iii)(F): three-day window. Confirm the operative measurement for the audit date."
+        },
+        "window_basis": {
+          "value": "event_start",
+          "unit": "policy",
+          "source_id": "CFR",
+          "provision": "Engagement policy. event_start measures from the event. first_message measures from the first exempt message."
+        },
+        "exemption_code": {
+          "value": "financial_institution",
+          "unit": "code",
+          "source_id": "CFR",
+          "provision": "Only messages with this exemption_basis are counted."
+        }
+      },
       "objective": "Test event/account message aggregation for the relied-upon exemption.",
       "applicability": "Bank messages explicitly relying on the financial-institution exemption.",
       "required_data": [
@@ -648,7 +787,7 @@
         "Inspect split or reused event identifiers and contacts near period boundaries."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "Requires lookback/lookahead evidence; this is not a general TCPA cap on all bank calls.",
+      "limitation": "The engine counts exempt messages in the configured window. Exactly three is not an exception. A window that crosses the extract period without lookback or lookahead completeness is review required. This is not a cap on all bank calls.",
       "source_ids": [
         "CFR"
       ],
@@ -664,8 +803,17 @@
       "title": "Financial-institution exempt-message opt-outs",
       "area": "exemptions",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "fi_opt_out",
+      "unit": "revocation_request",
+      "parameters": {
+        "tolerance_seconds": {
+          "value": 0,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(9)(iii): later exempt messages are strictly after receipt. Do not substitute the 10-business-day limit."
+        }
+      },
       "objective": "Validate immediate opt-out handling for the relied-upon exemption.",
       "applicability": "Opt-outs from financial-institution exempt notifications.",
       "required_data": [
@@ -696,8 +844,12 @@
       "title": "Reassigned-number risk and evidence",
       "area": "consent",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "rnd_evidence",
+      "unit": "rnd_query",
+      "depends_on": [
+        "TCPA-04"
+      ],
       "objective": "Review reliance on a number that may no longer reach the consenting recipient.",
       "applicability": "Consent-dependent contacts and any claimed reassigned-number safe harbor.",
       "required_data": [
@@ -712,7 +864,7 @@
         "Assess the full safe-harbor evidence; a no response alone is not a compliance opinion."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "RND responses concern permanent disconnection history; a query is not a universal pre-call statutory mandate.",
+      "limitation": "A yes response is a potential exception. no_data, a missing query, or an input date after the consent date is review required. A no response is only one safe-harbor element. A query is not a universal pre-call mandate.",
       "source_ids": [
         "RND",
         "CFR"
@@ -729,8 +881,41 @@
       "title": "Abandonment and connection latency",
       "area": "dialer",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "abandonment",
+      "unit": "campaign_period",
+      "parameters": {
+        "max_rate_percent": {
+          "value": 3,
+          "unit": "percent",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(7): abandoned calls must not exceed three percent of live answers."
+        },
+        "max_connect_seconds": {
+          "value": 2,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(7): a call is abandoned when an agent does not connect within two seconds of the greeting."
+        },
+        "period_days": {
+          "value": 30,
+          "unit": "days",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(7): measurement period. Confirm the operative window for the audit date."
+        },
+        "max_missing_share": {
+          "value": 0,
+          "unit": "share",
+          "source_id": "CFR",
+          "provision": "Engagement parameter. Any missing live-answer timestamp blocks the rate."
+        },
+        "near_threshold_points": {
+          "value": 0.5,
+          "unit": "percentage_points",
+          "source_id": "CFR",
+          "provision": "Engagement reporting band. A rate within 0.5 points of 3% is disclosed in the reason and is not itself an exception."
+        }
+      },
       "objective": "Review campaign-level abandoned-call calculations and supporting classifications.",
       "applicability": "Applicable telemarketing campaigns using predictive dialing.",
       "required_data": [
@@ -746,7 +931,7 @@
         "Inspect fallback messages and near-threshold campaigns under current criteria."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "Do not use all dial attempts as the denominator; validate operative requirements for the audit date.",
+      "limitation": "The engine recomputes the live-answer abandonment rate by campaign period and flags abandoned calls with no fallback message. It does not validate live-answer classification. A rate within 0.5 points of 3% is called out and is not itself an exception.",
       "source_ids": [
         "CFR"
       ],
@@ -762,8 +947,23 @@
       "title": "Unanswered calls and multiline dialing",
       "area": "dialer",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "dial_timing",
+      "unit": "dial_attempt",
+      "parameters": {
+        "min_ring_seconds": {
+          "value": 15,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(6): an unanswered telemarketing call must ring for at least 15 seconds."
+        },
+        "min_rings": {
+          "value": 4,
+          "unit": "rings",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(6): or at least four rings. This telemetry has no ring count, so the reviewer still tests that condition."
+        }
+      },
       "objective": "Inspect dialer event timing and restricted simultaneous dialing.",
       "applicability": "Applicable unanswered telemarketing calls and multiline business contacts.",
       "required_data": [
@@ -778,7 +978,7 @@
         "Reperform identified failures in a controlled environment."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "Requires reliable event telemetry; vendor configuration screenshots alone are insufficient.",
+      "limitation": "The engine flags unanswered calls disconnected before 15 seconds and overlapping attempts in one business line group. It does not count rings. Reperformance stays with the reviewer.",
       "source_ids": [
         "CFR"
       ],
@@ -794,8 +994,8 @@
       "title": "Fax advertising",
       "area": "fax",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "fax_permissions",
       "objective": "Assess fax advertising permissions, notices and opt-out workflows.",
       "applicability": "Bank and vendor fax campaigns, if present.",
       "required_data": [
@@ -810,7 +1010,7 @@
         "Trace opt-outs to suppression and investigate later transmissions."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "No fax executor is included; do not silently exclude fax from a TCPA scope assessment.",
+      "limitation": "The check looks for an approved fax permission and a later fax opt-out on rows flagged as advertisements. It does not read the notice image or decide whether fax belongs in the engagement.",
       "source_ids": [
         "USC",
         "CFR"
@@ -820,7 +1020,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "unit": "fax_communication"
     },
     {
       "id": "TCPA-24",
@@ -838,9 +1039,10 @@
         "walkthrough_evidence"
       ],
       "steps": [
-        "Inspect policies against the approved requirements map.",
-        "Reconcile relevant roles to training and interview process owners.",
-        "Walk through exceptions and assess design and operating effectiveness separately."
+        "Build the role inventory for bank and vendor staff who operate in-scope campaigns, including the person and the role start date.",
+        "Compare that inventory with the training roster. A role with no matching completion is a gap for the reviewer.",
+        "Flag training whose completion date is after the role start. Attendance after the period under review does not cover that period.",
+        "Walk through the policy against the approved requirements and interview the process owner. A completion log shows attendance, not understanding or operating effectiveness."
       ],
       "full_population_feasibility": "Human judgment",
       "limitation": "Completion logs demonstrate attendance, not understanding or control effectiveness.",
@@ -859,9 +1061,9 @@
       "title": "Third-party operating controls",
       "area": "governance",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
-      "objective": "Verify that outsourced communications remain covered by the bank\u2019s audit evidence.",
+      "implementation": "implemented",
+      "executor": "vendor_coverage",
+      "objective": "Verify that outsourced communications remain covered by the bank’s audit evidence.",
       "applicability": "Dialers, servicers, lead providers and subservice organizations.",
       "required_data": [
         "vendor_inventory",
@@ -876,7 +1078,7 @@
         "Challenge exclusions in vendor reports and independently reperform critical controls."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "A vendor certification does not replace testing the bank\u2019s communication population.",
+      "limitation": "The check compares vendor IDs with the inventory and flags suppression acknowledgements after valid_from. It does not test vendor report exclusions.",
       "source_ids": [
         "CFR"
       ],
@@ -885,15 +1087,16 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "unit": "vendor"
     },
     {
       "id": "TCPA-26",
       "title": "Complaint and remediation feedback",
       "area": "monitoring",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "complaint_feedback",
       "objective": "Use complaints and prior findings to challenge analytical false negatives.",
       "applicability": "TCPA-related complaints, disputes and corrective actions.",
       "required_data": [
@@ -908,7 +1111,7 @@
         "Validate corrective actions and retest affected populations."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "Complaint counts are risk indicators, not a direct estimate of legal violations.",
+      "limitation": "The check asks whether a linked complaint's mapped tests all returned no exception. It does not estimate a violation rate or close remediation.",
       "source_ids": [
         "USC"
       ],
@@ -917,15 +1120,52 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "unit": "complaint",
+      "depends_on": [
+        "TCPA-03",
+        "TCPA-04",
+        "TCPA-09",
+        "TCPA-10",
+        "TCPA-11",
+        "TCPA-13",
+        "TCPA-14",
+        "TCPA-17",
+        "TCPA-20",
+        "TCPA-23"
+      ],
+      "parameters": {
+        "category_to_tests": {
+          "value": {
+            "consent": [
+              "TCPA-04"
+            ],
+            "calling_hours": [
+              "TCPA-13"
+            ],
+            "suppression": [
+              "TCPA-09"
+            ],
+            "national_dnc": [
+              "TCPA-10"
+            ],
+            "wrong_party": [
+              "TCPA-20"
+            ]
+          },
+          "unit": "map",
+          "source_id": "USC",
+          "provision": "Engagement parameter through 2026-11-24: complaint category to the test IDs that should have detected it. Confirm the map with the engagement team."
+        }
+      }
     },
     {
       "id": "TCPA-27",
       "title": "Evidence retention and integrity",
       "area": "data",
       "automation": "hybrid",
-      "implementation": "procedure_only",
-      "executor": null,
+      "implementation": "implemented",
+      "executor": "evidence_integrity",
       "objective": "Ensure reviewers can reproduce conclusions and recover supporting records.",
       "applicability": "Consent, suppression, communications and audit workpapers.",
       "required_data": [
@@ -940,7 +1180,7 @@
         "Reproduce selected findings using original extracts and pinned software."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "There is no single retention duration for every TCPA-related artifact.",
+      "limitation": "The check compares recorded and observed hashes and deletion dates with the retention schedule. It does not test access control. The workspace adapter supplies observed_sha256; this engine does not read files.",
       "source_ids": [
         "CFR"
       ],
@@ -949,6 +1189,33 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
+      ],
+      "unit": "artifact",
+      "depends_on": [
+        "TCPA-02",
+        "TCPA-03",
+        "TCPA-04",
+        "TCPA-05",
+        "TCPA-06",
+        "TCPA-07",
+        "TCPA-08",
+        "TCPA-09",
+        "TCPA-10",
+        "TCPA-11",
+        "TCPA-12",
+        "TCPA-13",
+        "TCPA-14",
+        "TCPA-15",
+        "TCPA-16",
+        "TCPA-17",
+        "TCPA-18",
+        "TCPA-19",
+        "TCPA-20",
+        "TCPA-21",
+        "TCPA-22",
+        "TCPA-23",
+        "TCPA-25",
+        "TCPA-26"
       ]
     },
     {
@@ -966,9 +1233,10 @@
         "approved_pack_versions"
       ],
       "steps": [
-        "Identify federal, state and other applicable regimes with counsel.",
-        "Compare effective dates to each population segment and document coverage gaps.",
-        "Approve a new pack and boundary tests before applying changed requirements."
+        "Compare the engagement period with the pack window, 2026-01-06 through 2026-11-24. A period that includes 2026-11-25 or later needs a new pack before execution.",
+        "List each population segment's jurisdiction. A state, FTC TSR, FDCPA, Regulation F, or international segment has no overlay in this pack.",
+        "Record counsel's decision for each gap. Do not apply a federal screen as if it were the state rule.",
+        "Approve the replacement pack and its boundary tests before running changed requirements."
       ],
       "full_population_feasibility": "Human judgment",
       "limitation": "State laws, FTC TSR, FDCPA/Regulation F, and international rules need separate packs; they are not implemented here.",
@@ -1001,9 +1269,10 @@
         "action_plans"
       ],
       "steps": [
-        "Validate facts and legal applicability before assigning a finding.",
-        "Document impact, root cause, owner and target date without treating exception counts as damages.",
-        "Obtain independent review, record management response and schedule remediation validation."
+        "Tie every POTENTIAL_EXCEPTION and REVIEW_REQUIRED result to a reviewer decision, evidence reference, and disposition. A missing decision keeps the export in draft.",
+        "Reconcile finding counts to the result population. Exception counts are not damages and are not a legal-violation rate.",
+        "Record impact, root cause, owner, and target date only after the facts and applicability are validated.",
+        "Obtain independent review and a management response, then schedule remediation testing. The analytical result remains an evidence lead."
       ],
       "full_population_feasibility": "Human judgment",
       "limitation": "Automated results are evidence leads; the audit opinion remains a reviewed professional conclusion.",

@@ -1,0 +1,8 @@
+﻿id,source_system,caller_id,recipient_id,channel,occurred_at,evidence_ref
+C001,DIALER-1,BANK-A,CUST-1,voice,2026-10-15T14:00:00Z,synthetic://dialer/C001
+C002,DIALER-1,BANK-A,CUST-2,voice,2026-10-15T15:30:00Z,synthetic://dialer/C002
+C003,DIALER-1,BANK-A,CUST-3,voice,2026-10-15T17:45:00Z,synthetic://dialer/C003
+C004,DIALER-1,BANK-A,CUST-4,voice,2026-10-16T13:00:00Z,synthetic://dialer/C004
+C005,DIALER-1,BANK-A,CUST-5,voice,2026-10-17T14:00:00Z,synthetic://dialer/C005
+C005-DUP,DIALER-1,BANK-A,CUST-5,voice,2026-10-17T14:00:00Z,synthetic://dialer/C005-DUP
+C006,VENDOR-SMS,BANK-A,CUST-6,sms,2026-10-18T16:00:00Z,synthetic://sms/C006

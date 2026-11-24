@@ -1,0 +1,3 @@
+id,effective_from,effective_to,disclosure_review_status,evidence_ref
+FORM-1,2026-01-01,2026-03-01,approved,form://1
+FORM-PEND,2026-01-01,,pending,form://pend

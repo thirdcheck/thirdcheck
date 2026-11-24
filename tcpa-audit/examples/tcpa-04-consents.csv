@@ -1,0 +1,5 @@
+﻿id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,level,review_status,evidence_ref
+CON-1,BANK-A,CUST-1,voice,marketing,2026-09-01T12:00:00Z,,written,approved,synthetic://consent/1
+CON-2,BANK-A,CUST-2,voice,marketing,2026-09-05T12:00:00Z,,express,approved,synthetic://consent/2
+CON-4,BANK-A,CUST-4,sms,servicing,2026-09-10T12:00:00Z,,express,pending,synthetic://consent/4
+CON-5,BANK-A,CUST-5,voice,servicing,2026-10-15T18:20:00Z,,express,approved,synthetic://consent/5

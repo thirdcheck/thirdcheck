@@ -15,58 +15,27 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from .catalog import list_tests
 from .cli import reject_constant, render_report, strict_object
 from .engine import instant, prepare
+from .tables import TABLES
 
 TEST_IDS = [test["id"] for test in list_tests(implemented_only=True)]
+COMM_TEST_IDS = [
+    test["id"]
+    for test in list_tests(implemented_only=True)
+    if test.get("unit", "communication") == "communication"
+]
+
 TABLE_FIELDS = {
-    "communications": [
-        "id",
-        "caller_id",
-        "recipient_id",
-        "channel",
-        "purpose",
-        "occurred_at",
-        "evidence_ref",
-        "required_consent",
-        "recipient_timezone",
-        "timezone_evidence_ref",
-    ]
-    + [
-        field
-        for test in TEST_IDS
-        for field in (f"{test}_decision", f"{test}_evidence_ref")
-    ],
-    "consents": [
-        "id",
-        "caller_id",
-        "recipient_id",
-        "channels",
-        "purposes",
-        "valid_from",
-        "valid_to",
-        "level",
-        "review_status",
-        "evidence_ref",
-    ],
-    "suppressions": [
-        "id",
-        "caller_id",
-        "recipient_id",
-        "channels",
-        "purposes",
-        "valid_from",
-        "valid_to",
-        "evidence_ref",
-    ],
-    "dnc_checks": [
-        "id",
-        "contact_id",
-        "snapshot_at",
-        "checked_at",
-        "is_listed",
-        "exception_status",
-        "exception_evidence_ref",
-        "evidence_ref",
-    ],
+    name: (
+        list(spec["fields"])
+        + [
+            field
+            for test in COMM_TEST_IDS
+            for field in (f"{test}_decision", f"{test}_evidence_ref")
+        ]
+        if name == "communications"
+        else list(spec["fields"])
+    )
+    for name, spec in TABLES.items()
 }
 
 
@@ -163,36 +132,55 @@ def map_rows(records: list[dict], mapping: dict[str, str]) -> list[dict]:
 
 def bundle_from_tables(tables: dict, completeness: dict, reconciliation: dict) -> dict:
     bundle = {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "completeness": completeness,
         "reconciliation": reconciliation,
     }
-    for name in TABLE_FIELDS:
+    for name, spec in TABLES.items():
         converted = []
         for raw in tables.get(name, []):
             row = dict(raw)
             if name == "communications":
                 row["applicability"] = {}
-                for test_id in TEST_IDS:
+                for test_id in COMM_TEST_IDS:
                     row["applicability"][test_id] = {
                         "decision": row.pop(f"{test_id}_decision", "") or "unknown",
                         "evidence_ref": row.pop(f"{test_id}_evidence_ref", ""),
                     }
-            if name in {"consents", "suppressions"}:
-                for field in ("channels", "purposes"):
-                    row[field] = [
-                        part.strip()
-                        for part in row.get(field, "").split(";")
-                        if part.strip()
-                    ]
+            for field in spec["list_fields"]:
+                row[field] = [
+                    part.strip()
+                    for part in str(row.get(field, "")).split(";")
+                    if part.strip()
+                ]
+            if name in {
+                "consents",
+                "suppressions",
+                "internal_dnc_history",
+                "callback_numbers",
+            }:
                 row["valid_to"] = row.get("valid_to") or None
-            if name == "dnc_checks":
-                flag = row.get("is_listed", "").lower()
+            for field in spec["bool_fields"]:
+                flag = str(row.get(field, "")).lower()
                 if flag not in {"true", "false", ""}:
                     raise ValueError(
-                        "is_listed must be true or false (blank remains missing evidence)"
+                        f"{field} must be true or false (blank remains missing evidence)"
                     )
-                row["is_listed"] = {"true": True, "false": False, "": None}[flag]
+                row[field] = {"true": True, "false": False, "": None}[flag]
+            for field in spec["int_fields"]:
+                text = str(row.get(field, "")).strip()
+                if text == "":
+                    row[field] = None
+                else:
+                    try:
+                        parsed = int(text)
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"{field} must be a nonnegative integer (blank remains missing evidence)"
+                        ) from exc
+                    if parsed < 0:
+                        raise ValueError(f"{field} must be a nonnegative integer")
+                    row[field] = parsed
             converted.append(row)
         bundle[name] = converted
     validate_bundle(bundle)
@@ -228,7 +216,8 @@ def templates_zip(bundle: dict | None = None) -> bytes:
         archive.writestr(
             "READ-ME.txt",
             "One row per record. Keep identifiers and offset timestamps as text.\n"
-            "Use semicolons for channels and purposes. DNC is_listed: true or false.\n"
+            "Use semicolons for list fields (channels, purposes, requested_channels, covered_caller_ids, vendor_ids).\n"
+            "Boolean fields (is_listed, is_fi_exempt, required, is_business_day): true or false.\n"
             "Applicability decisions: yes, no, unknown; yes/no require evidence references.\n"
             "Blank applicability stays unknown. Supporting-table completeness is entered in the app.\n"
             "Example rows, if included, are entirely fictional.\n",
@@ -275,7 +264,9 @@ def readiness(bundle: dict) -> list[dict]:
             "Detail": "Source completeness still requires auditor validation.",
         }
     )
-    for table in ("consents", "suppressions", "dnc_checks"):
+    for table in TABLES:
+        if table == "communications":
+            continue
         statement = bundle.get("completeness", {}).get(table, {})
         ready = statement.get("complete") is True and bool(
             statement.get("evidence_ref")
@@ -333,7 +324,15 @@ def export_workpapers(
             "results.csv",
             csv_bytes(
                 report["results"],
-                ["test_id", "contact_id", "status", "reason", "evidence_refs"],
+                [
+                    "test_id",
+                    "subject_type",
+                    "subject_id",
+                    "contact_id",
+                    "status",
+                    "reason",
+                    "evidence_refs",
+                ],
             ),
         )
         archive.writestr(

@@ -1,0 +1,9 @@
+id,caller_id,recipient_id,channel,received_at,evidence_ref,revocation_label,revocation_review_status,revocation_evidence_ref,revocation_scope,requested_channels
+IN-OK,BANK-A,CUST-1,sms,2026-10-01T12:00:00Z,msg://IN-OK,REVOCATION,approved,review://IN-OK,marketing,voice
+IN-MISS,BANK-A,CUST-2,sms,2026-10-01T12:00:00Z,msg://IN-MISS,REVOCATION,approved,review://IN-MISS,marketing,voice
+IN-NARROW,BANK-A,CUST-3,sms,2026-10-01T12:00:00Z,msg://IN-NARROW,REVOCATION,approved,review://IN-NARROW,marketing,voice;sms
+IN-AMB,BANK-A,CUST-4,email,2026-10-01T12:00:00Z,msg://IN-AMB,AMBIGUOUS,approved,review://IN-AMB,,
+IN-PEND,BANK-A,CUST-5,sms,2026-10-01T12:00:00Z,msg://IN-PEND,REVOCATION,pending,review://IN-PEND,marketing,voice
+IN-NONE,BANK-A,CUST-6,sms,2026-10-01T12:00:00Z,msg://IN-NONE,NO_REVOCATION,approved,review://IN-NONE,,
+IN-WIN,BANK-A,CUST-7,sms,2026-10-01T12:00:00Z,msg://IN-WIN,REVOCATION_SIGNAL,approved,review://IN-WIN,marketing,sms
+IN-OUT,BANK-A,CUST-8,sms,2026-10-01T12:00:00Z,msg://IN-OUT,REVOCATION,approved,review://IN-OUT,marketing,sms

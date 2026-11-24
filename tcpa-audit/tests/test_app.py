@@ -24,12 +24,12 @@ class AppTests(unittest.TestCase):
         self.app.radio(key="page").set_value(page).run()
         self.assertFalse(self.app.exception)
 
-    def test_demo_displays_all_five_expected_results(self):
+    def test_demo_displays_all_implemented_results(self):
         self.click("Try sample bank data")
         self.assertEqual(self.app.session_state["page"], "Results & review")
         report = self.app.session_state["report"]
-        self.assertEqual(len(report["selected_test_ids"]), 5)
-        self.assertEqual(len(report["results"]), 40)
+        self.assertEqual(len(report["selected_test_ids"]), 25)
+        self.assertEqual(len(report["results"]), 43)
         self.assertEqual(report["unique_contacts_with_potential_exceptions"], 5)
         self.assertEqual(
             [(m.label, m.value) for m in self.app.metric][:3],
@@ -39,6 +39,25 @@ class AppTests(unittest.TestCase):
                 ("Results needing evidence or review", "3"),
             ],
         )
+
+    def test_partition_result_inspection_and_review(self):
+        self.click("Try sample bank data")
+        next(
+            s for s in self.app.selectbox if s.label == "Filter by check"
+        ).set_value("TCPA-02").run()
+        self.assertFalse(self.app.exception)
+        next(
+            t for t in self.app.text_input if t.label == "Reviewer name"
+        ).set_value("Demo auditor")
+        next(
+            t
+            for t in self.app.text_area
+            if t.label == "Rationale and supporting evidence"
+        ).set_value("Confirmed partition mismatch with dialer team.")
+        self.click("Save review note")
+        self.assertEqual(len(self.app.session_state["reviews"]), 1)
+        saved_key = next(iter(self.app.session_state["reviews"]))
+        self.assertEqual(saved_key[0], "TCPA-02")
 
     def test_checklist_search_and_detail(self):
         self.navigate("Audit checklist")

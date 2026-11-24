@@ -1,0 +1,4 @@
+id,opt_out_id,vendor_id,acknowledged_at,evidence_ref
+ACK-1,OO-OK,VEND-1,2026-10-15T12:05:00Z,ack://1
+ACK-2,OO-LATE,VEND-1,2026-10-15T12:05:00Z,ack://2
+ACK-3,OO-QUEUE,VEND-1,2026-10-15T12:05:00Z,ack://3

@@ -1,0 +1,5 @@
+id,caller_id,recipient_id,channel,purpose,occurred_at,technology,campaign_id,purpose_label,purpose_review_status,evidence_ref
+OK,BANK-A,CUST-1,voice,servicing,2026-10-15T15:00:00Z,live,CAMP-1,INFORMATIONAL,approved,msg://ok
+MIS,BANK-A,CUST-1,voice,marketing,2026-10-15T15:00:00Z,live,CAMP-1,INFORMATIONAL,approved,msg://mis
+PEND,BANK-A,CUST-1,voice,servicing,2026-10-15T15:00:00Z,live,CAMP-1,INFORMATIONAL,pending,msg://pend
+GAP,BANK-A,CUST-1,voice,servicing,2026-10-15T15:00:00Z,,CAMP-1,,,msg://gap

@@ -1,0 +1,4 @@
+id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,level,review_status,source_type,lead_batch_id,evidence_ref
+OK,BANK-A,CUST-1,voice,marketing,2026-02-01T00:00:00Z,,express,approved,lead,BATCH-OK,con://ok
+LATE,BANK-A,CUST-1,voice,marketing,2026-02-01T00:00:00Z,,express,approved,lead,BATCH-LATE,con://late
+COUNT,BANK-A,CUST-1,voice,marketing,2026-02-01T00:00:00Z,,express,approved,lead,BATCH-COUNT,con://count

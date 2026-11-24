@@ -1,0 +1,4 @@
+id,vendor_id,received_at,claimed_count,evidence_ref
+BATCH-OK,VENDOR-1,2026-02-02T00:00:00Z,1,batch://ok
+BATCH-LATE,VENDOR-1,2026-02-01T00:00:00Z,1,batch://late
+BATCH-COUNT,VENDOR-1,2026-02-02T00:00:00Z,2,batch://count

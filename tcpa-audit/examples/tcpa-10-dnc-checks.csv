@@ -1,0 +1,6 @@
+﻿id,contact_id,snapshot_at,checked_at,is_listed,exception_status,exception_evidence_ref,evidence_ref
+DNC-1,C001,2026-10-01T00:00:00Z,2026-10-15T12:00:00Z,false,none,,synthetic://dnc/1
+DNC-2,C002,2026-10-01T00:00:00Z,2026-10-15T12:00:00Z,true,none,,synthetic://dnc/2
+DNC-3,C003,2026-10-01T00:00:00Z,2026-10-15T12:00:00Z,true,approved,synthetic://exception/ebr-3,synthetic://dnc/3
+DNC-4,C004,2026-10-01T00:00:00Z,2026-10-15T12:00:00Z,true,pending,,synthetic://dnc/4
+DNC-5,C005,2026-09-01T00:00:00Z,2026-10-15T12:00:00Z,false,none,,synthetic://dnc/5

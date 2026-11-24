@@ -1,0 +1,5 @@
+id,caller_id,recipient_id,channel,purpose,occurred_at,displayed_number_token,callback_number_token,message_variant_id,evidence_ref
+C-OK,BANK-A,CUST-1,voice,marketing,2026-10-15T15:00:00Z,8005550100,8005550199,VAR-OK,call://ok
+C-ENDED,BANK-A,CUST-2,voice,marketing,2026-10-01T00:00:00Z,8005550100,8005550177,VAR-OK,call://ended
+C-REVIEW,BANK-A,CUST-3,voice,marketing,2026-10-15T15:00:00Z,8005550100,8005550199,VAR-PEND,call://review
+C-GAP,BANK-A,CUST-4,voice,marketing,2026-10-15T15:00:00Z,8005550100,,VAR-OK,call://gap

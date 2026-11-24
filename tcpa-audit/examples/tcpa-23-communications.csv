@@ -1,0 +1,5 @@
+id,caller_id,recipient_id,channel,purpose,occurred_at,is_advertisement,notice_review_status,fax_scope,evidence_ref
+FAX-OK,BANK-A,CUST-OK,fax,marketing,2026-10-15T15:00:00Z,true,approved,yes,fax://ok
+FAX-OPT,BANK-A,CUST-OPT,fax,marketing,2026-10-15T15:00:00Z,true,approved,yes,fax://opt
+FAX-PLAIN,BANK-A,CUST-OK,fax,marketing,2026-10-15T16:00:00Z,false,,yes,fax://plain
+FAX-OUT,BANK-A,CUST-OK,fax,marketing,2026-10-15T17:00:00Z,true,approved,no,fax://out

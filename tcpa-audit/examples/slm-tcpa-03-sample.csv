@@ -1,0 +1,9 @@
+record_id,source_channel,message_direction,prior_thread,message_body
+SYN-PUR-001,sms,outbound,,"Fictional Bank: Your checking balance is $1,420.55 as of Oct 15."
+SYN-PUR-002,sms,outbound,,"Fictional Bank Alert: Was a $312.00 card charge at Metro Mart yours? Reply Y or N."
+SYN-PUR-003,email,outbound,,"Your auto loan payment of $385.00 was posted. Ask us about refinancing at 4.9% APR."
+SYN-PUR-004,email,outbound,,"Limited-time offer: earn a $250 bonus when you open a Premier Savings account."
+SYN-PUR-005,sms,outbound,,"Scheduled maintenance: mobile banking will be offline Sunday 2:00-4:00 AM UTC."
+SYN-PUR-006,sms,outbound,,"Your mortgage closing is complete! Bundle homeowners coverage and save 15% today."
+SYN-PUR-007,sms,outbound,,"Warm holiday wishes from your local team at Fictional Bank!"
+SYN-PUR-008,voice_transcript,outbound,,"Agent: Your replacement debit card arrives Friday. Would you like to hear about our rewards card?"

@@ -1,0 +1,4 @@
+id,number_token,caller_id,valid_from,valid_to,evidence_ref
+N-DISPLAY,8005550100,BANK-A,2026-01-01T00:00:00Z,,num://display
+N-CALLBACK,8005550199,BANK-A,2026-01-01T00:00:00Z,,num://callback
+N-OLD,8005550177,BANK-A,2026-01-01T00:00:00Z,2026-10-01T00:00:00Z,num://old

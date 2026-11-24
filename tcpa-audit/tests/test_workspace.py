@@ -86,6 +86,12 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "true or false"):
             bundle_from_tables(tables, {}, {})
 
+    def test_control_total_integer_is_explicit(self):
+        tables = flatten_bundle(self.bundle)
+        tables["control_totals"][0]["expected_count"] = "seven"
+        with self.assertRaisesRegex(ValueError, "nonnegative integer"):
+            bundle_from_tables(tables, {}, {})
+
     def test_period_check_never_silently_drops_contacts(self):
         before = deepcopy(self.bundle)
         self.assertEqual(

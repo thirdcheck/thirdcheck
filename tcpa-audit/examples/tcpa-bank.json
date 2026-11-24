@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "communications": [
     {
       "id": "C001",
@@ -33,7 +33,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     },
     {
       "id": "C002",
@@ -67,7 +68,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     },
     {
       "id": "C003",
@@ -101,7 +103,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     },
     {
       "id": "C004",
@@ -135,7 +138,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     },
     {
       "id": "C005",
@@ -169,7 +173,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     },
     {
       "id": "C006",
@@ -203,7 +208,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     },
     {
       "id": "C007",
@@ -236,7 +242,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     },
     {
       "id": "C008",
@@ -269,7 +276,8 @@
           "decision": "yes",
           "evidence_ref": "synthetic://scope/approved-v1"
         }
-      }
+      },
+      "source_system": "DIALER-1"
     }
   ],
   "consents": [
@@ -489,10 +497,43 @@
     "dnc_checks": {
       "complete": true,
       "evidence_ref": "synthetic://reconciliation/dnc_checks"
+    },
+    "control_totals": {
+      "complete": true,
+      "evidence_ref": "synthetic://reconciliation/control_totals"
     }
   },
   "reconciliation": {
     "expected_contacts": 8,
     "evidence_ref": "synthetic://control-total/8"
-  }
+  },
+  "control_totals": [
+    {
+      "id": "CTRL-1",
+      "source_system": "DIALER-1",
+      "caller_id": "BANK-A",
+      "day": "2026-10-15",
+      "channel": "voice",
+      "expected_count": 7,
+      "evidence_ref": "synthetic://control/dialer1-2026-10-15"
+    },
+    {
+      "id": "CTRL-2",
+      "source_system": "DIALER-1",
+      "caller_id": "BANK-A",
+      "day": "2026-10-16",
+      "channel": "voice",
+      "expected_count": 2,
+      "evidence_ref": "synthetic://control/dialer1-2026-10-16"
+    },
+    {
+      "id": "CTRL-3",
+      "source_system": "VENDOR-SMS",
+      "caller_id": "BANK-A",
+      "day": "2026-10-15",
+      "channel": "sms",
+      "expected_count": 3,
+      "evidence_ref": "synthetic://control/vendorsms-2026-10-15"
+    }
+  ]
 }

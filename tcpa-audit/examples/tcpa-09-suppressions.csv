@@ -1,0 +1,5 @@
+﻿id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,evidence_ref
+SUP-2,BANK-A,CUST-2,voice;sms,marketing,2026-10-10T12:00:00Z,,synthetic://suppression/2
+SUP-3,BANK-A,CUST-3,sms,marketing,2026-10-15T18:10:00Z,,synthetic://suppression/3
+SUP-4,BANK-A,CUST-4,voice,marketing,2026-10-01T00:00:00Z,2026-10-15T18:15:00Z,synthetic://suppression/4
+SUP-5,BANK-A,CUST-5,voice,servicing,2026-10-01T00:00:00Z,,synthetic://suppression/5

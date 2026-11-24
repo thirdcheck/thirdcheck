@@ -1,0 +1,6 @@
+﻿id,caller_id,recipient_id,channel,purpose,occurred_at,evidence_ref,TCPA-10_decision,TCPA-10_evidence_ref
+C001,BANK-A,CUST-1,voice,marketing,2026-10-15T18:00:00Z,synthetic://dialer/C001,yes,synthetic://scope/1
+C002,BANK-A,CUST-2,voice,marketing,2026-10-15T18:05:00Z,synthetic://dialer/C002,yes,synthetic://scope/1
+C003,BANK-A,CUST-3,voice,marketing,2026-10-15T18:10:00Z,synthetic://dialer/C003,yes,synthetic://scope/1
+C004,BANK-A,CUST-4,voice,marketing,2026-10-15T18:15:00Z,synthetic://dialer/C004,yes,synthetic://scope/1
+C005,BANK-A,CUST-5,voice,marketing,2026-10-15T18:20:00Z,synthetic://dialer/C005,yes,synthetic://scope/1

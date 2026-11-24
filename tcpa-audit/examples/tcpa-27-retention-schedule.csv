@@ -1,0 +1,2 @@
+record_type,min_retention_days,source_ref
+consent,10,schedule://consent

@@ -1,0 +1,7 @@
+id,caller_id,recipient_id,requested_at,valid_from,valid_to,end_reason,end_approval_ref,evidence_ref
+D-OPEN,BANK-A,CUST-1,2026-10-01T00:00:00Z,2026-10-01T00:00:00Z,,,,dnc://open
+D-BAD,BANK-A,CUST-2,2026-10-01T00:00:00Z,2026-10-01T00:00:00Z,2026-10-15T00:00:00Z,,,dnc://bad
+D-CUST,BANK-A,CUST-3,2026-10-01T00:00:00Z,2026-10-01T00:00:00Z,2026-10-15T00:00:00Z,existing_customer,ref://cust,dnc://cust
+D-NOMAP,BANK-B,CUST-1,2026-10-01T00:00:00Z,2026-10-01T00:00:00Z,,,,dnc://nomap
+D-NOSUP,BANK-A,CUST-9,2026-10-01T00:00:00Z,2026-10-01T00:00:00Z,,,,dnc://nosup
+D-END,BANK-A,CUST-1,2026-10-01T00:00:00Z,2026-10-01T00:00:00Z,2026-10-15T00:00:00Z,consumer_request,ref://end,dnc://end

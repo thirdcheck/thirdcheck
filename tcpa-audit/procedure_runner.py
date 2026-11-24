@@ -1,0 +1,3124 @@
+"""Helpers for per-procedure interactive and bulk-CSV testing in Streamlit."""
+
+from __future__ import annotations
+
+import html
+from datetime import date
+from pathlib import Path
+
+from regaudit import run_audit
+from regaudit.workspace import bundle_from_tables, csv_bytes
+
+EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
+
+STATUS_TITLES = {
+    "NO_EXCEPTION": "No exception detected",
+    "POTENTIAL_EXCEPTION": "Potential exception",
+    "INSUFFICIENT_DATA": "Missing or invalid evidence",
+    "REVIEW_REQUIRED": "Review needed",
+    "NOT_APPLICABLE": "Not applicable",
+}
+
+STATUS_TONES = {
+    "NO_EXCEPTION": ("#ecfdf3", "#166534", "#bbf7d0"),
+    "POTENTIAL_EXCEPTION": ("#fef2f2", "#b91c1c", "#fecaca"),
+    "INSUFFICIENT_DATA": ("#fffbeb", "#b45309", "#fde68a"),
+    "REVIEW_REQUIRED": ("#eff6ff", "#1d4ed8", "#bfdbfe"),
+    "NOT_APPLICABLE": ("#f8fafc", "#475569", "#e2e8f0"),
+}
+
+PROCEDURE_GUIDANCE = {
+    "TCPA-02": {
+        "provision": "Audit methodology supporting the engagement; no standalone TCPA mandate claimed",
+        "objective": (
+            "Establish a defensible population denominator before interpreting contact-level analytical results, "
+            "ensuring extracts align with independent partition control totals and contain no unaccounted duplicates or cutoff leaks."
+        ),
+        "applicability": "All in-scope communication attempts, including failed and vendor-originated attempts.",
+        "required_data": [
+            "communications (source_system, caller_id, recipient_id, channel, occurred_at, evidence_ref)",
+            "control_totals (id, source_system, caller_id, day, channel, expected_count, evidence_ref)",
+            "completeness.control_totals declaration; partition_timezone and extract_window parameters",
+        ],
+        "deterministic_steps": [
+            "Completeness & parameter check: Require an evidenced completeness.control_totals declaration and valid partition_timezone / extract_window within pack dates (else INSUFFICIENT_DATA).",
+            "Day bucketing & cutoff: Convert occurred_at into partition_timezone; any contact outside extract_window produces POTENTIAL_EXCEPTION (cutoff).",
+            "Duplicate natural-key detection: Group by (caller_id, recipient_id, channel, occurred_at); groups with more than one record produce REVIEW_REQUIRED.",
+            "Partition reconciliation: Compare (source_system, caller_id, local_day, channel) counts against control_totals — equal produces NO_EXCEPTION ('Count match only'); mismatch or missing partition produces POTENTIAL_EXCEPTION; missing or duplicate control total produces INSUFFICIENT_DATA.",
+        ],
+        "reviewer_boundary": (
+            "Forward/backward sample tracing from source dialers/carriers and asserting true source completeness "
+            "(full_population_assurance remains NOT_ESTABLISHED)."
+        ),
+    },
+    "TCPA-04": {
+        "provision": "47 CFR 64.1200(a)(1)-(3), (f)(9)",
+        "objective": (
+            "Find outbound contacts that lack a matching, reviewer-approved prior consent record at the required level "
+            "(express or written) active at the time of contact."
+        ),
+        "applicability": "Contacts with approved TCPA-04 applicability decision = yes (no -> NOT_APPLICABLE; unknown -> REVIEW_REQUIRED).",
+        "required_data": [
+            "communications (caller_id, recipient_id, channel, purpose, occurred_at, required_consent, evidence_ref)",
+            "consents (caller_id, recipient_id, channels, purposes, valid_from, valid_to, level, review_status, evidence_ref)",
+            "completeness.consents declaration",
+        ],
+        "deterministic_steps": [
+            "Completeness gate: Verify completeness.consents.complete == true with evidence_ref (else INSUFFICIENT_DATA).",
+            "Exact scope join: Match consents on (caller_id, recipient_id) with contact.channel in channels and contact.purpose in purposes (exact match, no wildcards).",
+            "Temporal & level evaluation: Require valid_from < occurred_at, (valid_to is None or occurred_at < valid_to), review_status == 'approved', and sufficient level (written satisfies written and express; express cannot satisfy written).",
+            "Disposition: Qualifying approved consent -> NO_EXCEPTION; only pending or valid_from == occurred_at -> REVIEW_REQUIRED; none -> POTENTIAL_EXCEPTION.",
+        ],
+        "reviewer_boundary": (
+            "Signature authenticity, disclosure conspicuousness, opt-in journey reperformance, and legal validity of the underlying consent artifact."
+        ),
+    },
+    "TCPA-09": {
+        "provision": "Control test supporting 47 CFR 64.1200(a)(10), (d)",
+        "objective": (
+            "Detect outbound communications initiated during an approved suppression interval "
+            "(for example, after an opt-out or internal DNC request became effective)."
+        ),
+        "applicability": "Contacts with approved TCPA-09 applicability decision = yes.",
+        "required_data": [
+            "communications (caller_id, recipient_id, channel, purpose, occurred_at, evidence_ref)",
+            "suppressions (caller_id, recipient_id, channels, purposes, valid_from, valid_to, evidence_ref)",
+            "completeness.suppressions declaration",
+        ],
+        "deterministic_steps": [
+            "Completeness gate: Verify completeness.suppressions.complete == true with evidence_ref (else INSUFFICIENT_DATA).",
+            "Exact scope join: Match suppressions on (caller_id, recipient_id) with channel in channels and purpose in purposes.",
+            "Interval intersection: Test valid_from <= occurred_at (inclusive start) and (valid_to is None or occurred_at < valid_to) (exclusive end).",
+            "Disposition: Any active matching interval -> POTENTIAL_EXCEPTION; none -> NO_EXCEPTION.",
+        ],
+        "reviewer_boundary": (
+            "Calculating statutory/business-day deadlines for when suppression should have started, cross-category revocation scope, and validating subsequent re-consent."
+        ),
+    },
+    "TCPA-10": {
+        "provision": "47 CFR 64.1200(c)(2), (e)",
+        "objective": (
+            "Identify telephone solicitations placed to numbers listed on the National DNC Registry without an evidenced, "
+            "event-specific exception (such as an approved EBR or prior express written permission)."
+        ),
+        "applicability": "Contacts subject to national DNC screening with approved TCPA-10 applicability decision = yes.",
+        "required_data": [
+            "communications (id, occurred_at, evidence_ref)",
+            "dnc_checks (id, contact_id, snapshot_at, checked_at, is_listed, exception_status, exception_evidence_ref, evidence_ref)",
+            "completeness.dnc_checks declaration",
+        ],
+        "deterministic_steps": [
+            "Linkage & chronology check: Verify completeness.dnc_checks, require exactly one dnc_checks row per contact_id, and enforce snapshot_at <= checked_at <= occurred_at (else INSUFFICIENT_DATA).",
+            "Freshness precondition: Require (occurred_at - snapshot_at) <= 31 days; stale snapshots yield INSUFFICIENT_DATA here and are flagged by TCPA-11.",
+            "Listing & exception disposition: is_listed == false -> NO_EXCEPTION; is_listed == true and exception_status == 'approved' with exception_evidence_ref -> NO_EXCEPTION; exception_status == 'none' -> POTENTIAL_EXCEPTION; other status -> REVIEW_REQUIRED.",
+        ],
+        "reviewer_boundary": (
+            "Reperforming registry matching against raw FTC files and substantiating the legal basis of any claimed EBR or permission exception."
+        ),
+    },
+    "TCPA-11": {
+        "provision": "47 CFR 64.1200(c)(2)(i)(D)",
+        "objective": (
+            "Verify that the National DNC Registry snapshot relied upon for pre-call screening was no older than "
+            "31 elapsed days at the time of contact."
+        ),
+        "applicability": "Contacts assessed against the registry freshness control with TCPA-11 applicability decision = yes.",
+        "required_data": [
+            "communications (id, occurred_at, evidence_ref)",
+            "dnc_checks (id, contact_id, snapshot_at, checked_at, evidence_ref)",
+            "completeness.dnc_checks declaration",
+        ],
+        "deterministic_steps": [
+            "Linkage & chronology check: Verify completeness.dnc_checks, unique dnc_checks row per contact, and snapshot_at <= checked_at <= occurred_at (else INSUFFICIENT_DATA).",
+            "Elapsed-age calculation: Compute (occurred_at - snapshot_at) in elapsed 24-hour days.",
+            "Threshold comparison: age <= 31.0 days -> NO_EXCEPTION; age > 31.0 days -> POTENTIAL_EXCEPTION.",
+        ],
+        "reviewer_boundary": (
+            "Verifying registry acquisition timestamps and remaining safe-harbor elements (written procedures, training, list maintenance)."
+        ),
+    },
+    "TCPA-13": {
+        "provision": "47 CFR 64.1200(c)(1), (e)",
+        "objective": (
+            "Flag in-scope telephone solicitations initiated before 08:00 or after 21:00 in the recipient's local timezone."
+        ),
+        "applicability": "Contacts marked subject to the telephone-solicitation timing restriction with TCPA-13 applicability = yes.",
+        "required_data": [
+            "communications (occurred_at, recipient_timezone IANA zone, timezone_evidence_ref, evidence_ref)",
+        ],
+        "deterministic_steps": [
+            "Location evidence & timezone validation: Require non-empty timezone_evidence_ref and a valid IANA zone in recipient_timezone (else INSUFFICIENT_DATA).",
+            "DST-aware conversion: Convert the offset-aware occurred_at timestamp into ZoneInfo(recipient_timezone), handling spring-forward and fall-back transitions.",
+            "Window check: Compare local wall-clock time against [08:00:00, 21:00:00] inclusive — inside -> NO_EXCEPTION; < 08:00 or > 21:00 (even by 1 microsecond) -> POTENTIAL_EXCEPTION.",
+        ],
+        "reviewer_boundary": (
+            "Confirming recipient location evidence is not inferred solely from phone area code, and evaluating stricter state calling-hour overlays."
+        ),
+    },
+    "TCPA-03": {
+        "provision": "47 CFR 64.1200(a), (f); FCC 24-17",
+        "objective": (
+            "Validate the purpose and technology classification that later procedures use to decide which obligations apply."
+        ),
+        "applicability": "Campaigns, dialer configurations, artificial voices, and message variants.",
+        "required_data": [
+            "message text or a recording transcript",
+            "reviewer disposition of the local SLM suggestion",
+        ],
+        "deterministic_steps": [
+            "A recorded purpose or technology that disagrees with the campaign register produces POTENTIAL_EXCEPTION.",
+            "An informational record with an approved MARKETING or MIXED label produces POTENTIAL_EXCEPTION. A pending label produces REVIEW_REQUIRED.",
+            "A missing or unrecognized technology produces INSUFFICIENT_DATA. Agreement produces NO_EXCEPTION for the comparison only.",
+            "The Evidence review tab still proposes a purpose label. That suggestion is not a fact until the reviewer approves it.",
+        ],
+        "reviewer_boundary": (
+            "Dialer capability, ATDS questions, and challenging labels against recordings. TCPA-04 still uses the supplied required_consent."
+        ),
+    },
+    "TCPA-07": {
+        "provision": "47 CFR 64.1200(a)(10)-(11); applicable orders",
+        "objective": (
+            "Find approved inbound revocation requests that never became a case, and cases whose recorded scope is narrower than the request."
+        ),
+        "applicability": "Inbound requests across bank and vendor channels, after a reviewer approves the revocation label.",
+        "required_data": [
+            "inbound_messages with an approved revocation_label, revocation_review_status, and revocation_evidence_ref",
+            "revocations (optional inbound_message_id, channels, purposes)",
+            "completeness.inbound_messages",
+        ],
+        "deterministic_steps": [
+            "Treat only review_status approved as a fact. A pending, rejected, or missing label produces REVIEW_REQUIRED.",
+            "Approved NO_REVOCATION produces NO_EXCEPTION. Approved AMBIGUOUS produces REVIEW_REQUIRED.",
+            "Approved REVOCATION or REVOCATION_SIGNAL joins a case by inbound_message_id, or by the same caller and recipient within case_match_window_hours (24).",
+            "No case produces POTENTIAL_EXCEPTION. A case whose channels or purposes are narrower than the approved request produces REVIEW_REQUIRED.",
+        ],
+        "reviewer_boundary": (
+            "Approving the label, running controlled test requests, and judging the event-date regime. The model suggestion is not a fact until accepted."
+        ),
+    },
+    "TCPA-08": {
+        "provision": "47 CFR 64.1200(a)(10), (d)(3); FCC 24-24",
+        "objective": (
+            "Measure business days from revocation receipt to propagation in every required destination system."
+        ),
+        "applicability": "Revocation requests that are not marked financial-institution exempt.",
+        "required_data": [
+            "revocations, including is_fi_exempt",
+            "suppression_updates (revocation_id, system, applied_at)",
+            "destination_systems (caller_id, system, required)",
+            "calendar (date, is_business_day) covering every day after receipt through the applied date or period_end",
+        ],
+        "deterministic_steps": [
+            "Skip is_fi_exempt requests as NOT_APPLICABLE; TCPA-19 scores those opt-outs.",
+            "Count business days strictly after the receipt date through the applied date in receipt_timezone. The default outer bound is 10 business days.",
+            "A required system updated after that bound produces POTENTIAL_EXCEPTION. A missing update after period_end has passed the bound also produces POTENTIAL_EXCEPTION.",
+            "A missing update still inside the bound produces REVIEW_REQUIRED. A calendar gap produces INSUFFICIENT_DATA. Within the bound produces NO_EXCEPTION. The bound is not permission to keep calling.",
+        ],
+        "reviewer_boundary": (
+            "Approving the calendar, the destination list, and whether a delay inside the outer bound was still unreasonable."
+        ),
+    },
+    "TCPA-12": {
+        "provision": "47 CFR 64.1200(d)",
+        "objective": (
+            "Show that internal do-not-call requests stay in force across affiliated callers and survive migrations."
+        ),
+        "applicability": "Internal do-not-call history and platform migrations.",
+        "required_data": [
+            "internal_dnc_history (valid_from, valid_to, end_reason, end_approval_ref)",
+            "affiliate_mapping (covered_caller_ids)",
+            "suppressions covering the caller or a mapped affiliate",
+            "migration_logs (count_out, count_in)",
+        ],
+        "deterministic_steps": [
+            "An ended entry whose reason is existing_customer produces REVIEW_REQUIRED even when an approval reference is present.",
+            "An ended entry with any other missing or unapproved reason produces POTENTIAL_EXCEPTION.",
+            "An open entry, or an entry ended for an approved reason, with no affiliate mapping produces INSUFFICIENT_DATA.",
+            "The same entry with no suppression for the caller or a covered affiliate produces POTENTIAL_EXCEPTION. A migration with count_in below count_out produces POTENTIAL_EXCEPTION.",
+        ],
+        "reviewer_boundary": (
+            "Approving end reasons and affiliate scope, and tracing sample requests through storage."
+        ),
+    },
+    "TCPA-19": {
+        "provision": "47 CFR 64.1200(a)(9)(iii)(G)-(H)",
+        "objective": (
+            "Confirm that an opt-out from an exempt notification stops later exempt messages immediately, including queued ones."
+        ),
+        "applicability": "Financial-institution exempt-message opt-outs. The 10-business-day revocation bound does not apply.",
+        "required_data": [
+            "opt_out_events (received_at, exemption, vendor_ids)",
+            "communications.exemption_basis for later exempt messages",
+            "notification_queue (scheduled_at, cancelled_at)",
+            "vendor_acknowledgments",
+            "completeness.communications_lookahead",
+        ],
+        "deterministic_steps": [
+            "Missing lookahead completeness produces INSUFFICIENT_DATA.",
+            "An exempt communication to the same caller and recipient strictly after received_at plus tolerance_seconds (default 0) produces POTENTIAL_EXCEPTION. A message at exactly received_at does not.",
+            "A queue item scheduled after receipt and not cancelled at or before its scheduled time produces POTENTIAL_EXCEPTION.",
+            "A listed vendor with no acknowledgement produces INSUFFICIENT_DATA.",
+        ],
+        "reviewer_boundary": (
+            "Exercising each channel and confirming which messages rely on the exemption. Do not substitute the general processing deadline."
+        ),
+    },
+    "TCPA-14": {
+        "provision": "47 CFR 64.1200(b)(1)-(2), (d)(4)",
+        "objective": "Check that the displayed number and callback number belong to the caller at the time of contact.",
+        "applicability": "Recorded messages and live-agent scripts with supplied number tokens and a message variant.",
+        "required_data": [
+            "communications.displayed_number_token, callback_number_token, message_variant_id",
+            "callback_numbers (number_token, caller_id, valid_from, valid_to)",
+            "message_variants.disclosure_review_status",
+        ],
+        "deterministic_steps": [
+            "A missing displayed number, callback number, variant, or contact time produces INSUFFICIENT_DATA.",
+            "A number that is not registered to the caller at the contact time produces POTENTIAL_EXCEPTION. valid_to is exclusive.",
+            "A variant whose disclosure review is not approved produces REVIEW_REQUIRED when both numbers match.",
+        ],
+        "reviewer_boundary": "Judging what the recipient actually heard, and calling the callback number back.",
+    },
+    "TCPA-15": {
+        "provision": "47 CFR 64.1200(b)(3)",
+        "objective": "Trace each IVR opt-out keypress to a suppression that starts on time and a call that ends on time.",
+        "applicability": "Opt-out keypresses on prerecorded and artificial-voice campaigns.",
+        "required_data": [
+            "ivr_events (event_type, at, call_ended_at, caller_id, recipient_id)",
+            "suppressions whose valid_from falls in the delay window",
+            "campaigns.prerecorded and opt_out_review_status",
+        ],
+        "deterministic_steps": [
+            "No suppression for the same caller and recipient starting within max_suppression_delay_seconds (60) produces POTENTIAL_EXCEPTION.",
+            "A call not ended within max_termination_seconds (5) produces POTENTIAL_EXCEPTION.",
+            "A prerecorded campaign whose opt-out review is not approved produces REVIEW_REQUIRED when timing otherwise passes.",
+        ],
+        "reviewer_boundary": (
+            "Placing functional test calls on live and voicemail paths. The 5-second and 60-second values are engagement parameters, not a statutory grace period."
+        ),
+    },
+    "TCPA-21": {
+        "provision": "47 CFR 64.1200(a)(7)",
+        "objective": "Recompute the abandonment rate from live answers only, by campaign and 30-day period.",
+        "applicability": "Predictive telemarketing campaigns.",
+        "required_data": [
+            "campaigns (is_telemarketing, predictive_dialer)",
+            "answer_events (answer_type, greeting_end_at, agent_connect_at, fallback_message_played)",
+        ],
+        "deterministic_steps": [
+            "A live answer with no agent connection within 2 seconds of the greeting is abandoned. A connection at exactly 2.000 seconds is not.",
+            "The denominator is live answers only. A rate above 3% produces POTENTIAL_EXCEPTION. A rate of exactly 3% does not.",
+            "An abandoned call without a fallback message produces POTENTIAL_EXCEPTION even when the rate is within 3%.",
+            "Any missing greeting or classification timestamp produces INSUFFICIENT_DATA for that campaign. A rate within 0.5 points of 3% is stated in the reason.",
+        ],
+        "reviewer_boundary": "Validating live-answer classification and the campaign boundary. The near-threshold note is not an exception.",
+    },
+    "TCPA-22": {
+        "provision": "47 CFR 64.1200(a)(5)-(6)",
+        "objective": "Find unanswered calls that ended too soon and overlapping dials to one business's lines.",
+        "applicability": "Unanswered telemarketing calls and multiline business groups.",
+        "required_data": [
+            "dial_events (line_token, ring_started_at, disconnected_at, answered)",
+            "business_line_groups (group_id, line_token)",
+        ],
+        "deterministic_steps": [
+            "An unanswered call disconnected before 15 seconds produces POTENTIAL_EXCEPTION. A duration of exactly 15.000 seconds does not.",
+            "Two or more overlapping attempts to lines in one business group produce POTENTIAL_EXCEPTION on each overlapping attempt. Adjacent intervals, where one ends as the next starts, do not overlap.",
+            "A missing ring start, disconnect, or answered flag produces INSUFFICIENT_DATA.",
+        ],
+        "reviewer_boundary": (
+            "Reperforming identified failures. The pack records a 4-ring minimum, and this telemetry does not count rings."
+        ),
+    },
+    "TCPA-16": {
+        "provision": "47 CFR 64.1200(a)(3)",
+        "objective": "Count each claimed residential exemption against its own approved limit and period.",
+        "applicability": "Communications that name an exemption on the approved register.",
+        "required_data": [
+            "exemption_register (count_unit, max_count, period_days, requires_opt_out_mechanism, approval_ref)",
+            "communications.exemption_basis and the counting-unit field",
+            "campaigns.opt_out_review_status when the register requires an opt-out mechanism",
+        ],
+        "deterministic_steps": [
+            "A claimed exemption that is missing from the register, or whose row has no approval reference, produces POTENTIAL_EXCEPTION.",
+            "A rolling count above that row's max_count produces POTENTIAL_EXCEPTION. A count equal to the maximum does not.",
+            "A required opt-out mechanism whose campaign review is not approved produces REVIEW_REQUIRED when the count is within the limit.",
+        ],
+        "reviewer_boundary": "Approving each register row and its conditions. Later opt-out contacts stay with TCPA-09.",
+    },
+    "TCPA-17": {
+        "provision": "47 CFR 64.1200(a)(9)(iii)",
+        "objective": "Apply the mechanical eligibility gates to a message that claims the financial-institution exemption.",
+        "applicability": "Messages whose exemption_basis is financial_institution.",
+        "required_data": [
+            "event_records linked by event_id",
+            "communications.number_source and charged_to_recipient",
+            "communications.purpose_label and purpose_review_status",
+        ],
+        "deterministic_steps": [
+            "No linked qualifying event, an event after the message, an unlisted event type, an unlisted number source, a charge to the recipient, or an approved MARKETING or MIXED purpose produces POTENTIAL_EXCEPTION.",
+            "A pending purpose label produces REVIEW_REQUIRED when the other gates pass.",
+            "A missing gate produces INSUFFICIENT_DATA. All gates passing produces NO_EXCEPTION for the mechanical screen only.",
+        ],
+        "reviewer_boundary": "Whether the exemption actually applies. The number-source list changes on November 25, 2026, which is outside this pack.",
+    },
+    "TCPA-18": {
+        "provision": "47 CFR 64.1200(a)(9)(iii)(F)",
+        "objective": "Count financial-institution exempt messages per account and event inside a three-day window.",
+        "applicability": "Messages whose exemption_basis is financial_institution and that carry an account and event.",
+        "required_data": [
+            "communications.account_token, event_id, event_started_at, occurred_at",
+            "extract_window plus lookback or lookahead completeness when the window crosses the period",
+        ],
+        "deterministic_steps": [
+            "More than 3 exempt messages in the 3-day window produces POTENTIAL_EXCEPTION. Exactly 3 does not.",
+            "The pack measures the window from the event start. A message at exactly 3 days after the start is outside the window.",
+            "A reused event ID, a split event, or a window that crosses the extract period without lookback or lookahead completeness produces REVIEW_REQUIRED.",
+        ],
+        "reviewer_boundary": "Validating account and event linkage, and choosing event-start versus first-message measurement.",
+    },
+    "TCPA-20": {
+        "provision": "47 CFR 64.1200(m); DA 20-423",
+        "objective": "Read the latest Reassigned Numbers Database query before a consent-dependent contact.",
+        "applicability": "Contacts whose required consent is express or written.",
+        "required_data": [
+            "rnd_queries (queried_at, input_date, response)",
+            "consents covering the caller, recipient, channel, and purpose",
+            "complaints with category wrong_party when that corroboration is available",
+        ],
+        "deterministic_steps": [
+            "A yes response on the latest query before the contact produces POTENTIAL_EXCEPTION.",
+            "no_data, no prior query, a missing consent date, or an input date later than the consent date produces REVIEW_REQUIRED.",
+            "A no response produces NO_EXCEPTION for that one safe-harbor element. A linked wrong-party complaint changes that result to REVIEW_REQUIRED.",
+        ],
+        "reviewer_boundary": "The rest of the safe-harbor file. A query is not a universal pre-call mandate, and a no response is not a compliance opinion.",
+    },
+    "TCPA-05": {
+        "provision": "47 CFR 64.1200(f)(9)",
+        "objective": "Link each consent record to a form version that was effective when the permission started, and to a signature log when the consent is written.",
+        "applicability": "Consent records that cite a form version.",
+        "required_data": [
+            "consents.form_version_id, level, and valid_from",
+            "form_versions (effective_from, effective_to, disclosure_review_status)",
+            "signature_logs (consent_id, signed_at) for written consent",
+        ],
+        "deterministic_steps": [
+            "Written consent with no signature log, a signature after valid_from, or a form version that is not effective at valid_from produces POTENTIAL_EXCEPTION.",
+            "A signature at the valid_from instant is on time. The form's effective_to date is exclusive.",
+            "A form whose disclosure review is not approved produces REVIEW_REQUIRED when the linkage itself is intact.",
+        ],
+        "reviewer_boundary": "Meaning, conspicuousness, and authenticity. Clause location is not a legal conclusion.",
+    },
+    "TCPA-06": {
+        "provision": "47 CFR 64.1200(f)(9)",
+        "objective": "Trace lead-sourced consents to a capture artifact and seller, and reconcile each vendor batch count to the bank file.",
+        "applicability": "Consents whose source_type is lead, and every supplied lead batch.",
+        "required_data": [
+            "consents.source_type and lead_batch_id",
+            "lead_batches (received_at, claimed_count)",
+            "consent_chain (seller_id, captured_at, artifact_ref)",
+            "affiliate_mapping when the seller is not the caller",
+        ],
+        "deterministic_steps": [
+            "A lead consent with no artifact, a capture after batch receipt, or a claimed count that differs from the bank records produces POTENTIAL_EXCEPTION.",
+            "A capture at the same instant as batch receipt is on time. A count equal to the claim is not an exception.",
+            "A seller that is not the caller and is not on the affiliate map produces REVIEW_REQUIRED.",
+        ],
+        "reviewer_boundary": "Permission review under the operative rule. Do not apply the vacated one-to-one amendment.",
+    },
+    "TCPA-23": {
+        "provision": "47 USC 227(b)(1)(C); 47 CFR 64.1200(a)(4)",
+        "objective": "Test fax advertisements for an approved permission and for a later fax opt-out.",
+        "applicability": "Communications whose channel is fax and whose advertisement flag is true.",
+        "required_data": [
+            "communications.channel, is_advertisement, notice_review_status, and fax_scope",
+            "consents whose channels include fax",
+            "suppressions whose channels include fax",
+        ],
+        "deterministic_steps": [
+            "An advertisement with no approved permission at send time, or a send during a fax opt-out, produces POTENTIAL_EXCEPTION.",
+            "A pending permission, or a notice that is not approved, produces REVIEW_REQUIRED when no harder exception is present.",
+            "fax_scope no, or is_advertisement false, produces NOT_APPLICABLE. A blank advertisement flag produces INSUFFICIENT_DATA.",
+        ],
+        "reviewer_boundary": "Whether fax advertising is in the engagement, and what the notice image actually says.",
+    },
+    "TCPA-25": {
+        "provision": "47 CFR 64.1200(d)(3)",
+        "objective": "Keep vendor-originated communications inside the inventory and confirm suppression acknowledgements are not late.",
+        "applicability": "Vendors named on communications, the vendor inventory, or suppression propagation.",
+        "required_data": [
+            "vendor_inventory (vendor_id, in_scope)",
+            "communications.vendor_id",
+            "suppression_propagation (suppression_id, vendor_id, acknowledged_at)",
+            "suppressions.valid_from for each propagated suppression",
+        ],
+        "deterministic_steps": [
+            "A vendor on a communication who is missing from the inventory produces POTENTIAL_EXCEPTION.",
+            "An in-scope vendor with no communications in the export produces REVIEW_REQUIRED.",
+            "An acknowledgement after the suppression valid_from produces POTENTIAL_EXCEPTION and names the suppressions. An acknowledgement at valid_from is on time.",
+        ],
+        "reviewer_boundary": "Challenging vendor report exclusions and reperforming the control.",
+    },
+    "TCPA-26": {
+        "provision": "Audit methodology",
+        "objective": "Use a linked complaint to challenge a communication that every mapped test cleared.",
+        "applicability": "Complaints that name a communication in the supplied population.",
+        "required_data": [
+            "complaints (category, communication_id)",
+            "the category_to_tests map on the pack",
+            "results of the mapped tests from the same run",
+        ],
+        "deterministic_steps": [
+            "An unlinked complaint produces INSUFFICIENT_DATA.",
+            "If any mapped test flagged the communication, the complaint result is NO_EXCEPTION because an existing result already corroborates it.",
+            "If every mapped test returned no exception, the result is REVIEW_REQUIRED as a possible false negative. A mapped test that did not run stays in review.",
+        ],
+        "reviewer_boundary": "Root cause, changes to the category map, and remediation retesting.",
+    },
+    "TCPA-27": {
+        "provision": "47 CFR 64.1200(d)(6)",
+        "objective": "Confirm each cited artifact still matches its recorded hash and was not deleted before its retention period ended.",
+        "applicability": "Rows on the artifact index, plus evidence references cited by other results in the same run.",
+        "required_data": [
+            "artifact_index (evidence_ref, record_type, recorded_sha256, observed_sha256, created_at, deleted_at)",
+            "retention_schedule (record_type, min_retention_days)",
+        ],
+        "deterministic_steps": [
+            "A hash mismatch, or deletion before the created date plus the minimum retention days, produces POTENTIAL_EXCEPTION. Deletion on the deadline date does not.",
+            "A cited evidence reference that is absent from the index produces INSUFFICIENT_DATA.",
+            "A record type with no schedule produces REVIEW_REQUIRED. A missing hash produces INSUFFICIENT_DATA.",
+        ],
+        "reviewer_boundary": "Access-control testing and which retention obligation applies. The engine does not read the file path.",
+    },
+    "TCPA-01": {
+        "provision": "47 USC 227; 47 CFR 64.1200(a), (c), (e), (f)",
+        "objective": "Show where scope is still undecided before an analytical disposition is treated as in scope.",
+        "applicability": "Every procedure, caller, affiliate, vendor, product, and campaign in the engagement.",
+        "required_data": [
+            "legal entity, affiliate, vendor, product, and campaign inventories",
+            "an evidenced yes, no, or unknown applicability decision for each procedure",
+            "the rationale for each exemption and each exclusion",
+        ],
+        "deterministic_steps": [
+            "Map each caller ID to a legal entity. A caller with no mapping stays unresolved.",
+            "For every procedure, count communications with an evidenced yes, an evidenced no, and unknown or blank applicability.",
+            "Do not treat a procedure as scoped when it has zero evidenced yes or no decisions. Unknown is not a no.",
+            "Record why fax, a business line, or a vendor is in or out. An automated-dialer label or a customer relationship does not decide applicability.",
+        ],
+        "reviewer_boundary": "Counsel approves the scope memo. This procedure has no executor and issues no disposition.",
+    },
+    "TCPA-24": {
+        "provision": "47 CFR 64.1200(c)(2)(i), (d)(1)-(2)",
+        "objective": "Show which in-scope roles have no training record, and which training was completed after the person started the role.",
+        "applicability": "Bank and vendor staff who operate in-scope campaigns.",
+        "required_data": [
+            "role inventory with the person and the role start date",
+            "training roster with the completion date",
+            "the policy mapped to the approved requirements",
+        ],
+        "deterministic_steps": [
+            "Compare the role inventory with the training roster. A role with no matching completion is a gap for the reviewer.",
+            "Flag training completed after the role start. Attendance after the period under review does not cover that period.",
+            "Walk through the policy against the approved requirements and interview the process owner.",
+            "Treat a completion log as attendance. It does not show understanding or operating effectiveness.",
+        ],
+        "reviewer_boundary": "Design and operating effectiveness. This procedure has no executor and issues no disposition.",
+    },
+    "TCPA-28": {
+        "provision": "47 USC 227; separate state and federal regimes",
+        "objective": "Keep the engagement from applying this pack outside its dates or to a jurisdiction with no approved overlay.",
+        "applicability": "The engagement period and every population segment's jurisdiction.",
+        "required_data": [
+            "the engagement start and end dates",
+            "a jurisdiction for each population segment",
+            "counsel's decision for each gap",
+        ],
+        "deterministic_steps": [
+            "Compare the engagement period with the pack window, 2026-01-06 through 2026-11-24. A period that includes 2026-11-25 or later needs a new pack before execution.",
+            "List each segment's jurisdiction. State law, the FTC TSR, FDCPA, Regulation F, and international rules have no overlay in this pack.",
+            "Record counsel's decision for each gap. Do not apply a federal screen as if it were the state rule.",
+            "Approve the replacement pack and its boundary tests before running changed requirements.",
+        ],
+        "reviewer_boundary": "Which regime applies. This procedure has no executor and issues no disposition.",
+    },
+    "TCPA-29": {
+        "provision": "Audit methodology",
+        "objective": "Keep the workpaper in draft until every potential exception and review-required result has a reviewer decision and the counts reconcile.",
+        "applicability": "Every POTENTIAL_EXCEPTION and REVIEW_REQUIRED result, and the finding register.",
+        "required_data": [
+            "the analytical results",
+            "a reviewer decision and evidence reference for each open result",
+            "management response, owner, and target date after the facts are validated",
+        ],
+        "deterministic_steps": [
+            "Tie every POTENTIAL_EXCEPTION and REVIEW_REQUIRED result to a reviewer decision. A missing decision keeps the export in draft.",
+            "Reconcile finding counts to the result population. Exception counts are not damages and are not a legal-violation rate.",
+            "Record impact, root cause, owner, and target date only after the facts and applicability are validated.",
+            "Obtain independent review and a management response, then schedule remediation testing.",
+        ],
+        "reviewer_boundary": "The audit conclusion. An analytical result remains an evidence lead. This procedure issues no disposition.",
+    },
+}
+
+def _manual(unit):
+    return {
+        "runner": "manual",
+        "unit": unit,
+        "population_table": "communications",
+        "primary_fields": [],
+        "supporting_table": None,
+    }
+
+
+PROCEDURE_SPECS = {
+    "TCPA-02": {
+        "unit": "partition",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("source_system", "Source system (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 UTC/offset (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "control_totals",
+        "supporting_label": "Partition control totals CSV",
+        "supporting_fields": [
+            ("id", "Control ID (required)", True),
+            ("source_system", "Source system (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("day", "Day YYYY-MM-DD (required)", True),
+            ("channel", "Channel (required)", True),
+            ("expected_count", "Expected count (required)", True),
+            ("evidence_ref", "Control evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-04": {
+        "unit": "communication",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 UTC/offset (required)", True),
+            ("required_consent", "Required consent: express/written (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+            ("TCPA-04_decision", "TCPA-04 applicability decision (optional)", False),
+            ("TCPA-04_evidence_ref", "TCPA-04 applicability ref (optional)", False),
+        ],
+        "supporting_table": "consents",
+        "supporting_label": "Consent history CSV",
+        "supporting_fields": [
+            ("id", "Consent ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channels", "Channels semicolon-separated (required)", True),
+            ("purposes", "Purposes semicolon-separated (required)", True),
+            ("valid_from", "Valid from ISO-8601 (required)", True),
+            ("valid_to", "Valid to ISO-8601 (optional)", False),
+            ("level", "Consent level: express/written (required)", True),
+            ("review_status", "Review status: approved/pending/rejected (required)", True),
+            ("evidence_ref", "Consent evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-09": {
+        "unit": "communication",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 UTC/offset (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+            ("TCPA-09_decision", "TCPA-09 applicability decision (optional)", False),
+            ("TCPA-09_evidence_ref", "TCPA-09 applicability ref (optional)", False),
+        ],
+        "supporting_table": "suppressions",
+        "supporting_label": "Suppression history CSV",
+        "supporting_fields": [
+            ("id", "Suppression ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channels", "Channels semicolon-separated (required)", True),
+            ("purposes", "Purposes semicolon-separated (required)", True),
+            ("valid_from", "Valid from ISO-8601 (required)", True),
+            ("valid_to", "Valid to ISO-8601 (optional)", False),
+            ("evidence_ref", "Suppression evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-10": {
+        "unit": "communication",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 UTC/offset (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+            ("TCPA-10_decision", "TCPA-10 applicability decision (optional)", False),
+            ("TCPA-10_evidence_ref", "TCPA-10 applicability ref (optional)", False),
+        ],
+        "supporting_table": "dnc_checks",
+        "supporting_label": "Historical DNC checks CSV",
+        "supporting_fields": [
+            ("id", "DNC check ID (required)", True),
+            ("contact_id", "Contact ID (required)", True),
+            ("snapshot_at", "Snapshot at ISO-8601 (required)", True),
+            ("checked_at", "Checked at ISO-8601 (required)", True),
+            ("is_listed", "Is listed: true/false (required)", True),
+            ("exception_status", "Exception status: none/approved/pending (required)", True),
+            ("exception_evidence_ref", "Exception evidence ref (optional)", False),
+            ("evidence_ref", "DNC evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-11": {
+        "unit": "communication",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 UTC/offset (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+            ("TCPA-11_decision", "TCPA-11 applicability decision (optional)", False),
+            ("TCPA-11_evidence_ref", "TCPA-11 applicability ref (optional)", False),
+        ],
+        "supporting_table": "dnc_checks",
+        "supporting_label": "Historical DNC checks CSV",
+        "supporting_fields": [
+            ("id", "DNC check ID (required)", True),
+            ("contact_id", "Contact ID (required)", True),
+            ("snapshot_at", "Snapshot at ISO-8601 (required)", True),
+            ("checked_at", "Checked at ISO-8601 (required)", True),
+            ("evidence_ref", "DNC evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-13": {
+        "unit": "communication",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 UTC/offset (required)", True),
+            ("recipient_timezone", "Recipient IANA timezone (required)", True),
+            ("timezone_evidence_ref", "Timezone evidence reference (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+            ("TCPA-13_decision", "TCPA-13 applicability decision (optional)", False),
+            ("TCPA-13_evidence_ref", "TCPA-13 applicability ref (optional)", False),
+        ],
+        "supporting_table": None,
+        "supporting_label": None,
+        "supporting_fields": [],
+    },
+    "TCPA-03": {
+        "runner": "tables",
+        "unit": "classification",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Recorded purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("technology", "Technology: live, prerecorded, or artificial_voice (required)", True),
+            ("campaign_id", "Campaign ID (optional)", False),
+            ("purpose_label", "Reviewed purpose label (optional)", False),
+            ("purpose_review_status", "Purpose review status (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "campaigns",
+        "supporting_label": "Campaigns CSV",
+        "supporting_fields": [
+            ("id", "Campaign ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("is_telemarketing", "Telemarketing true/false (required)", True),
+            ("predictive_dialer", "Predictive dialer true/false (required)", True),
+            ("prerecorded", "Prerecorded true/false (required)", True),
+            ("registered_purpose", "Registered purpose (optional)", False),
+            ("registered_technology", "Registered technology (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-07": {
+        "unit": "inbound_message",
+        "population_table": "inbound_messages",
+        "primary_label": "Upload inbound messages CSV (required)",
+        "primary_fields": [
+            ("id", "Message ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("received_at", "Received at ISO-8601 (required)", True),
+            ("evidence_ref", "Message evidence reference (optional)", False),
+            ("revocation_label", "Approved label: REVOCATION, NO_REVOCATION, AMBIGUOUS (required)", True),
+            ("revocation_review_status", "Review status: approved/pending/rejected (required)", True),
+            ("revocation_evidence_ref", "Review evidence reference (required)", True),
+            ("revocation_scope", "Purpose scope, or blank (optional)", False),
+            ("requested_channels", "Requested channels, semicolon-separated (optional)", False),
+        ],
+        "supporting_table": "revocations",
+        "supporting_label": "Revocation cases CSV",
+        "supporting_fields": [
+            ("id", "Case ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("received_at", "Received at ISO-8601 (required)", True),
+            ("inbound_message_id", "Inbound message ID (optional)", False),
+            ("channels", "Channels semicolon-separated (optional)", False),
+            ("purposes", "Purposes semicolon-separated (optional)", False),
+            ("is_fi_exempt", "FI exempt true/false (optional)", False),
+            ("evidence_ref", "Case evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-08": {
+        "unit": "revocation_request",
+        "population_table": "revocations",
+        "primary_label": "Upload revocations CSV (required)",
+        "primary_fields": [
+            ("id", "Revocation ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("received_at", "Received at ISO-8601 (required)", True),
+            ("inbound_message_id", "Inbound message ID (optional)", False),
+            ("channels", "Channels semicolon-separated (optional)", False),
+            ("purposes", "Purposes semicolon-separated (optional)", False),
+            ("is_fi_exempt", "FI exempt true/false (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "suppression_updates",
+        "supporting_label": "Suppression updates CSV",
+        "supporting_fields": [
+            ("id", "Update ID (required)", True),
+            ("revocation_id", "Revocation ID (required)", True),
+            ("system", "Destination system (required)", True),
+            ("applied_at", "Applied at ISO-8601 (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "destination_systems",
+                "label": "Destination systems CSV",
+                "fields": [
+                    ("id", "System row ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("system", "System name (required)", True),
+                    ("required", "Required true/false (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+            {
+                "table": "calendar",
+                "label": "Business calendar CSV",
+                "fields": [
+                    ("id", "Calendar row ID (required)", True),
+                    ("date", "Date YYYY-MM-DD (required)", True),
+                    ("is_business_day", "Business day true/false (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+        ],
+    },
+    "TCPA-12": {
+        "unit": "revocation_request",
+        "population_table": "internal_dnc_history",
+        "primary_label": "Upload internal DNC history CSV (required)",
+        "primary_fields": [
+            ("id", "Record ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("requested_at", "Requested at ISO-8601 (required)", True),
+            ("valid_from", "Valid from ISO-8601 (required)", True),
+            ("valid_to", "Valid to ISO-8601 (optional)", False),
+            ("end_reason", "End reason (optional)", False),
+            ("end_approval_ref", "End approval reference (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "affiliate_mapping",
+        "supporting_label": "Affiliate mapping CSV",
+        "supporting_fields": [
+            ("id", "Mapping ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("covered_caller_ids", "Covered caller IDs semicolon-separated (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "suppressions",
+                "label": "Suppressions CSV",
+                "fields": [
+                    ("id", "Suppression ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("channels", "Channels semicolon-separated (required)", True),
+                    ("purposes", "Purposes semicolon-separated (required)", True),
+                    ("valid_from", "Valid from ISO-8601 (required)", True),
+                    ("valid_to", "Valid to ISO-8601 (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+            {
+                "table": "migration_logs",
+                "label": "Migration logs CSV",
+                "fields": [
+                    ("id", "Migration ID (required)", True),
+                    ("system_from", "Source system (required)", True),
+                    ("system_to", "Destination system (required)", True),
+                    ("migrated_at", "Migrated at ISO-8601 (required)", True),
+                    ("count_out", "Count out (required)", True),
+                    ("count_in", "Count in (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+        ],
+    },
+    "TCPA-19": {
+        "unit": "revocation_request",
+        "population_table": "opt_out_events",
+        "lookahead": True,
+        "primary_label": "Upload opt-out events CSV (required)",
+        "primary_fields": [
+            ("id", "Opt-out ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("received_at", "Received at ISO-8601 (required)", True),
+            ("exemption", "Exemption basis (required)", True),
+            ("vendor_ids", "Vendor IDs semicolon-separated (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "vendor_acknowledgments",
+        "supporting_label": "Vendor acknowledgements CSV",
+        "supporting_fields": [
+            ("id", "Acknowledgement ID (required)", True),
+            ("opt_out_id", "Opt-out ID (required)", True),
+            ("vendor_id", "Vendor ID (required)", True),
+            ("acknowledged_at", "Acknowledged at ISO-8601 (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "communications",
+                "label": "Later communications CSV",
+                "fields": [
+                    ("id", "Contact ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("channel", "Channel (required)", True),
+                    ("purpose", "Purpose (required)", True),
+                    ("occurred_at", "Occurred at ISO-8601 (required)", True),
+                    ("exemption_basis", "Exemption basis (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+            {
+                "table": "notification_queue",
+                "label": "Notification queue CSV",
+                "fields": [
+                    ("id", "Queue ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("scheduled_at", "Scheduled at ISO-8601 (required)", True),
+                    ("cancelled_at", "Cancelled at ISO-8601 (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+        ],
+    },
+    "TCPA-14": {
+        "runner": "tables",
+        "unit": "caller_identity",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("displayed_number_token", "Displayed number token (required)", True),
+            ("callback_number_token", "Callback number token (required)", True),
+            ("message_variant_id", "Message variant ID (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "callback_numbers",
+        "supporting_label": "Callback numbers CSV",
+        "supporting_fields": [
+            ("id", "Number ID (required)", True),
+            ("number_token", "Number token (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("valid_from", "Valid from ISO-8601 (required)", True),
+            ("valid_to", "Valid to ISO-8601, exclusive (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "message_variants",
+                "label": "Message variants CSV",
+                "fields": [
+                    ("id", "Variant ID (required)", True),
+                    ("disclosure_review_status", "Disclosure review status (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            }
+        ],
+    },
+    "TCPA-15": {
+        "unit": "revocation_request",
+        "population_table": "ivr_events",
+        "primary_label": "Upload IVR events CSV (required)",
+        "primary_fields": [
+            ("id", "Event ID (required)", True),
+            ("communication_id", "Communication ID (optional)", False),
+            ("campaign_id", "Campaign ID (required)", True),
+            ("event_type", "Event type (required)", True),
+            ("at", "Keypress at ISO-8601 (required)", True),
+            ("call_ended_at", "Call ended at ISO-8601 (optional)", False),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "campaigns",
+        "supporting_label": "Campaigns CSV",
+        "supporting_fields": [
+            ("id", "Campaign ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("is_telemarketing", "Telemarketing true/false (required)", True),
+            ("predictive_dialer", "Predictive dialer true/false (required)", True),
+            ("prerecorded", "Prerecorded true/false (required)", True),
+            ("opt_out_review_status", "Opt-out review status (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "suppressions",
+                "label": "Suppressions CSV",
+                "fields": [
+                    ("id", "Suppression ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("channels", "Channels semicolon-separated (required)", True),
+                    ("purposes", "Purposes semicolon-separated (required)", True),
+                    ("valid_from", "Valid from ISO-8601 (required)", True),
+                    ("valid_to", "Valid to ISO-8601 (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            }
+        ],
+    },
+    "TCPA-21": {
+        "unit": "campaign_period",
+        "population_table": "answer_events",
+        "primary_label": "Upload answer events CSV (required)",
+        "primary_fields": [
+            ("id", "Answer ID (required)", True),
+            ("communication_id", "Communication ID (optional)", False),
+            ("campaign_id", "Campaign ID (required)", True),
+            ("answer_type", "Answer type live/machine (required)", True),
+            ("greeting_end_at", "Greeting end ISO-8601 (optional)", False),
+            ("agent_connect_at", "Agent connect ISO-8601 (optional)", False),
+            ("fallback_message_played", "Fallback message played true/false (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "campaigns",
+        "supporting_label": "Campaigns CSV",
+        "supporting_fields": [
+            ("id", "Campaign ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("is_telemarketing", "Telemarketing true/false (required)", True),
+            ("predictive_dialer", "Predictive dialer true/false (required)", True),
+            ("prerecorded", "Prerecorded true/false (required)", True),
+            ("opt_out_review_status", "Opt-out review status (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-22": {
+        "unit": "dial_attempt",
+        "population_table": "dial_events",
+        "primary_label": "Upload dial events CSV (required)",
+        "primary_fields": [
+            ("id", "Dial ID (required)", True),
+            ("communication_id", "Communication ID (optional)", False),
+            ("line_token", "Line token (required)", True),
+            ("ring_started_at", "Ring started ISO-8601 (optional)", False),
+            ("disconnected_at", "Disconnected ISO-8601 (optional)", False),
+            ("answered", "Answered true/false (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "business_line_groups",
+        "supporting_label": "Business line groups CSV",
+        "supporting_fields": [
+            ("id", "Group row ID (required)", True),
+            ("group_id", "Business group ID (required)", True),
+            ("line_token", "Line token (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-16": {
+        "runner": "tables",
+        "unit": "event_account",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("exemption_basis", "Exemption code or register ID (required)", True),
+            ("account_token", "Account token (optional)", False),
+            ("event_id", "Event ID (optional)", False),
+            ("campaign_id", "Campaign ID (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "exemption_register",
+        "supporting_label": "Exemption register CSV",
+        "supporting_fields": [
+            ("id", "Register ID (required)", True),
+            ("exemption_code", "Exemption code (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("count_unit", "Count unit: recipient_id, account_token, or event_id (required)", True),
+            ("max_count", "Maximum count (required)", True),
+            ("period_days", "Period days (required)", True),
+            ("requires_opt_out_mechanism", "Requires opt-out true/false (required)", True),
+            ("source_id", "Source ID (optional)", False),
+            ("approval_ref", "Approval reference (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "campaigns",
+                "label": "Campaigns CSV",
+                "fields": [
+                    ("id", "Campaign ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("is_telemarketing", "Telemarketing true/false (required)", True),
+                    ("predictive_dialer", "Predictive dialer true/false (required)", True),
+                    ("prerecorded", "Prerecorded true/false (required)", True),
+                    ("opt_out_review_status", "Opt-out review status (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            }
+        ],
+    },
+    "TCPA-17": {
+        "runner": "tables",
+        "unit": "fi_eligibility",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("exemption_basis", "Exemption basis (required)", True),
+            ("account_token", "Account token (required)", True),
+            ("event_id", "Event ID (required)", True),
+            ("number_source", "Number source (required)", True),
+            ("charged_to_recipient", "Charged to recipient true/false (required)", True),
+            ("purpose_label", "Reviewed purpose label (required)", True),
+            ("purpose_review_status", "Purpose review status (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "event_records",
+        "supporting_label": "Qualifying events CSV",
+        "supporting_fields": [
+            ("id", "Event ID (required)", True),
+            ("account_token", "Account token (required)", True),
+            ("event_type", "Event type (required)", True),
+            ("occurred_at", "Event time ISO-8601 (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+    },
+    "TCPA-18": {
+        "runner": "tables",
+        "unit": "event_account",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("exemption_basis", "Exemption basis (required)", True),
+            ("account_token", "Account token (required)", True),
+            ("event_id", "Event ID (required)", True),
+            ("event_started_at", "Event started ISO-8601 (required)", True),
+            ("event_type", "Event type (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": None,
+    },
+    "TCPA-20": {
+        "runner": "tables",
+        "unit": "rnd_query",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("required_consent", "Required consent express/written (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "rnd_queries",
+        "supporting_label": "RND queries CSV",
+        "supporting_fields": [
+            ("id", "Query ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("queried_at", "Queried at ISO-8601 (required)", True),
+            ("input_date", "Input date YYYY-MM-DD (required)", True),
+            ("response", "Response yes/no/no_data (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "consents",
+                "label": "Consents CSV",
+                "fields": [
+                    ("id", "Consent ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("channels", "Channels semicolon-separated (required)", True),
+                    ("purposes", "Purposes semicolon-separated (required)", True),
+                    ("valid_from", "Valid from ISO-8601 (required)", True),
+                    ("valid_to", "Valid to ISO-8601 (optional)", False),
+                    ("level", "Level express/written (required)", True),
+                    ("review_status", "Review status (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+            {
+                "table": "complaints",
+                "label": "Complaints CSV",
+                "fields": [
+                    ("id", "Complaint ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("received_at", "Received at ISO-8601 (required)", True),
+                    ("category", "Category (required)", True),
+                    ("communication_id", "Communication ID (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+        ],
+    },
+    "TCPA-05": {
+        "runner": "tables",
+        "unit": "artifact",
+        "population_table": "consents",
+        "primary_label": "Upload consents CSV (required)",
+        "primary_fields": [
+            ("id", "Consent ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channels", "Channels semicolon-separated (required)", True),
+            ("purposes", "Purposes semicolon-separated (required)", True),
+            ("valid_from", "Valid from ISO-8601 (required)", True),
+            ("valid_to", "Valid to ISO-8601 (optional)", False),
+            ("level", "Level express/written (required)", True),
+            ("review_status", "Review status (required)", True),
+            ("form_version_id", "Form version ID (required)", True),
+            ("signature_log_id", "Signature log ID (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "form_versions",
+        "supporting_label": "Form versions CSV",
+        "supporting_fields": [
+            ("id", "Form version ID (required)", True),
+            ("effective_from", "Effective from YYYY-MM-DD (required)", True),
+            ("effective_to", "Effective to YYYY-MM-DD, exclusive (optional)", False),
+            ("disclosure_review_status", "Disclosure review status (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "signature_logs",
+                "label": "Signature logs CSV",
+                "fields": [
+                    ("id", "Signature log ID (required)", True),
+                    ("consent_id", "Consent ID (required)", True),
+                    ("signed_at", "Signed at ISO-8601 (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            }
+        ],
+    },
+    "TCPA-06": {
+        "runner": "tables",
+        "unit": "artifact",
+        "population_table": "consents",
+        "primary_label": "Upload consents CSV (required)",
+        "primary_fields": [
+            ("id", "Consent ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channels", "Channels semicolon-separated (required)", True),
+            ("purposes", "Purposes semicolon-separated (required)", True),
+            ("valid_from", "Valid from ISO-8601 (required)", True),
+            ("valid_to", "Valid to ISO-8601 (optional)", False),
+            ("level", "Level express/written (required)", True),
+            ("review_status", "Review status (required)", True),
+            ("source_type", "Source type, lead for a purchased lead (required)", True),
+            ("lead_batch_id", "Lead batch ID (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "lead_batches",
+        "supporting_label": "Lead batches CSV",
+        "supporting_fields": [
+            ("id", "Batch ID (required)", True),
+            ("vendor_id", "Vendor ID (required)", True),
+            ("received_at", "Received at ISO-8601 (required)", True),
+            ("claimed_count", "Claimed count (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "consent_chain",
+                "label": "Consent chain CSV",
+                "fields": [
+                    ("id", "Chain ID (required)", True),
+                    ("consent_id", "Consent ID (required)", True),
+                    ("seller_id", "Seller ID (required)", True),
+                    ("captured_at", "Captured at ISO-8601 (required)", True),
+                    ("artifact_ref", "Capture artifact reference (required)", True),
+                ],
+            },
+            {
+                "table": "affiliate_mapping",
+                "label": "Affiliate mapping CSV",
+                "fields": [
+                    ("id", "Mapping ID (required)", True),
+                    ("caller_id", "Caller or seller ID (required)", True),
+                    ("covered_caller_ids", "Covered caller IDs, semicolon-separated (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+        ],
+    },
+    "TCPA-23": {
+        "runner": "tables",
+        "unit": "fax_communication",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel, fax for this procedure (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("is_advertisement", "Advertisement true/false (required)", True),
+            ("notice_review_status", "Notice review status (optional)", False),
+            ("fax_scope", "Fax scope yes/no (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "consents",
+        "supporting_label": "Fax permissions CSV",
+        "supporting_fields": [
+            ("id", "Consent ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channels", "Channels, include fax (required)", True),
+            ("purposes", "Purposes semicolon-separated (required)", True),
+            ("valid_from", "Valid from ISO-8601 (required)", True),
+            ("valid_to", "Valid to ISO-8601 (optional)", False),
+            ("level", "Level express/written (required)", True),
+            ("review_status", "Review status (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "suppressions",
+                "label": "Fax opt-outs CSV",
+                "fields": [
+                    ("id", "Suppression ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("channels", "Channels, include fax (required)", True),
+                    ("purposes", "Purposes semicolon-separated (required)", True),
+                    ("valid_from", "Valid from ISO-8601 (required)", True),
+                    ("valid_to", "Valid to ISO-8601 (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            }
+        ],
+    },
+    "TCPA-25": {
+        "runner": "tables",
+        "unit": "vendor",
+        "population_table": "communications",
+        "primary_label": "Upload communications CSV (required)",
+        "primary_fields": [
+            ("id", "Contact ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("channel", "Channel (required)", True),
+            ("purpose", "Purpose (required)", True),
+            ("occurred_at", "Occurred at ISO-8601 (required)", True),
+            ("vendor_id", "Vendor ID (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": "vendor_inventory",
+        "supporting_label": "Vendor inventory CSV",
+        "supporting_fields": [
+            ("id", "Inventory row ID (required)", True),
+            ("vendor_id", "Vendor ID (required)", True),
+            ("in_scope", "In scope true/false (required)", True),
+            ("contract_ref", "Contract reference (optional)", False),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "extra_files": [
+            {
+                "table": "suppressions",
+                "label": "Suppressions CSV",
+                "fields": [
+                    ("id", "Suppression ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("channels", "Channels semicolon-separated (required)", True),
+                    ("purposes", "Purposes semicolon-separated (required)", True),
+                    ("valid_from", "Valid from ISO-8601 (required)", True),
+                    ("valid_to", "Valid to ISO-8601 (optional)", False),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+            {
+                "table": "suppression_propagation",
+                "label": "Suppression propagation CSV",
+                "fields": [
+                    ("id", "Propagation ID (required)", True),
+                    ("suppression_id", "Suppression ID (required)", True),
+                    ("vendor_id", "Vendor ID (required)", True),
+                    ("acknowledged_at", "Acknowledged at ISO-8601 (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            },
+        ],
+    },
+    "TCPA-26": {
+        "runner": "tables",
+        "unit": "complaint",
+        "population_table": "complaints",
+        "primary_label": "Upload complaints CSV (required)",
+        "primary_fields": [
+            ("id", "Complaint ID (required)", True),
+            ("caller_id", "Caller ID (required)", True),
+            ("recipient_id", "Recipient ID (required)", True),
+            ("received_at", "Received at ISO-8601 (required)", True),
+            ("category", "Category (required)", True),
+            ("communication_id", "Communication ID (required)", True),
+            ("evidence_ref", "Evidence reference (optional)", False),
+        ],
+        "supporting_table": None,
+        "extra_files": [
+            {
+                "table": "communications",
+                "label": "Communications CSV",
+                "fields": [
+                    ("id", "Contact ID (required)", True),
+                    ("caller_id", "Caller ID (required)", True),
+                    ("recipient_id", "Recipient ID (required)", True),
+                    ("channel", "Channel (required)", True),
+                    ("purpose", "Purpose (required)", True),
+                    ("occurred_at", "Occurred at ISO-8601 (required)", True),
+                    ("evidence_ref", "Evidence reference (optional)", False),
+                ],
+            }
+        ],
+    },
+    "TCPA-27": {
+        "runner": "tables",
+        "unit": "artifact",
+        "population_table": "artifact_index",
+        "primary_label": "Upload artifact index CSV (required)",
+        "primary_fields": [
+            ("id", "Artifact ID (required)", True),
+            ("evidence_ref", "Evidence reference (required)", True),
+            ("record_type", "Record type (required)", True),
+            ("recorded_sha256", "Recorded SHA-256 (required)", True),
+            ("observed_sha256", "Observed SHA-256 (required)", True),
+            ("created_at", "Created on YYYY-MM-DD (required)", True),
+            ("deleted_at", "Deleted on YYYY-MM-DD (optional)", False),
+        ],
+        "supporting_table": "retention_schedule",
+        "supporting_label": "Retention schedule CSV",
+        "supporting_fields": [
+            ("record_type", "Record type (required)", True),
+            ("min_retention_days", "Minimum retention days (required)", True),
+            ("source_ref", "Source reference (optional)", False),
+        ],
+    },
+    "TCPA-01": _manual("engagement"),
+    "TCPA-24": _manual("governance"),
+    "TCPA-28": _manual("governance"),
+    "TCPA-29": _manual("reporting"),
+}
+
+
+SINGLE_SAMPLES = {
+    "TCPA-02": [
+        {
+            "name": "Matching partition (1/1)",
+            "id": "C-101",
+            "source_system": "DIALER-1",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-101",
+            "channel": "voice",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "evidence_ref": "dialer://C-101",
+            "ctrl_day": "2026-10-15",
+            "expected_count": 1,
+            "ctrl_ref": "control://dialer1-2026-10-15",
+            "partition_timezone": "UTC",
+            "window_from": "2026-10-01",
+            "window_through": "2026-10-31",
+            "duplicate_contact": False,
+        },
+        {
+            "name": "Count mismatch (expected 3, observed 1)",
+            "id": "C-102",
+            "source_system": "DIALER-1",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-102",
+            "channel": "voice",
+            "occurred_at": "2026-10-16T01:30:00Z",
+            "evidence_ref": "dialer://C-102",
+            "ctrl_day": "2026-10-16",
+            "expected_count": 3,
+            "ctrl_ref": "control://dialer1-2026-10-16",
+            "partition_timezone": "UTC",
+            "window_from": "2026-10-01",
+            "window_through": "2026-10-31",
+            "duplicate_contact": False,
+        },
+        {
+            "name": "Duplicate natural key + DST boundary",
+            "id": "C-103",
+            "source_system": "DIALER-1",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-103",
+            "channel": "voice",
+            "occurred_at": "2026-11-01T01:00:00Z",
+            "evidence_ref": "dialer://C-103",
+            "ctrl_day": "2026-10-31",
+            "expected_count": 2,
+            "ctrl_ref": "control://dialer1-2026-10-31",
+            "partition_timezone": "America/New_York",
+            "window_from": "2026-10-01",
+            "window_through": "2026-10-31",
+            "duplicate_contact": True,
+        },
+    ],
+    "TCPA-04": [
+        {
+            "name": "Approved written consent before call",
+            "id": "C-201",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-201",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "required_consent": "written",
+            "evidence_ref": "dialer://C-201",
+            "consent_valid_from": "2026-09-01T12:00:00Z",
+            "consent_level": "written",
+            "consent_review_status": "approved",
+            "consent_ref": "consent://201",
+            "has_consent": True,
+        },
+        {
+            "name": "Express consent for written-level requirement",
+            "id": "C-202",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-202",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "required_consent": "written",
+            "evidence_ref": "dialer://C-202",
+            "consent_valid_from": "2026-09-01T12:00:00Z",
+            "consent_level": "express",
+            "consent_review_status": "approved",
+            "consent_ref": "consent://202",
+            "has_consent": True,
+        },
+    ],
+    "TCPA-09": [
+        {
+            "name": "Call during active suppression",
+            "id": "C-301",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-301",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "evidence_ref": "dialer://C-301",
+            "sup_valid_from": "2026-10-10T12:00:00Z",
+            "sup_valid_to": "",
+            "sup_ref": "suppression://301",
+            "has_suppression": True,
+        },
+        {
+            "name": "Call after suppression ended",
+            "id": "C-302",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-302",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "evidence_ref": "dialer://C-302",
+            "sup_valid_from": "2026-10-01T00:00:00Z",
+            "sup_valid_to": "2026-10-15T18:00:00Z",
+            "sup_ref": "suppression://302",
+            "has_suppression": True,
+        },
+    ],
+    "TCPA-10": [
+        {
+            "name": "DNC listed with no exception",
+            "id": "C-401",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-401",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "evidence_ref": "dialer://C-401",
+            "snapshot_at": "2026-10-01T00:00:00Z",
+            "checked_at": "2026-10-15T12:00:00Z",
+            "is_listed": True,
+            "exception_status": "none",
+            "exception_evidence_ref": "",
+            "dnc_ref": "dnc://401",
+        },
+        {
+            "name": "DNC listed with approved exception",
+            "id": "C-402",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-402",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "evidence_ref": "dialer://C-402",
+            "snapshot_at": "2026-10-01T00:00:00Z",
+            "checked_at": "2026-10-15T12:00:00Z",
+            "is_listed": True,
+            "exception_status": "approved",
+            "exception_evidence_ref": "exception://402",
+            "dnc_ref": "dnc://402",
+        },
+    ],
+    "TCPA-11": [
+        {
+            "name": "Fresh snapshot (14.75 days)",
+            "id": "C-501",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-501",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "evidence_ref": "dialer://C-501",
+            "snapshot_at": "2026-10-01T00:00:00Z",
+            "checked_at": "2026-10-15T12:00:00Z",
+            "dnc_ref": "dnc://501",
+        },
+        {
+            "name": "Stale snapshot (44.75 days)",
+            "id": "C-502",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-502",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "evidence_ref": "dialer://C-502",
+            "snapshot_at": "2026-09-01T00:00:00Z",
+            "checked_at": "2026-10-15T12:00:00Z",
+            "dnc_ref": "dnc://502",
+        },
+    ],
+    "TCPA-13": [
+        {
+            "name": "Compliant local afternoon (2:00 p.m. EDT)",
+            "id": "C-601",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-601",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "recipient_timezone": "America/New_York",
+            "timezone_evidence_ref": "location://601",
+            "evidence_ref": "dialer://C-601",
+        },
+        {
+            "name": "After 9:00 p.m. local (9:30 p.m. EDT)",
+            "id": "C-602",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-602",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-16T01:30:00Z",
+            "recipient_timezone": "America/New_York",
+            "timezone_evidence_ref": "location://602",
+            "evidence_ref": "dialer://C-602",
+        },
+        {
+            "name": "Missing timezone evidence",
+            "id": "C-603",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-603",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "recipient_timezone": "",
+            "timezone_evidence_ref": "",
+            "evidence_ref": "dialer://C-603",
+        },
+    ],
+    "TCPA-07": [
+        {
+            "name": "Recognized revocation",
+            "primary_rows": [
+                {
+                    "id": "IN-OK",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "sms",
+                    "received_at": "2026-10-01T12:00:00Z",
+                    "evidence_ref": "msg://IN-OK",
+                    "revocation_label": "REVOCATION",
+                    "revocation_review_status": "approved",
+                    "revocation_evidence_ref": "review://IN-OK",
+                    "revocation_scope": "marketing",
+                    "requested_channels": "voice",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "R-OK",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "received_at": "2026-10-01T12:00:00Z",
+                    "inbound_message_id": "IN-OK",
+                    "channels": "voice;sms",
+                    "purposes": "marketing",
+                    "is_fi_exempt": "false",
+                    "evidence_ref": "case://ok",
+                }
+            ],
+        }
+    ],
+    "TCPA-08": [
+        {
+            "name": "Both systems updated the next business day",
+            "primary_rows": [
+                {
+                    "id": "R-ONTIME",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "received_at": "2026-10-05T15:00:00Z",
+                    "inbound_message_id": "",
+                    "channels": "voice",
+                    "purposes": "marketing",
+                    "is_fi_exempt": "false",
+                    "evidence_ref": "case://ontime",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "U1",
+                    "revocation_id": "R-ONTIME",
+                    "system": "DIALER",
+                    "applied_at": "2026-10-06T15:00:00Z",
+                    "evidence_ref": "upd://1",
+                },
+                {
+                    "id": "U2",
+                    "revocation_id": "R-ONTIME",
+                    "system": "CRM",
+                    "applied_at": "2026-10-06T15:00:00Z",
+                    "evidence_ref": "upd://2",
+                },
+            ],
+            "extra_tables": {
+                "destination_systems": [
+                    {
+                        "id": "SYS-DIALER",
+                        "caller_id": "BANK-A",
+                        "system": "DIALER",
+                        "required": "true",
+                        "evidence_ref": "sys://dialer",
+                    },
+                    {
+                        "id": "SYS-CRM",
+                        "caller_id": "BANK-A",
+                        "system": "CRM",
+                        "required": "true",
+                        "evidence_ref": "sys://crm",
+                    },
+                ],
+                "calendar": [
+                    {
+                        "id": "CAL-5",
+                        "date": "2026-10-05",
+                        "is_business_day": "true",
+                        "evidence_ref": "cal://2026-10-05",
+                    },
+                    {
+                        "id": "CAL-6",
+                        "date": "2026-10-06",
+                        "is_business_day": "true",
+                        "evidence_ref": "cal://2026-10-06",
+                    },
+                ],
+            },
+        }
+    ],
+    "TCPA-12": [
+        {
+            "name": "Open request covered by an affiliate suppression",
+            "primary_rows": [
+                {
+                    "id": "D-OPEN",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "requested_at": "2026-10-01T00:00:00Z",
+                    "valid_from": "2026-10-01T00:00:00Z",
+                    "valid_to": "",
+                    "end_reason": "",
+                    "end_approval_ref": "",
+                    "evidence_ref": "dnc://open",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "A1",
+                    "caller_id": "BANK-A",
+                    "covered_caller_ids": "BANK-A;AFF-1",
+                    "evidence_ref": "aff://a",
+                }
+            ],
+            "extra_tables": {
+                "suppressions": [
+                    {
+                        "id": "S1",
+                        "caller_id": "AFF-1",
+                        "recipient_id": "CUST-1",
+                        "channels": "voice",
+                        "purposes": "marketing",
+                        "valid_from": "2026-09-01T00:00:00Z",
+                        "valid_to": "",
+                        "evidence_ref": "sup://1",
+                    }
+                ],
+                "migration_logs": [
+                    {
+                        "id": "M-OK",
+                        "system_from": "OLD",
+                        "system_to": "NEW",
+                        "migrated_at": "2026-10-02T00:00:00Z",
+                        "count_out": "10",
+                        "count_in": "10",
+                        "evidence_ref": "mig://ok",
+                    }
+                ],
+            },
+        }
+    ],
+    "TCPA-19": [
+        {
+            "name": "Message at the opt-out instant, queue cancelled",
+            "primary_rows": [
+                {
+                    "id": "OO-OK",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "sms",
+                    "received_at": "2026-10-15T12:00:00Z",
+                    "exemption": "fraud_alert",
+                    "vendor_ids": "VEND-1",
+                    "evidence_ref": "opt://ok",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "ACK-1",
+                    "opt_out_id": "OO-OK",
+                    "vendor_id": "VEND-1",
+                    "acknowledged_at": "2026-10-15T12:05:00Z",
+                    "evidence_ref": "ack://1",
+                }
+            ],
+            "extra_tables": {
+                "communications": [
+                    {
+                        "id": "C-SAME",
+                        "caller_id": "BANK-A",
+                        "recipient_id": "CUST-1",
+                        "channel": "sms",
+                        "purpose": "servicing",
+                        "occurred_at": "2026-10-15T12:00:00Z",
+                        "exemption_basis": "fraud_alert",
+                        "evidence_ref": "msg://same",
+                    }
+                ],
+                "notification_queue": [
+                    {
+                        "id": "Q-CANCELLED",
+                        "caller_id": "BANK-A",
+                        "recipient_id": "CUST-1",
+                        "scheduled_at": "2026-10-15T13:00:00Z",
+                        "cancelled_at": "2026-10-15T12:30:00Z",
+                        "evidence_ref": "q://cancel",
+                    }
+                ],
+            },
+        }
+    ],
+    "TCPA-14": [
+        {
+            "name": "Numbers registered and disclosure approved",
+            "primary_rows": [
+                {
+                    "id": "C-OK",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "voice",
+                    "purpose": "marketing",
+                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "displayed_number_token": "8005550100",
+                    "callback_number_token": "8005550199",
+                    "message_variant_id": "VAR-OK",
+                    "evidence_ref": "call://ok",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "N-DISPLAY",
+                    "number_token": "8005550100",
+                    "caller_id": "BANK-A",
+                    "valid_from": "2026-01-01T00:00:00Z",
+                    "valid_to": "",
+                    "evidence_ref": "num://display",
+                },
+                {
+                    "id": "N-CALLBACK",
+                    "number_token": "8005550199",
+                    "caller_id": "BANK-A",
+                    "valid_from": "2026-01-01T00:00:00Z",
+                    "valid_to": "",
+                    "evidence_ref": "num://callback",
+                },
+            ],
+            "extra_tables": {
+                "message_variants": [
+                    {
+                        "id": "VAR-OK",
+                        "disclosure_review_status": "approved",
+                        "evidence_ref": "var://ok",
+                    }
+                ]
+            },
+        }
+    ],
+    "TCPA-15": [
+        {
+            "name": "Suppression and hangup within the engagement window",
+            "primary_rows": [
+                {
+                    "id": "IVR-OK",
+                    "communication_id": "C-1",
+                    "campaign_id": "CAMP-1",
+                    "event_type": "opt_out",
+                    "at": "2026-10-15T15:00:00Z",
+                    "call_ended_at": "2026-10-15T15:00:03Z",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "evidence_ref": "ivr://ok",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "CAMP-1",
+                    "caller_id": "BANK-A",
+                    "is_telemarketing": "true",
+                    "predictive_dialer": "false",
+                    "prerecorded": "true",
+                    "opt_out_review_status": "approved",
+                    "evidence_ref": "camp://1",
+                }
+            ],
+            "extra_tables": {
+                "suppressions": [
+                    {
+                        "id": "S-OK",
+                        "caller_id": "BANK-A",
+                        "recipient_id": "CUST-1",
+                        "channels": "voice",
+                        "purposes": "marketing",
+                        "valid_from": "2026-10-15T15:00:10Z",
+                        "valid_to": "",
+                        "evidence_ref": "sup://ok",
+                    }
+                ]
+            },
+        }
+    ],
+    "TCPA-21": [
+        {
+            "name": "One live answer connected inside 2 seconds",
+            "primary_rows": [
+                {
+                    "id": "A-OK",
+                    "communication_id": "C-1",
+                    "campaign_id": "CAMP-OK",
+                    "answer_type": "live",
+                    "greeting_end_at": "2026-10-15T15:00:00Z",
+                    "agent_connect_at": "2026-10-15T15:00:02Z",
+                    "fallback_message_played": "false",
+                    "evidence_ref": "ans://ok",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "CAMP-OK",
+                    "caller_id": "BANK-A",
+                    "is_telemarketing": "true",
+                    "predictive_dialer": "true",
+                    "prerecorded": "false",
+                    "opt_out_review_status": "",
+                    "evidence_ref": "camp://ok",
+                }
+            ],
+        }
+    ],
+    "TCPA-22": [
+        {
+            "name": "Unanswered call rings for exactly 15 seconds",
+            "primary_rows": [
+                {
+                    "id": "D-15",
+                    "communication_id": "C-1",
+                    "line_token": "LINE-1",
+                    "ring_started_at": "2026-10-15T15:00:00.000Z",
+                    "disconnected_at": "2026-10-15T15:00:15.000Z",
+                    "answered": "false",
+                    "evidence_ref": "dial://15",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "G-1",
+                    "group_id": "BIZ-1",
+                    "line_token": "LINE-1",
+                    "evidence_ref": "grp://1",
+                }
+            ],
+        }
+    ],
+    "TCPA-16": [
+        {
+            "name": "Within the approved exemption maximum",
+            "primary_rows": [
+                {
+                    "id": "C-OK",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "voice",
+                    "purpose": "servicing",
+                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "exemption_basis": "healthcare",
+                    "account_token": "",
+                    "event_id": "",
+                    "campaign_id": "",
+                    "evidence_ref": "msg://ok",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "EX-HEALTH",
+                    "exemption_code": "healthcare",
+                    "caller_id": "BANK-A",
+                    "count_unit": "recipient_id",
+                    "max_count": "2",
+                    "period_days": "7",
+                    "requires_opt_out_mechanism": "false",
+                    "source_id": "CFR",
+                    "approval_ref": "approve://health",
+                    "evidence_ref": "reg://health",
+                }
+            ],
+            "extra_tables": {"campaigns": []},
+        }
+    ],
+    "TCPA-17": [
+        {
+            "name": "Qualifying fraud alert before the message",
+            "primary_rows": [
+                {
+                    "id": "C-OK",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "sms",
+                    "purpose": "servicing",
+                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "exemption_basis": "financial_institution",
+                    "account_token": "ACCT-1",
+                    "event_id": "EVT-1",
+                    "number_source": "customer_provided",
+                    "charged_to_recipient": "false",
+                    "purpose_label": "INFORMATIONAL",
+                    "purpose_review_status": "approved",
+                    "evidence_ref": "msg://ok",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "EVT-1",
+                    "account_token": "ACCT-1",
+                    "event_type": "fraud_alert",
+                    "occurred_at": "2026-10-15T14:00:00Z",
+                    "evidence_ref": "evt://1",
+                }
+            ],
+        }
+    ],
+    "TCPA-18": [
+        {
+            "name": "One exempt message inside the three-day window",
+            "primary_rows": [
+                {
+                    "id": "M-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "sms",
+                    "purpose": "servicing",
+                    "occurred_at": "2026-10-02T12:00:00Z",
+                    "exemption_basis": "financial_institution",
+                    "account_token": "ACCT-1",
+                    "event_id": "EVT-1",
+                    "event_started_at": "2026-10-01T00:00:00Z",
+                    "event_type": "fraud_alert",
+                    "evidence_ref": "msg://1",
+                }
+            ],
+        }
+    ],
+    "TCPA-20": [
+        {
+            "name": "RND no response on or before the consent date",
+            "primary_rows": [
+                {
+                    "id": "C-NO",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "voice",
+                    "purpose": "marketing",
+                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "required_consent": "express",
+                    "evidence_ref": "call://no",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "Q-NO",
+                    "recipient_id": "CUST-1",
+                    "queried_at": "2026-10-15T12:00:00Z",
+                    "input_date": "2026-01-01",
+                    "response": "no",
+                    "evidence_ref": "rnd://no",
+                }
+            ],
+            "extra_tables": {
+                "consents": [
+                    {
+                        "id": "CON-1",
+                        "caller_id": "BANK-A",
+                        "recipient_id": "CUST-1",
+                        "channels": "voice",
+                        "purposes": "marketing",
+                        "valid_from": "2026-01-01T00:00:00Z",
+                        "valid_to": "",
+                        "level": "express",
+                        "review_status": "approved",
+                        "evidence_ref": "con://1",
+                    }
+                ],
+                "complaints": [],
+            },
+        }
+    ],
+    "TCPA-03": [
+        {
+            "name": "Recorded purpose and technology match the campaign",
+            "primary_rows": [
+                {
+                    "id": "M-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "voice",
+                    "purpose": "servicing",
+                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "technology": "live",
+                    "campaign_id": "CAMP-1",
+                    "purpose_label": "INFORMATIONAL",
+                    "purpose_review_status": "approved",
+                    "evidence_ref": "msg://1",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "CAMP-1",
+                    "caller_id": "BANK-A",
+                    "is_telemarketing": "false",
+                    "predictive_dialer": "false",
+                    "prerecorded": "false",
+                    "registered_purpose": "servicing",
+                    "registered_technology": "live",
+                    "evidence_ref": "camp://1",
+                }
+            ],
+        }
+    ],
+    "TCPA-05": [
+        {
+            "name": "Written consent signed on the effective form",
+            "primary_rows": [
+                {
+                    "id": "CON-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channels": "voice",
+                    "purposes": "marketing",
+                    "valid_from": "2026-02-01T00:00:00Z",
+                    "valid_to": "",
+                    "level": "written",
+                    "review_status": "approved",
+                    "form_version_id": "FORM-1",
+                    "signature_log_id": "SIG-1",
+                    "evidence_ref": "con://1",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "FORM-1",
+                    "effective_from": "2026-01-01",
+                    "effective_to": "",
+                    "disclosure_review_status": "approved",
+                    "evidence_ref": "form://1",
+                }
+            ],
+            "extra_tables": {
+                "signature_logs": [
+                    {
+                        "id": "SIG-1",
+                        "consent_id": "CON-1",
+                        "signed_at": "2026-02-01T00:00:00Z",
+                        "evidence_ref": "sig://1",
+                    }
+                ]
+            },
+        }
+    ],
+    "TCPA-06": [
+        {
+            "name": "Lead captured before the batch was received",
+            "primary_rows": [
+                {
+                    "id": "CON-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channels": "voice",
+                    "purposes": "marketing",
+                    "valid_from": "2026-02-01T00:00:00Z",
+                    "valid_to": "",
+                    "level": "express",
+                    "review_status": "approved",
+                    "source_type": "lead",
+                    "lead_batch_id": "BATCH-1",
+                    "evidence_ref": "con://1",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "BATCH-1",
+                    "vendor_id": "VENDOR-1",
+                    "received_at": "2026-02-02T00:00:00Z",
+                    "claimed_count": "1",
+                    "evidence_ref": "batch://1",
+                }
+            ],
+            "extra_tables": {
+                "consent_chain": [
+                    {
+                        "id": "CHAIN-1",
+                        "consent_id": "CON-1",
+                        "seller_id": "BANK-A",
+                        "captured_at": "2026-02-01T00:00:00Z",
+                        "artifact_ref": "artifact://lead",
+                    }
+                ],
+                "affiliate_mapping": [],
+            },
+        }
+    ],
+    "TCPA-23": [
+        {
+            "name": "Fax advertisement with prior permission and an approved notice",
+            "primary_rows": [
+                {
+                    "id": "FAX-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "fax",
+                    "purpose": "marketing",
+                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "is_advertisement": "true",
+                    "notice_review_status": "approved",
+                    "fax_scope": "yes",
+                    "evidence_ref": "fax://1",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "CON-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channels": "fax",
+                    "purposes": "marketing",
+                    "valid_from": "2026-01-01T00:00:00Z",
+                    "valid_to": "",
+                    "level": "written",
+                    "review_status": "approved",
+                    "evidence_ref": "con://fax",
+                }
+            ],
+            "extra_tables": {"suppressions": []},
+        }
+    ],
+    "TCPA-25": [
+        {
+            "name": "In-scope vendor present in the export",
+            "primary_rows": [
+                {
+                    "id": "C-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "channel": "voice",
+                    "purpose": "marketing",
+                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "vendor_id": "VENDOR-1",
+                    "evidence_ref": "call://1",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "INV-1",
+                    "vendor_id": "VENDOR-1",
+                    "in_scope": "true",
+                    "contract_ref": "contract://1",
+                    "evidence_ref": "vendor://1",
+                }
+            ],
+            "extra_tables": {"suppressions": [], "suppression_propagation": []},
+        }
+    ],
+    "TCPA-26": [
+        {
+            "name": "Complaint whose mapped test was not run",
+            "primary_rows": [
+                {
+                    "id": "CMP-1",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-1",
+                    "received_at": "2026-10-20T00:00:00Z",
+                    "category": "consent",
+                    "communication_id": "C-1",
+                    "evidence_ref": "cmp://1",
+                }
+            ],
+            "extra_tables": {
+                "communications": [
+                    {
+                        "id": "C-1",
+                        "caller_id": "BANK-A",
+                        "recipient_id": "CUST-1",
+                        "channel": "voice",
+                        "purpose": "marketing",
+                        "occurred_at": "2026-10-15T15:00:00Z",
+                        "evidence_ref": "call://1",
+                    }
+                ]
+            },
+        }
+    ],
+    "TCPA-27": [
+        {
+            "name": "Hash matches and the artifact is still retained",
+            "primary_rows": [
+                {
+                    "id": "ART-1",
+                    "evidence_ref": "artifact://1",
+                    "record_type": "consent",
+                    "recorded_sha256": "abc",
+                    "observed_sha256": "abc",
+                    "created_at": "2026-01-01",
+                    "deleted_at": "",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "record_type": "consent",
+                    "min_retention_days": "365",
+                    "source_ref": "schedule://consent",
+                }
+            ],
+        }
+    ],
+}
+
+
+def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
+    """Return [(button_label, filename, csv_bytes), ...] for a procedure's Bulk CSV tab."""
+    file_map = {
+        "TCPA-02": [
+            ("Download sample communications CSV", "tcpa-02-communications.csv"),
+            ("Download sample control totals CSV", "tcpa-02-control-totals.csv"),
+        ],
+        "TCPA-04": [
+            ("Download sample communications CSV", "tcpa-04-communications.csv"),
+            ("Download sample consents CSV", "tcpa-04-consents.csv"),
+        ],
+        "TCPA-09": [
+            ("Download sample communications CSV", "tcpa-09-communications.csv"),
+            ("Download sample suppressions CSV", "tcpa-09-suppressions.csv"),
+        ],
+        "TCPA-10": [
+            ("Download sample communications CSV", "tcpa-10-communications.csv"),
+            ("Download sample DNC checks CSV", "tcpa-10-dnc-checks.csv"),
+        ],
+        "TCPA-11": [
+            ("Download sample communications CSV", "tcpa-11-communications.csv"),
+            ("Download sample DNC checks CSV", "tcpa-11-dnc-checks.csv"),
+        ],
+        "TCPA-13": [
+            ("Download sample TCPA-13 CSV", "tcpa-13-communications.csv"),
+        ],
+        "TCPA-07": [
+            ("Download sample inbound messages CSV", "tcpa-07-inbound-messages.csv"),
+            ("Download sample revocation cases CSV", "tcpa-07-revocations.csv"),
+        ],
+        "TCPA-08": [
+            ("Download sample revocations CSV", "tcpa-08-revocations.csv"),
+            ("Download sample suppression updates CSV", "tcpa-08-suppression-updates.csv"),
+            ("Download sample destination systems CSV", "tcpa-08-destination-systems.csv"),
+            ("Download sample calendar CSV", "tcpa-08-calendar.csv"),
+        ],
+        "TCPA-12": [
+            ("Download sample internal DNC history CSV", "tcpa-12-internal-dnc-history.csv"),
+            ("Download sample affiliate mapping CSV", "tcpa-12-affiliate-mapping.csv"),
+            ("Download sample suppressions CSV", "tcpa-12-suppressions.csv"),
+            ("Download sample migration logs CSV", "tcpa-12-migration-logs.csv"),
+        ],
+        "TCPA-19": [
+            ("Download sample opt-out events CSV", "tcpa-19-opt-out-events.csv"),
+            ("Download sample vendor acknowledgements CSV", "tcpa-19-vendor-acknowledgments.csv"),
+            ("Download sample communications CSV", "tcpa-19-communications.csv"),
+            ("Download sample notification queue CSV", "tcpa-19-notification-queue.csv"),
+        ],
+        "TCPA-14": [
+            ("Download sample communications CSV", "tcpa-14-communications.csv"),
+            ("Download sample callback numbers CSV", "tcpa-14-callback-numbers.csv"),
+            ("Download sample message variants CSV", "tcpa-14-message-variants.csv"),
+        ],
+        "TCPA-15": [
+            ("Download sample IVR events CSV", "tcpa-15-ivr-events.csv"),
+            ("Download sample campaigns CSV", "tcpa-15-campaigns.csv"),
+            ("Download sample suppressions CSV", "tcpa-15-suppressions.csv"),
+        ],
+        "TCPA-21": [
+            ("Download sample answer events CSV", "tcpa-21-answer-events.csv"),
+            ("Download sample campaigns CSV", "tcpa-21-campaigns.csv"),
+        ],
+        "TCPA-22": [
+            ("Download sample dial events CSV", "tcpa-22-dial-events.csv"),
+            ("Download sample business line groups CSV", "tcpa-22-business-line-groups.csv"),
+        ],
+        "TCPA-16": [
+            ("Download sample communications CSV", "tcpa-16-communications.csv"),
+            ("Download sample exemption register CSV", "tcpa-16-exemption-register.csv"),
+            ("Download sample campaigns CSV", "tcpa-16-campaigns.csv"),
+        ],
+        "TCPA-17": [
+            ("Download sample communications CSV", "tcpa-17-communications.csv"),
+            ("Download sample qualifying events CSV", "tcpa-17-event-records.csv"),
+        ],
+        "TCPA-18": [
+            ("Download sample communications CSV", "tcpa-18-communications.csv"),
+        ],
+        "TCPA-20": [
+            ("Download sample communications CSV", "tcpa-20-communications.csv"),
+            ("Download sample RND queries CSV", "tcpa-20-rnd-queries.csv"),
+            ("Download sample consents CSV", "tcpa-20-consents.csv"),
+            ("Download sample complaints CSV", "tcpa-20-complaints.csv"),
+        ],
+        "TCPA-03": [
+            ("Download sample communications CSV", "tcpa-03-communications.csv"),
+            ("Download sample campaigns CSV", "tcpa-03-campaigns.csv"),
+        ],
+        "TCPA-05": [
+            ("Download sample consents CSV", "tcpa-05-consents.csv"),
+            ("Download sample form versions CSV", "tcpa-05-form-versions.csv"),
+            ("Download sample signature logs CSV", "tcpa-05-signature-logs.csv"),
+        ],
+        "TCPA-06": [
+            ("Download sample consents CSV", "tcpa-06-consents.csv"),
+            ("Download sample lead batches CSV", "tcpa-06-lead-batches.csv"),
+            ("Download sample consent chain CSV", "tcpa-06-consent-chain.csv"),
+            ("Download sample affiliate mapping CSV", "tcpa-06-affiliate-mapping.csv"),
+        ],
+        "TCPA-23": [
+            ("Download sample communications CSV", "tcpa-23-communications.csv"),
+            ("Download sample consents CSV", "tcpa-23-consents.csv"),
+            ("Download sample suppressions CSV", "tcpa-23-suppressions.csv"),
+        ],
+        "TCPA-25": [
+            ("Download sample communications CSV", "tcpa-25-communications.csv"),
+            ("Download sample vendor inventory CSV", "tcpa-25-vendor-inventory.csv"),
+            ("Download sample suppressions CSV", "tcpa-25-suppressions.csv"),
+            ("Download sample propagation CSV", "tcpa-25-suppression-propagation.csv"),
+        ],
+        "TCPA-26": [
+            ("Download sample complaints CSV", "tcpa-26-complaints.csv"),
+            ("Download sample communications CSV", "tcpa-26-communications.csv"),
+        ],
+        "TCPA-27": [
+            ("Download sample artifact index CSV", "tcpa-27-artifact-index.csv"),
+            ("Download sample retention schedule CSV", "tcpa-27-retention-schedule.csv"),
+        ],
+    }
+    if test_id in file_map:
+        loaded = []
+        for label, fname in file_map[test_id]:
+            path = EXAMPLES_DIR / fname
+            if path.exists():
+                loaded.append((label, fname, path.read_bytes()))
+        if len(loaded) == len(file_map[test_id]):
+            return loaded
+
+    if test_id == "TCPA-02":
+        comms = [
+            {
+                "id": "C001",
+                "source_system": "DIALER-1",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-1",
+                "channel": "voice",
+                "occurred_at": "2026-10-15T14:00:00Z",
+                "evidence_ref": "dialer://C001",
+            },
+            {
+                "id": "C002",
+                "source_system": "DIALER-1",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-2",
+                "channel": "voice",
+                "occurred_at": "2026-10-15T16:00:00Z",
+                "evidence_ref": "dialer://C002",
+            },
+            {
+                "id": "C003",
+                "source_system": "DIALER-1",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-3",
+                "channel": "voice",
+                "occurred_at": "2026-10-16T12:00:00Z",
+                "evidence_ref": "dialer://C003",
+            },
+        ]
+        ctrls = [
+            {
+                "id": "CTRL-1",
+                "source_system": "DIALER-1",
+                "caller_id": "BANK-A",
+                "day": "2026-10-15",
+                "channel": "voice",
+                "expected_count": 2,
+                "evidence_ref": "control://dialer1-2026-10-15",
+            },
+            {
+                "id": "CTRL-2",
+                "source_system": "DIALER-1",
+                "caller_id": "BANK-A",
+                "day": "2026-10-16",
+                "channel": "voice",
+                "expected_count": 2,
+                "evidence_ref": "control://dialer1-2026-10-16",
+            },
+            {
+                "id": "CTRL-3",
+                "source_system": "VENDOR-SMS",
+                "caller_id": "BANK-A",
+                "day": "2026-10-15",
+                "channel": "sms",
+                "expected_count": 1,
+                "evidence_ref": "control://vendorsms-2026-10-15",
+            },
+        ]
+        return [
+            (
+                "Download sample communications CSV",
+                "sample-tcpa-02-communications.csv",
+                csv_bytes(comms, list(comms[0])),
+            ),
+            (
+                "Download sample control totals CSV",
+                "sample-tcpa-02-control-totals.csv",
+                csv_bytes(ctrls, list(ctrls[0])),
+            ),
+        ]
+
+    if test_id == "TCPA-04":
+        comms = [
+            {
+                "id": "C001",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-1",
+                "channel": "voice",
+                "purpose": "marketing",
+                "occurred_at": "2026-10-15T18:00:00Z",
+                "required_consent": "written",
+                "evidence_ref": "dialer://C001",
+                "TCPA-04_decision": "yes",
+                "TCPA-04_evidence_ref": "scope://1",
+            },
+            {
+                "id": "C002",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-2",
+                "channel": "voice",
+                "purpose": "marketing",
+                "occurred_at": "2026-10-15T19:00:00Z",
+                "required_consent": "written",
+                "evidence_ref": "dialer://C002",
+                "TCPA-04_decision": "yes",
+                "TCPA-04_evidence_ref": "scope://1",
+            },
+        ]
+        consents = [
+            {
+                "id": "CON-1",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-1",
+                "channels": "voice",
+                "purposes": "marketing",
+                "valid_from": "2026-09-01T12:00:00Z",
+                "valid_to": "",
+                "level": "written",
+                "review_status": "approved",
+                "evidence_ref": "consent://1",
+            }
+        ]
+        return [
+            (
+                "Download sample communications CSV",
+                "sample-tcpa-04-communications.csv",
+                csv_bytes(comms, list(comms[0])),
+            ),
+            (
+                "Download sample consents CSV",
+                "sample-tcpa-04-consents.csv",
+                csv_bytes(consents, list(consents[0])),
+            ),
+        ]
+
+    if test_id == "TCPA-09":
+        comms = [
+            {
+                "id": "C001",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-1",
+                "channel": "voice",
+                "purpose": "marketing",
+                "occurred_at": "2026-10-15T18:00:00Z",
+                "evidence_ref": "dialer://C001",
+                "TCPA-09_decision": "yes",
+                "TCPA-09_evidence_ref": "scope://1",
+            },
+            {
+                "id": "C002",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-2",
+                "channel": "sms",
+                "purpose": "marketing",
+                "occurred_at": "2026-10-15T19:00:00Z",
+                "evidence_ref": "sms://C002",
+                "TCPA-09_decision": "yes",
+                "TCPA-09_evidence_ref": "scope://1",
+            },
+        ]
+        supps = [
+            {
+                "id": "SUP-1",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-2",
+                "channels": "voice;sms",
+                "purposes": "marketing",
+                "valid_from": "2026-10-10T12:00:00Z",
+                "valid_to": "",
+                "evidence_ref": "suppression://1",
+            }
+        ]
+        return [
+            (
+                "Download sample communications CSV",
+                "sample-tcpa-09-communications.csv",
+                csv_bytes(comms, list(comms[0])),
+            ),
+            (
+                "Download sample suppressions CSV",
+                "sample-tcpa-09-suppressions.csv",
+                csv_bytes(supps, list(supps[0])),
+            ),
+        ]
+
+    if test_id in {"TCPA-10", "TCPA-11"}:
+        comms = [
+            {
+                "id": "C001",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-1",
+                "channel": "voice",
+                "purpose": "marketing",
+                "occurred_at": "2026-10-15T18:00:00Z",
+                "evidence_ref": "dialer://C001",
+                f"{test_id}_decision": "yes",
+                f"{test_id}_evidence_ref": "scope://1",
+            },
+            {
+                "id": "C002",
+                "caller_id": "BANK-A",
+                "recipient_id": "CUST-2",
+                "channel": "voice",
+                "purpose": "marketing",
+                "occurred_at": "2026-10-15T18:00:00Z",
+                "evidence_ref": "dialer://C002",
+                f"{test_id}_decision": "yes",
+                f"{test_id}_evidence_ref": "scope://1",
+            },
+        ]
+        dnc = [
+            {
+                "id": "DNC-1",
+                "contact_id": "C001",
+                "snapshot_at": "2026-10-01T00:00:00Z",
+                "checked_at": "2026-10-15T12:00:00Z",
+                "is_listed": "true",
+                "exception_status": "none",
+                "exception_evidence_ref": "",
+                "evidence_ref": "dnc://1",
+            },
+            {
+                "id": "DNC-2",
+                "contact_id": "C002",
+                "snapshot_at": "2026-09-01T00:00:00Z",
+                "checked_at": "2026-10-15T12:00:00Z",
+                "is_listed": "false",
+                "exception_status": "none",
+                "exception_evidence_ref": "",
+                "evidence_ref": "dnc://2",
+            },
+        ]
+        return [
+            (
+                "Download sample communications CSV",
+                f"sample-{test_id.lower()}-communications.csv",
+                csv_bytes(comms, list(comms[0])),
+            ),
+            (
+                "Download sample DNC checks CSV",
+                f"sample-{test_id.lower()}-dnc-checks.csv",
+                csv_bytes(dnc, list(dnc[0])),
+            ),
+        ]
+
+    # TCPA-13
+    comms = [
+        {
+            "id": "C001",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-1",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-15T18:00:00Z",
+            "recipient_timezone": "America/New_York",
+            "timezone_evidence_ref": "loc://1",
+            "evidence_ref": "dialer://C001",
+            "TCPA-13_decision": "yes",
+            "TCPA-13_evidence_ref": "scope://1",
+        },
+        {
+            "id": "C002",
+            "caller_id": "BANK-A",
+            "recipient_id": "CUST-2",
+            "channel": "voice",
+            "purpose": "marketing",
+            "occurred_at": "2026-10-16T01:30:00Z",
+            "recipient_timezone": "America/New_York",
+            "timezone_evidence_ref": "loc://2",
+            "evidence_ref": "dialer://C002",
+            "TCPA-13_decision": "yes",
+            "TCPA-13_evidence_ref": "scope://1",
+        },
+    ]
+    return [
+        (
+            "Download sample TCPA-13 CSV",
+            "sample-tcpa-13-communications.csv",
+            csv_bytes(comms, list(comms[0])),
+        )
+    ]
+
+
+def prepare_procedure_rows(
+    records: list[dict],
+    mapping: dict[str, str],
+    field_specs: list[tuple[str, str, bool]],
+    *,
+    defaults: dict[str, str] | None = None,
+) -> list[dict]:
+    """Validate required mappings, check uniqueness, and extract normalized row dicts."""
+    selected = [source for source in mapping.values() if source]
+    if len(set(selected)) != len(selected):
+        raise ValueError("Map each CSV column to at most one target field.")
+    missing_req = [
+        label for key, label, required in field_specs if required and not mapping.get(key)
+    ]
+    if missing_req:
+        raise ValueError("Map required column(s): " + "; ".join(missing_req))
+
+    defaults = defaults or {}
+    prepared = []
+    for row in records:
+        item = {}
+        for key, _, _ in field_specs:
+            source = mapping.get(key, "")
+            value = row.get(source, "") if source else ""
+            if not value and key in defaults:
+                value = defaults[key]
+            item[key] = value
+        for key, value in defaults.items():
+            if key not in item or not item[key]:
+                item[key] = value
+        prepared.append(item)
+    return prepared
+
+
+def run_procedure_batch(
+    test_id: str,
+    comm_rows: list[dict],
+    *,
+    supporting_rows: list[dict] | None = None,
+    supporting_complete: bool = True,
+    supporting_ref: str = "workpaper://batch-reconciliation",
+    apply_scope_to_all: bool = False,
+    scope_ref: str = "workpaper://batch-scope",
+    partition_timezone: str = "UTC",
+    window_from: date | None = None,
+    window_through: date | None = None,
+    extra_tables: dict | None = None,
+) -> dict:
+    """Build a valid bundle for one procedure and execute run_audit for that test_id."""
+    spec = PROCEDURE_SPECS[test_id]
+    supporting_table = spec["supporting_table"]
+    population = spec.get("population_table", "communications")
+    extras = {name: list(rows) for name, rows in (extra_tables or {}).items()}
+
+    completeness: dict[str, dict] = {}
+    if population == "communications":
+        normalized_comms = []
+        for row in comm_rows:
+            item = dict(row)
+            item.setdefault("purpose", "marketing")
+            if spec["unit"] == "communication" and apply_scope_to_all:
+                item[f"{test_id}_decision"] = "yes"
+                item[f"{test_id}_evidence_ref"] = scope_ref.strip()
+            normalized_comms.append(item)
+        tables: dict[str, list[dict]] = {"communications": normalized_comms}
+    else:
+        tables = {"communications": list(extras.pop("communications", []))}
+        tables[population] = [dict(row) for row in comm_rows]
+        completeness[population] = {
+            "complete": True,
+            "evidence_ref": supporting_ref.strip() or "workpaper://population",
+        }
+
+    if supporting_table is not None:
+        tables[supporting_table] = list(supporting_rows or [])
+        completeness[supporting_table] = {
+            "complete": bool(supporting_complete),
+            "evidence_ref": supporting_ref.strip(),
+        }
+    for name, rows in extras.items():
+        tables[name] = rows
+    if spec.get("lookahead"):
+        completeness["communications_lookahead"] = {
+            "complete": True,
+            "evidence_ref": supporting_ref.strip() or "workpaper://lookahead",
+        }
+
+    reconciliation: dict = {
+        "expected_contacts": len(tables.get("communications", [])),
+        "evidence_ref": "workpaper://batch-count",
+    }
+    if test_id == "TCPA-02":
+        reconciliation["partition_timezone"] = partition_timezone
+        if window_from is not None and window_through is not None:
+            reconciliation["extract_window"] = {
+                "from": window_from.isoformat(),
+                "through": window_through.isoformat(),
+            }
+
+    bundle = bundle_from_tables(tables, completeness, reconciliation)
+    report = run_audit(bundle, test_ids=[test_id])
+    return {"bundle": bundle, "report": report}
+
+
+def run_procedure_single(test_id: str, payload: dict) -> dict:
+    """Execute one procedure on a single-item form payload and return {bundle, report}."""
+    spec = PROCEDURE_SPECS[test_id]
+    if spec.get("runner") == "tables" or spec.get(
+        "population_table", "communications"
+    ) != "communications":
+        return run_procedure_batch(
+            test_id,
+            payload["primary_rows"],
+            supporting_rows=payload.get("supporting_rows") or [],
+            extra_tables=payload.get("extra_tables") or {},
+            supporting_complete=True,
+        )
+    if test_id == "TCPA-02":
+        comms = [
+            {
+                "id": payload["id"],
+                "source_system": payload["source_system"],
+                "caller_id": payload["caller_id"],
+                "recipient_id": payload["recipient_id"],
+                "channel": payload["channel"],
+                "purpose": "marketing",
+                "occurred_at": payload["occurred_at"],
+                "evidence_ref": payload["evidence_ref"],
+            }
+        ]
+        if payload.get("duplicate_contact"):
+            comms.append({**comms[0], "id": f"{payload['id']}-DUP"})
+        ctrls = [
+            {
+                "id": "CTRL-SINGLE",
+                "source_system": payload["source_system"],
+                "caller_id": payload["caller_id"],
+                "day": payload["ctrl_day"],
+                "channel": payload["channel"],
+                "expected_count": str(payload["expected_count"]),
+                "evidence_ref": payload["ctrl_ref"],
+            }
+        ]
+        return run_procedure_batch(
+            "TCPA-02",
+            comms,
+            supporting_rows=ctrls,
+            supporting_complete=True,
+            supporting_ref="workpaper://single-item",
+            partition_timezone=payload["partition_timezone"],
+            window_from=payload["window_from"],
+            window_through=payload["window_through"],
+        )
+
+    if test_id == "TCPA-04":
+        comms = [
+            {
+                "id": payload["id"],
+                "caller_id": payload["caller_id"],
+                "recipient_id": payload["recipient_id"],
+                "channel": payload["channel"],
+                "purpose": payload["purpose"],
+                "occurred_at": payload["occurred_at"],
+                "required_consent": payload["required_consent"],
+                "evidence_ref": payload["evidence_ref"],
+            }
+        ]
+        consents = (
+            [
+                {
+                    "id": "CON-SINGLE",
+                    "caller_id": payload["caller_id"],
+                    "recipient_id": payload["recipient_id"],
+                    "channels": payload["channel"],
+                    "purposes": payload["purpose"],
+                    "valid_from": payload["consent_valid_from"],
+                    "valid_to": "",
+                    "level": payload["consent_level"],
+                    "review_status": payload["consent_review_status"],
+                    "evidence_ref": payload["consent_ref"],
+                }
+            ]
+            if payload.get("has_consent")
+            else []
+        )
+        return run_procedure_batch(
+            "TCPA-04",
+            comms,
+            supporting_rows=consents,
+            supporting_complete=True,
+            supporting_ref="workpaper://single-item",
+            apply_scope_to_all=True,
+            scope_ref="workpaper://single-scope",
+        )
+
+    if test_id == "TCPA-09":
+        comms = [
+            {
+                "id": payload["id"],
+                "caller_id": payload["caller_id"],
+                "recipient_id": payload["recipient_id"],
+                "channel": payload["channel"],
+                "purpose": payload["purpose"],
+                "occurred_at": payload["occurred_at"],
+                "evidence_ref": payload["evidence_ref"],
+            }
+        ]
+        supps = (
+            [
+                {
+                    "id": "SUP-SINGLE",
+                    "caller_id": payload["caller_id"],
+                    "recipient_id": payload["recipient_id"],
+                    "channels": payload["channel"],
+                    "purposes": payload["purpose"],
+                    "valid_from": payload["sup_valid_from"],
+                    "valid_to": payload.get("sup_valid_to", ""),
+                    "evidence_ref": payload["sup_ref"],
+                }
+            ]
+            if payload.get("has_suppression")
+            else []
+        )
+        return run_procedure_batch(
+            "TCPA-09",
+            comms,
+            supporting_rows=supps,
+            supporting_complete=True,
+            supporting_ref="workpaper://single-item",
+            apply_scope_to_all=True,
+            scope_ref="workpaper://single-scope",
+        )
+
+    if test_id in {"TCPA-10", "TCPA-11"}:
+        comms = [
+            {
+                "id": payload["id"],
+                "caller_id": payload["caller_id"],
+                "recipient_id": payload["recipient_id"],
+                "channel": payload["channel"],
+                "purpose": payload["purpose"],
+                "occurred_at": payload["occurred_at"],
+                "evidence_ref": payload["evidence_ref"],
+            }
+        ]
+        dnc = [
+            {
+                "id": "DNC-SINGLE",
+                "contact_id": payload["id"],
+                "snapshot_at": payload["snapshot_at"],
+                "checked_at": payload["checked_at"],
+                "is_listed": "true" if payload.get("is_listed") else "false",
+                "exception_status": payload.get("exception_status", "none"),
+                "exception_evidence_ref": payload.get("exception_evidence_ref", ""),
+                "evidence_ref": payload["dnc_ref"],
+            }
+        ]
+        return run_procedure_batch(
+            test_id,
+            comms,
+            supporting_rows=dnc,
+            supporting_complete=True,
+            supporting_ref="workpaper://single-item",
+            apply_scope_to_all=True,
+            scope_ref="workpaper://single-scope",
+        )
+
+    # TCPA-13
+    comms = [
+        {
+            "id": payload["id"],
+            "caller_id": payload["caller_id"],
+            "recipient_id": payload["recipient_id"],
+            "channel": payload["channel"],
+            "purpose": payload["purpose"],
+            "occurred_at": payload["occurred_at"],
+            "recipient_timezone": payload["recipient_timezone"],
+            "timezone_evidence_ref": payload["timezone_evidence_ref"],
+            "evidence_ref": payload["evidence_ref"],
+        }
+    ]
+    return run_procedure_batch(
+        "TCPA-13",
+        comms,
+        apply_scope_to_all=True,
+        scope_ref="workpaper://single-scope",
+    )
+
+
+def subject_of(result: dict) -> str:
+    """Subject label for communication rows and population-level rows."""
+    subject = result.get("subject_id")
+    if subject:
+        return str(subject)
+    contact = result.get("contact_id")
+    return str(contact) if contact else ""
+
+
+def procedure_result_cards_html(result: dict) -> str:
+    """Render clean bordered summary cards for one analytical result."""
+    status = result["status"]
+    bg, fg, border = STATUS_TONES.get(status, ("#f8fafc", "#334155", "#cbd5e1"))
+    title = html.escape(STATUS_TITLES.get(status, status))
+    subject = html.escape(subject_of(result))
+    unit = html.escape(str(result.get("subject_type", "communication")).replace("_", " ").title())
+    reason = html.escape(str(result.get("reason", "")))
+    return (
+        '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 14px;">'
+        f'<div style="border:1px solid {border};border-radius:10px;padding:12px 14px;background:{bg};">'
+        '<div style="font-size:0.75rem;color:#475569;text-transform:uppercase;letter-spacing:.05em;font-weight:600;">Disposition</div>'
+        f'<div style="font-size:1.05rem;font-weight:700;color:{fg};margin-top:4px;line-height:1.3;">{title}</div>'
+        "</div>"
+        '<div style="border:1px solid #dce5eb;border-radius:10px;padding:12px 14px;background:#ffffff;">'
+        '<div style="font-size:0.75rem;color:#475569;text-transform:uppercase;letter-spacing:.05em;font-weight:600;">Unit</div>'
+        f'<div style="font-size:1.05rem;font-weight:700;color:#0f172a;margin-top:4px;line-height:1.3;">{unit}</div>'
+        "</div>"
+        '<div style="border:1px solid #dce5eb;border-radius:10px;padding:12px 14px;background:#ffffff;">'
+        '<div style="font-size:0.75rem;color:#475569;text-transform:uppercase;letter-spacing:.05em;font-weight:600;">Subject</div>'
+        f'<div style="font-size:0.95rem;font-weight:700;color:#0f172a;margin-top:4px;line-height:1.3;word-break:break-word;">{subject}</div>'
+        "</div>"
+        "</div>"
+        '<div style="border:1px solid #dce5eb;border-radius:10px;padding:12px 14px;background:#f8fafc;margin-bottom:12px;">'
+        '<div style="font-size:0.75rem;color:#475569;text-transform:uppercase;letter-spacing:.05em;font-weight:600;">Reason</div>'
+        f'<div style="font-size:0.95rem;color:#0f172a;margin-top:4px;line-height:1.45;">{reason}</div>'
+        "</div>"
+    )

@@ -63,8 +63,8 @@ def render_report(report: dict) -> str:
         "",
         "## Record dispositions",
         "",
-        "| Test | Contact token | Disposition | Reason | Evidence references |",
-        "|---|---|---|---|---|",
+        "| Test | Subject type | Subject | Disposition | Reason | Evidence references |",
+        "|---|---|---|---|---|---|",
     ]
     for item in report["results"]:
         lines.append(
@@ -73,7 +73,8 @@ def render_report(report: dict) -> str:
                 cell(value)
                 for value in (
                     item["test_id"],
-                    item["contact_id"],
+                    item.get("subject_type", "communication"),
+                    item.get("subject_id", item.get("contact_id", "")),
                     item["status"],
                     item["reason"],
                     "; ".join(item["evidence_refs"]),
@@ -129,10 +130,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     show.add_argument("test_id")
     run = sub.add_parser(
-        "run", help="Run the five implemented checks against a normalized JSON bundle"
+        "run", help="Run implemented checks against a normalized JSON bundle"
     )
     run.add_argument("--input", type=Path, required=True)
     run.add_argument("--output", type=Path, default=Path("audit-output"))
+    reproduce = sub.add_parser(
+        "reproduce",
+        help="Re-run a saved bundle and compare dispositions with a saved workpaper",
+    )
+    reproduce.add_argument("--input", type=Path, required=True)
+    reproduce.add_argument("--report", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "catalog":
@@ -153,6 +160,32 @@ def main(argv: list[str] | None = None) -> int:
             if not matches:
                 raise ValueError(f"Unknown test: {args.test_id}")
             print(json.dumps(matches[0], indent=2))
+        elif args.command == "reproduce":
+            bundle = json.loads(
+                args.input.read_text(encoding="utf-8"),
+                object_pairs_hook=strict_object,
+                parse_constant=reject_constant,
+            )
+            saved = json.loads(
+                args.report.read_text(encoding="utf-8"),
+                object_pairs_hook=strict_object,
+                parse_constant=reject_constant,
+            )
+            fresh = run_audit(bundle)
+            compared = (
+                "results",
+                "summary",
+                "coverage",
+                "selected_test_ids",
+                "input_sha256",
+                "pack_sha256",
+                "code_sha256",
+            )
+            if any(fresh.get(key) != saved.get(key) for key in compared):
+                raise ValueError(
+                    "Reproduced dispositions do not match the saved workpaper"
+                )
+            print("Reproduction matched the saved workpaper.")
         else:
             if args.input.resolve() in {
                 (args.output / name).resolve() for name in ("audit.json", "audit.md")

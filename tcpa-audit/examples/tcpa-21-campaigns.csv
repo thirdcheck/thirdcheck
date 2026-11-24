@@ -1,0 +1,6 @@
+id,caller_id,is_telemarketing,predictive_dialer,prerecorded,opt_out_review_status,evidence_ref
+CAMP-EXACT2,BANK-A,true,true,false,,camp://CAMP-EXACT2
+CAMP-AT,BANK-A,true,true,false,,camp://CAMP-AT
+CAMP-FALL,BANK-A,true,true,false,,camp://CAMP-FALL
+CAMP-MISS,BANK-A,true,true,false,,camp://CAMP-MISS
+CAMP-NA,BANK-A,true,false,false,,camp://CAMP-NA

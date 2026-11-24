@@ -1,0 +1,6 @@
+id,caller_id,recipient_id,received_at,inbound_message_id,channels,purposes,is_fi_exempt,evidence_ref
+R-ONTIME,BANK-A,CUST-1,2026-10-05T15:00:00Z,,voice,marketing,false,case://ontime
+R-LATE,BANK-A,CUST-2,2026-10-01T15:00:00Z,,voice,marketing,false,case://late
+R-PEND,BANK-A,CUST-3,2026-10-20T15:00:00Z,,voice,marketing,false,case://pend
+R-OVER,BANK-A,CUST-4,2026-10-01T15:00:00Z,,voice,marketing,false,case://over
+R-FI,BANK-A,CUST-5,2026-10-01T15:00:00Z,,sms,servicing,true,case://fi

@@ -6,7 +6,7 @@ The runtime accepts one JSON object. `examples/tcpa-bank.json` is a complete syn
 
 | Key | Type | Requirement |
 |---|---|---|
-| `schema_version` | string | Exactly `1.0` |
+| `schema_version` | string | `1.0` or `1.1` |
 | `communications` | array of objects | Required; every attempt in the agreed population |
 | `consents` | array of objects | Required for a complete consent check |
 | `suppressions` | array of objects | Required for a complete suppression check |
@@ -27,7 +27,7 @@ For each supporting table, declare `{"complete": true, "evidence_ref": "workpape
 | `id` | Stable communication-attempt token |
 | `caller_id` | Reviewed legal caller/seller mapping, consistent with supporting records |
 | `recipient_id` | Stable token for the intended number/recipient relationship; preserve ownership changes |
-| `channel` | `voice` or `sms`; fax is catalog-only |
+| `channel` | `voice` or `sms` for the communication-level checks. `fax` is scored only by TCPA-23 |
 | `purpose` | Reviewed purpose/category string, matched exactly to scope lists |
 | `occurred_at` | Initiation timestamp, ISO 8601 with explicit UTC offset or `Z` |
 | `evidence_ref` | Reference to the raw communication record |
@@ -75,5 +75,9 @@ Freshness uses elapsed 24-hour days with a strict `> 31` threshold. If an approv
 One result per supplied contact per executable test. Report summaries count **test-contact results**; `unique_contacts_with_potential_exceptions` counts distinct contacts. These are not counts of legal violations or affected natural persons.
 
 Hashes cover canonical input JSON, canonical rule-pack JSON and package source modules. Retain original bytes, normalization code, Python/timezone-database versions and reviewer approvals for reproduction. The run timestamp changes between executions; dispositions and content hashes are stable for the same inputs and code. Cryptographic hashes are identifiers, not proof that a source is true or that a reviewer signed it.
+
+Later procedures add tables rather than changing the communication-level checks. TCPA-03 reads `technology`, `purpose_label`, and campaign `registered_purpose` / `registered_technology`. TCPA-05 reads `form_versions` and `signature_logs`. TCPA-06 reads `lead_batches` and `consent_chain`. TCPA-23 scores `channel: fax` only. TCPA-25 reads `vendor_inventory` and `suppression_propagation`. TCPA-26 reads `complaints`. TCPA-27 reads `artifact_index` and `retention_schedule`; `observed_sha256` is supplied by the adapter and the engine does not open a file path. A procedure whose new table or triggering field is absent stays `NOT_EXECUTED`.
+
+`regaudit reproduce --input bundle.json --report audit.json` re-runs the bundle and compares dispositions, coverage, and content hashes. It ignores `generated_at`. Exit code `2` means the saved workpaper does not match.
 
 CLI exit code `0` means execution completed, even if exceptions or gaps exist; `2` means invalid input or another handled execution error. Downstream automation should explicitly inspect report dispositions and coverage. Reports may contain sensitive internal identifiers and evidence paths; protect them under the bank's workpaper access and retention controls.

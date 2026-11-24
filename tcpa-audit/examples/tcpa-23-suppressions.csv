@@ -1,0 +1,2 @@
+id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,evidence_ref
+SUP-1,BANK-A,CUST-OPT,fax,marketing,2026-10-01T00:00:00Z,,sup://1

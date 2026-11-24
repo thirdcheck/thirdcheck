@@ -1,0 +1,16 @@
+id,caller_id,recipient_id,channel,purpose,occurred_at,exemption_basis,account_token,event_id,event_started_at,event_type,evidence_ref
+EXACT-1,BANK-A,CUST-1,sms,servicing,2026-10-01T00:00:00Z,financial_institution,ACCT-EXACT,EVT-EXACT,2026-10-01T00:00:00Z,fraud_alert,msg://EXACT-1
+EXACT-2,BANK-A,CUST-1,sms,servicing,2026-10-02T00:00:00Z,financial_institution,ACCT-EXACT,EVT-EXACT,2026-10-01T00:00:00Z,fraud_alert,msg://EXACT-2
+EXACT-3,BANK-A,CUST-1,sms,servicing,2026-10-03T00:00:00Z,financial_institution,ACCT-EXACT,EVT-EXACT,2026-10-01T00:00:00Z,fraud_alert,msg://EXACT-3
+OVER-1,BANK-A,CUST-1,sms,servicing,2026-10-01T00:00:00Z,financial_institution,ACCT-OVER,EVT-OVER,2026-10-01T00:00:00Z,fraud_alert,msg://OVER-1
+OVER-2,BANK-A,CUST-1,sms,servicing,2026-10-01T06:00:00Z,financial_institution,ACCT-OVER,EVT-OVER,2026-10-01T00:00:00Z,fraud_alert,msg://OVER-2
+OVER-3,BANK-A,CUST-1,sms,servicing,2026-10-02T00:00:00Z,financial_institution,ACCT-OVER,EVT-OVER,2026-10-01T00:00:00Z,fraud_alert,msg://OVER-3
+OVER-4,BANK-A,CUST-1,sms,servicing,2026-10-02T12:00:00Z,financial_institution,ACCT-OVER,EVT-OVER,2026-10-01T00:00:00Z,fraud_alert,msg://OVER-4
+OUT-1,BANK-A,CUST-1,sms,servicing,2026-10-01T00:00:00Z,financial_institution,ACCT-OUT,EVT-OUT,2026-10-01T00:00:00Z,fraud_alert,msg://OUT-1
+OUT-2,BANK-A,CUST-1,sms,servicing,2026-10-02T00:00:00Z,financial_institution,ACCT-OUT,EVT-OUT,2026-10-01T00:00:00Z,fraud_alert,msg://OUT-2
+OUT-3,BANK-A,CUST-1,sms,servicing,2026-10-03T00:00:00Z,financial_institution,ACCT-OUT,EVT-OUT,2026-10-01T00:00:00Z,fraud_alert,msg://OUT-3
+OUT-4,BANK-A,CUST-1,sms,servicing,2026-10-04T00:00:00Z,financial_institution,ACCT-OUT,EVT-OUT,2026-10-01T00:00:00Z,fraud_alert,msg://OUT-4
+RE-1,BANK-A,CUST-1,sms,servicing,2026-10-01T00:00:00Z,financial_institution,ACCT-RE,EVT-RE,2026-10-01T00:00:00Z,fraud_alert,msg://RE-1
+RE-2,BANK-A,CUST-1,sms,servicing,2026-10-02T00:00:00Z,financial_institution,ACCT-RE,EVT-RE,2026-10-02T00:00:00Z,fraud_alert,msg://RE-2
+SP-1,BANK-A,CUST-1,sms,servicing,2026-10-01T12:00:00Z,financial_institution,ACCT-SP,EVT-SP1,2026-10-01T00:00:00Z,fraud_alert,msg://SP-1
+SP-2,BANK-A,CUST-1,sms,servicing,2026-10-02T12:00:00Z,financial_institution,ACCT-SP,EVT-SP2,2026-10-02T00:00:00Z,fraud_alert,msg://SP-2
