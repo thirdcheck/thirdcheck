@@ -20,6 +20,7 @@ regaudit = "regaudit.cli:main"
 
 [project.optional-dependencies]
 app = ["streamlit>=1.66,<2", "pandas>=2.2,<3", "openpyxl>=3.1,<4"]
+slm = ["audit-llm"]
 
 [tool.setuptools.packages.find]
 include = ["regaudit*"]

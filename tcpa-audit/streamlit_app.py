@@ -27,6 +27,16 @@ from regaudit.workspace import (
     templates_zip,
     validate_bundle,
 )
+from slm_demo import (
+    SLM_CHANNELS,
+    SLM_DISPOSITIONS,
+    SLM_SAMPLES,
+    SLM_TESTS,
+    build_slm_review_record,
+    highlighted_html,
+    run_evidence_analysis,
+    slm_available,
+)
 
 ROOT = Path(__file__).resolve().parent
 PACK = load_catalog()
@@ -37,6 +47,7 @@ PAGES = [
     "Data workspace",
     "Run analytics",
     "Results & review",
+    "Evidence review (SLM)",
 ]
 STATUS_LABELS = {
     "NO_EXCEPTION": "No exception detected",
@@ -83,10 +94,19 @@ if "engagement" not in st.session_state:
 if "reviews" not in st.session_state:
     st.session_state.reviews = {}
     st.session_state.review_history = []
+if "slm_reviews" not in st.session_state:
+    st.session_state.slm_reviews = []
+if "slm_task_id" not in st.session_state:
+    st.session_state.slm_task_id = "TCPA-07"
 
 
 def navigate(page):
     st.session_state.page = page
+
+
+def open_slm_demo(task_id):
+    st.session_state.slm_task_id = task_id
+    st.session_state.page = "Evidence review (SLM)"
 
 
 def clear_results():
@@ -396,6 +416,12 @@ elif page == "Audit checklist":
             else:
                 st.info(
                     "Procedure only: the current engine does not execute this test."
+                )
+            if selected in SLM_TESTS:
+                st.button(
+                    f"Open optional local SLM review for {selected}",
+                    on_click=open_slm_demo,
+                    args=(selected,),
                 )
     st.download_button(
         "Download the complete checklist",
@@ -929,3 +955,185 @@ elif page == "Results & review":
                 )
                 for limitation in report["limitations"]:
                     st.write("• " + limitation)
+
+elif page == "Evidence review (SLM)":
+    intro(
+        "Evidence review (optional local SLM)",
+        "Run the private Phase 4 local GGUF model on one TCPA-07 or TCPA-03 communication item. Suggestions never clear a finding automatically; invalid or uncertain output routes to human review.",
+        "05 / SLM DEMO",
+    )
+    if not slm_available():
+        st.warning(
+            "Optional `audit-llm` extra is not installed in this environment. Install `../audit-llm` alongside `regaudit[app]` to run local SLM inference. The core `regaudit` engine requires no model dependency."
+        )
+    else:
+        st.info(
+            "Private dev build: Qwen3-4B Q4_K_M with GBNF grammar constraints (`audit_llm.analyze_evidence`). All interpretations require auditor confirmation."
+        )
+    task_id = st.selectbox(
+        "TCPA procedure",
+        list(SLM_TESTS),
+        index=list(SLM_TESTS).index(st.session_state.get("slm_task_id", "TCPA-07")),
+        format_func=lambda key: f"{key} · {TESTS[key]['title']}",
+    )
+    st.session_state.slm_task_id = task_id
+    samples = SLM_SAMPLES[task_id]
+    sample_names = [s["name"] for s in samples]
+    sample_choice = st.selectbox("Fictional sample item", sample_names)
+    selected_sample = next(s for s in samples if s["name"] == sample_choice)
+
+    left, right = st.columns([1.1, 1])
+    with left:
+        st.subheader("Evidence item")
+        with st.form("slm_evidence_form"):
+            a, b = st.columns(2)
+            channel = a.selectbox(
+                "Channel",
+                list(SLM_CHANNELS),
+                index=list(SLM_CHANNELS).index(selected_sample["channel"]),
+            )
+            direction = b.selectbox(
+                "Direction",
+                ["inbound", "outbound"],
+                index=0 if selected_sample["direction"] == "inbound" else 1,
+            )
+            input_ref = st.text_input(
+                "Evidence reference",
+                value=selected_sample["input_ref"],
+            )
+            context = st.text_area(
+                "Context (not quoted as evidence)",
+                value=selected_sample["context"],
+                height=68,
+            )
+            evidence_text = st.text_area(
+                "Communication text",
+                value=selected_sample["text"],
+                height=110,
+            )
+            submitted = st.form_submit_button(
+                "Analyze evidence",
+                type="primary",
+                disabled=not slm_available(),
+            )
+        if submitted:
+            if not evidence_text.strip():
+                st.error("Enter communication text to analyze.")
+            else:
+                try:
+                    st.session_state.slm_analysis = run_evidence_analysis(
+                        task_id,
+                        evidence_text,
+                        {
+                            "channel": channel,
+                            "direction": direction,
+                            "context": context.strip() or None,
+                            "input_ref": input_ref.strip() or None,
+                        },
+                    )
+                    st.session_state.slm_analyzed_text = evidence_text
+                except Exception as exc:
+                    st.error(f"Local SLM run failed: {exc}")
+
+    with right:
+        st.subheader("SLM suggestion & review status")
+        analysis = st.session_state.get("slm_analysis")
+        if not analysis or analysis["tcpa_test_id"] != task_id:
+            st.caption(
+                "Submit an evidence item on the left to inspect the local model's suggested label, evidence span, and review routing."
+            )
+        else:
+            if not analysis["valid"]:
+                st.error(
+                    "Invalid output routed to human review: "
+                    + "; ".join(analysis["violations"])
+                )
+            elif analysis["review_required"]:
+                st.warning(
+                    "Review required: uncertain, partial-scope, or mixed evidence must be confirmed by an auditor."
+                )
+            else:
+                st.success(
+                    "Schema-valid suggestion (no automatic review flag; auditor confirmation still required)."
+                )
+            m1, m2 = st.columns(2)
+            m1.metric("Suggested label", analysis["label"])
+            m2.metric(
+                "Review status",
+                "Review required" if analysis["review_required"] else "Suggested clear",
+            )
+            st.markdown("**Highlighted evidence span**")
+            source_text = st.session_state.get(
+                "slm_analyzed_text", selected_sample["text"]
+            )
+            st.markdown(
+                highlighted_html(source_text, analysis.get("evidence_span")),
+                unsafe_allow_html=True,
+            )
+            details = {
+                "tcpa_test_id": analysis["tcpa_test_id"],
+                "task": analysis["task"],
+                "valid": analysis["valid"],
+                "evidence_span": analysis["evidence_span"],
+                "review_required": analysis["review_required"],
+                "input_ref": analysis["input_ref"],
+                "model_repo": analysis["model_repo"],
+                "model_revision": analysis["model_revision"],
+                "model_file": analysis["model_file"],
+                "schema_version": analysis["schema_version"],
+            }
+            if analysis["task"] == "revocation_intent":
+                details["requested_scope"] = analysis["requested_scope"]
+                details["requested_channels"] = analysis["requested_channels"]
+            st.json(details)
+
+            with st.form("slm_auditor_decision"):
+                c1, c2 = st.columns(2)
+                disposition = c1.selectbox("Auditor decision", list(SLM_DISPOSITIONS))
+                reviewer = c2.text_input(
+                    "Reviewer name",
+                    value=st.session_state.engagement.get("reviewer", ""),
+                )
+                note = st.text_area(
+                    "Auditor rationale",
+                    placeholder="Confirm, override, or request supporting evidence.",
+                )
+                if st.form_submit_button("Save SLM review decision"):
+                    try:
+                        saved = build_slm_review_record(
+                            analysis, disposition, reviewer, note
+                        )
+                        st.session_state.slm_reviews.append(saved)
+                        st.session_state.notice = (
+                            "SLM review decision saved in this session."
+                        )
+                        st.rerun()
+                    except ValueError as exc:
+                        st.error(str(exc))
+
+    if st.session_state.slm_reviews:
+        st.subheader("Saved SLM review decisions (this session)")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Test": r["tcpa_test_id"],
+                        "Ref": r["input_ref"],
+                        "Suggested": r["suggested_label"],
+                        "Valid": r["valid"],
+                        "Review flag": r["review_required"],
+                        "Decision": r["disposition"],
+                        "Reviewer": r["reviewer"],
+                    }
+                    for r in st.session_state.slm_reviews
+                ]
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+        st.download_button(
+            "Download SLM review log (.json)",
+            json.dumps(st.session_state.slm_reviews, indent=2),
+            "slm-evidence-reviews.json",
+            "application/json",
+        )
