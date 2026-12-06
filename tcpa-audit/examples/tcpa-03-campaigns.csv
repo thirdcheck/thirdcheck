@@ -1,2 +1,3 @@
 id,caller_id,is_telemarketing,predictive_dialer,prerecorded,registered_purpose,registered_technology,evidence_ref
-CAMP-1,BANK-A,false,false,false,servicing,live,camp://1
+CAMP-ALERT,BANK-A,false,false,false,servicing,live,camp://alert
+CAMP-PROMO,BANK-A,true,false,true,marketing,prerecorded,camp://promo

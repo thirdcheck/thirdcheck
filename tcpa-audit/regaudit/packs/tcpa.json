@@ -19,13 +19,13 @@
   ],
   "sources": {
     "CFR": {
-      "title": "47 CFR 64.1200 — Delivery restrictions",
+      "title": "47 CFR 64.1200 \u2014 Delivery restrictions",
       "url": "https://www.ecfr.gov/current/title-47/section-64.1200",
       "kind": "regulation",
       "checked_on": "2026-11-02"
     },
     "USC": {
-      "title": "47 USC 227 — Restrictions on use of telephone equipment",
+      "title": "47 USC 227 \u2014 Restrictions on use of telephone equipment",
       "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title47/html/USCODE-2024-title47-chap5-subchapII-partI-sec227.htm",
       "kind": "statute",
       "checked_on": "2026-11-02"
@@ -37,37 +37,37 @@
       "checked_on": "2026-11-02"
     },
     "AI_VOICE": {
-      "title": "FCC 24-17 — Artificial voice ruling",
+      "title": "FCC 24-17 \u2014 Artificial voice ruling",
       "url": "https://docs.fcc.gov/public/attachments/FCC-24-17A1.pdf",
       "kind": "declaratory_ruling",
       "checked_on": "2026-11-02"
     },
     "REVOCATION": {
-      "title": "FCC 24-24 — Consent revocation",
+      "title": "FCC 24-24 \u2014 Consent revocation",
       "url": "https://docs.fcc.gov/public/attachments/FCC-24-24A1.pdf",
       "kind": "order",
       "checked_on": "2026-11-02"
     },
     "WAIVER": {
-      "title": "DA 26-12 — Limited revocation waiver",
+      "title": "DA 26-12 \u2014 Limited revocation waiver",
       "url": "https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf",
       "kind": "waiver",
       "checked_on": "2026-11-02"
     },
     "NOVEMBER_2026": {
-      "title": "2026-21821 — Rule effective November 25, 2026",
+      "title": "2026-21821 \u2014 Rule effective November 25, 2026",
       "url": "https://www.govinfo.gov/content/pkg/FR-2026-10-26/html/2026-21821.htm",
       "kind": "final_rule",
       "checked_on": "2026-11-02"
     },
     "VACATUR": {
-      "title": "DA 25-621 — Restore consent definition following vacatur",
+      "title": "DA 25-621 \u2014 Restore consent definition following vacatur",
       "url": "https://docs.fcc.gov/public/attachments/DA-25-621A1.pdf",
       "kind": "order",
       "checked_on": "2026-11-02"
     },
     "RND": {
-      "title": "DA 20-423 — Reassigned Numbers Database responses",
+      "title": "DA 20-423 \u2014 Reassigned Numbers Database responses",
       "url": "https://docs.fcc.gov/public/attachments/DA-20-423A1_Rcd.pdf",
       "kind": "public_notice",
       "checked_on": "2026-11-02"
@@ -81,8 +81,8 @@
       "automation": "manual",
       "implementation": "procedure_only",
       "executor": null,
-      "objective": "Define which entities, products, communications and legal provisions belong in the engagement.",
-      "applicability": "All bank business units and outbound communication providers.",
+      "objective": "Confirm what is in scope for this engagement, and flag anything still undecided, before test results are relied on.",
+      "applicability": "All procedures, callers, affiliates, vendors, products, and campaigns in the engagement.",
       "required_data": [
         "legal_entity_inventory",
         "product_inventory",
@@ -90,13 +90,13 @@
         "legal_interpretation_memo"
       ],
       "steps": [
-        "Inventory legal entities, affiliates, vendors, products, and campaigns, and map each caller ID to a legal entity. A caller with no mapping stays unresolved.",
-        "For every procedure, count communications with an evidenced yes decision, an evidenced no decision, and unknown or blank applicability.",
-        "Do not treat a procedure as scoped when it has zero evidenced yes or no decisions. Unknown is not a no.",
-        "Record the rationale for each exemption and for excluding fax, a business line, or a vendor. An automated-dialer label or a customer relationship does not decide applicability."
+        "Identify the legal entities, affiliates, vendors, products, and campaigns under review. Link each outbound caller to a legal entity. Leave unmapped callers as open items.",
+        "For each procedure, record whether communications are in scope, out of scope, or undetermined.",
+        "Do not treat a procedure as covered when no in-scope or out-of-scope decisions have been documented. Undetermined is not out of scope.",
+        "Document why fax, a business line, or a vendor is included or excluded. Dialer settings and an existing customer relationship are not enough to decide scope."
       ],
       "full_population_feasibility": "Human judgment",
-      "limitation": "Applicability cannot be inferred from an automated-dialer label or a customer relationship alone.",
+      "limitation": "Dialer settings and an existing customer relationship are not enough to decide scope. Legal counsel approves the scope memorandum.",
       "source_ids": [
         "USC",
         "CFR",
@@ -107,7 +107,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Manual"
     },
     {
       "id": "TCPA-02",
@@ -134,20 +135,21 @@
           "provision": "Audit methodology: approved extraction window bounded by pack supported dates"
         }
       },
-      "objective": "Establish a defensible denominator before interpreting analytical results.",
-      "applicability": "All in-scope communication attempts, including failed and vendor-originated attempts.",
+      "objective": "Confirm the population used for testing is complete and free of obvious cutoff or duplicate problems before other results are relied on.",
+      "applicability": "All in-scope communication attempts, including failed attempts and vendor-originated attempts.",
       "required_data": [
         "communications",
         "control_totals",
         "completeness.control_totals"
       ],
       "steps": [
-        "Reconcile counts by source, entity, day and channel to independent control totals.",
-        "Trace selected source events forward and analytical records backward; test duplicates and cutoff.",
-        "Resolve missing partitions and verify joins before claiming population coverage."
+        "Confirm the control totals are marked complete and that the extract period and timezone are documented. If not, stop and request the missing evidence.",
+        "Flag any communication that falls outside the approved extract period.",
+        "Flag duplicate records that share the same caller, recipient, channel, and time.",
+        "Compare extract counts with the control totals by source system, caller, day, and channel. Match, mismatch, and missing groups are reported for review."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "The runner compares supplied partition control totals, duplicate natural keys, and extract cutoff; matching counts do not prove source completeness or accuracy.",
+      "limitation": "Matching counts show only that the extract agrees with the supplied control totals. Trace samples back to the source system before concluding the population is complete.",
       "source_ids": [
         "USC"
       ],
@@ -156,7 +158,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-03",
@@ -165,21 +168,19 @@
       "automation": "hybrid",
       "implementation": "implemented",
       "executor": "classification_consistency",
-      "objective": "Validate classifications used to determine each communication’s obligations.",
+      "objective": "Obtain purpose and technology labels for each communication, then flag labels that disagree with the bank's campaign register.",
       "applicability": "Campaigns, dialer configurations, artificial voices and message variants.",
       "required_data": [
-        "campaigns",
-        "system_design",
-        "recordings",
-        "message_templates"
+        "message_or_transcript",
+        "technology_evidence",
+        "campaign_register"
       ],
       "steps": [
-        "Inspect dialer capabilities and operating configurations with technical specialists.",
-        "Review message content for mixed marketing and servicing purposes.",
-        "Challenge AI-suggested classifications against source recordings and approved legal criteria."
+        "Extract a purpose label and a technology label for each record from the message or transcript and the technology evidence.",
+        "Compare those labels with the bank's campaign register (or other source of truth) and flag disagreements as exceptions."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "The check compares recorded purpose and technology with the campaign register and an approved purpose label. It does not decide ATDS status or replace a recording review. TCPA-04 still uses the supplied required_consent.",
+      "limitation": "The check extracts purpose and technology labels, then compares them with the campaign register. It does not decide ATDS status or consent validity.",
       "source_ids": [
         "DUGUID",
         "AI_VOICE"
@@ -190,7 +191,8 @@
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
       ],
-      "unit": "classification"
+      "unit": "classification",
+      "method": "AI-assisted analytics"
     },
     {
       "id": "TCPA-04",
@@ -208,9 +210,10 @@
         "completeness.consents"
       ],
       "steps": [
-        "Assign required consent level using approved applicability decisions.",
-        "Join consent history by recipient, caller, channel and purpose at the event timestamp.",
-        "Inspect underlying artifacts and resolve absent, late, disputed or insufficient consent."
+        "Confirm the consent population is marked complete and has supporting evidence. If not, stop and request the missing evidence.",
+        "For each contact, look for a matching consent for the same caller, recipient, channel, and purpose.",
+        "Confirm the consent started before the contact, was still in force, was approved by a reviewer, and meets the required consent level.",
+        "Flag contacts with no qualifying consent. Send pending consents, and consents that start at the same instant as the contact, for review."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "Executable check uses reviewed consent metadata; it cannot authenticate signatures or establish legal validity.",
@@ -223,7 +226,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-05",
@@ -241,9 +245,10 @@
         "capture_journeys"
       ],
       "steps": [
-        "Select every form version and risk-based capture journeys.",
-        "Inspect the disclosure, authorization, number and signature evidence against approved criteria.",
-        "Reperform the journey and evaluate presentation, optionality and version linkage."
+        "Link each consent to the form version cited on the record.",
+        "Flag written consent with no signature log, a signature after the consent start, or a form that was not in force when the consent started.",
+        "Treat a signature at the consent start time as timely.",
+        "When the linkage itself is intact, send forms whose disclosure review is not approved for further review."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The check links each consent to a form version effective at valid_from and, for written consent, a signature at or before valid_from. It does not judge meaning, conspicuousness, or authenticity.",
@@ -257,7 +262,8 @@
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
       ],
-      "unit": "artifact"
+      "unit": "artifact",
+      "method": "Analytics"
     },
     {
       "id": "TCPA-06",
@@ -275,9 +281,10 @@
         "vendor_contracts"
       ],
       "steps": [
-        "Trace leads to the capture artifact and responsible seller.",
-        "Reconcile vendor claims to bank records and investigate missing chains.",
-        "Review permissions using the operative rule; do not impose the vacated one-to-one amendment."
+        "Trace each lead-sourced consent to a capture artifact and seller.",
+        "Flag a lead consent with no artifact, a capture after the batch was received, or a vendor count that does not match the bank file.",
+        "Treat a capture at the same time as batch receipt as timely.",
+        "Send sellers who are not the caller and not on the affiliate map for review."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "The check traces lead-sourced consents to a capture artifact and reconciles each batch claimed count to bank records. It does not apply the vacated one-to-one consent amendment.",
@@ -291,7 +298,8 @@
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
       ],
-      "unit": "artifact"
+      "unit": "artifact",
+      "method": "Analytics"
     },
     {
       "id": "TCPA-07",
@@ -309,22 +317,19 @@
           "provision": "Engagement parameter for linking an inbound request to a recorded case when no message id is stored"
         }
       },
-      "objective": "Assess whether consumer requests enter the correct suppression workflow.",
-      "applicability": "Inbound requests across bank and vendor communication channels.",
+      "objective": "Extract a revocation label for each inbound message, then match approved revocation signals to recorded cases and flag exceptions.",
+      "applicability": "Inbound requests across bank and vendor channels.",
       "required_data": [
-        "inbound_texts",
-        "call_recordings",
-        "emails",
+        "inbound_messages",
         "revocations",
-        "workflow_logs"
+        "message_or_transcript"
       ],
       "steps": [
-        "Inventory request channels and execute controlled test requests.",
-        "Join inbound requests to recorded cases, including unstructured language.",
-        "Review recognition failures against the event-date regime and preserve disputed requests."
+        "Extract a revocation label for each inbound message from the message text or transcript.",
+        "Compare approved revocation signals with the bank's case register and flag missing or narrower cases as exceptions."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "Only an approved revocation label is a fact. The runner joins that label to a recorded case; it does not decide whether unstructured language is a valid revocation, and events after 2026-11-24 need a new pack.",
+      "limitation": "The check extracts revocation labels, then matches approved signals to recorded cases. It does not decide whether unstructured language is a valid revocation.",
       "source_ids": [
         "REVOCATION",
         "WAIVER",
@@ -335,7 +340,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "AI-assisted analytics"
     },
     {
       "id": "TCPA-08",
@@ -374,9 +380,10 @@
         "scope_decisions"
       ],
       "steps": [
-        "Approve request scope, timing basis, calendar and any exemption-specific deadline.",
-        "Calculate elapsed processing time and compare all destination systems.",
-        "Review delays even within an outer limit; investigate pending requests and subsequent contacts."
+        "Set financial-institution exempt opt-outs aside; those are tested under TCPA-19.",
+        "Count business days from receipt to update in each required destination system.",
+        "Flag a required system updated after the approved outer bound, or still missing after the period ends past that bound.",
+        "Send missing updates still inside the bound for review. Request a complete business calendar when days cannot be counted."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "A ten-business-day outer limit is not permission to call for ten days; financial-institution exemptions need separate treatment.",
@@ -389,7 +396,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-09",
@@ -407,9 +415,10 @@
         "completeness.suppressions"
       ],
       "steps": [
-        "Approve suppression effective times and scope; preserve the originating request.",
-        "Join communication timestamps to active suppression intervals.",
-        "Investigate collisions and validate re-consent or other proposed overrides independently."
+        "Confirm the suppression population is marked complete and has supporting evidence. If not, stop and request the missing evidence.",
+        "Match each contact to suppressions for the same caller, recipient, channel, and purpose.",
+        "Flag contacts that fall inside an approved suppression interval.",
+        "Clear contacts with no matching active suppression."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "The engine does not calculate legal deadlines or decide cross-category revocation scope.",
@@ -422,7 +431,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-10",
@@ -440,9 +450,10 @@
         "completeness.dnc_checks"
       ],
       "steps": [
-        "Reperform number matching against the applicable historical registry version.",
-        "Link the contact to its screening result and exception disposition.",
-        "Investigate listed numbers; validate permission and other claimed exceptions independently."
+        "Confirm screening evidence is complete, one screening result exists per contact, and the snapshot, check, and contact times are in order. If not, request the missing evidence.",
+        "Confirm the registry snapshot was no older than 31 days at contact. Stale snapshots are tested under TCPA-11.",
+        "Clear numbers not listed on the registry. Clear listed numbers that have an approved, evidenced exception.",
+        "Flag listed numbers with no exception. Send other exception statuses for review."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "The engine consumes historical screening evidence; it neither obtains registry data nor adjudicates exceptions.",
@@ -454,7 +465,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-11",
@@ -472,9 +484,9 @@
         "completeness.dnc_checks"
       ],
       "steps": [
-        "Trace the registry acquisition timestamp to the version actually used.",
-        "Compare its age at each contact with 31 days.",
-        "Review stale or future-dated versions and the remaining safe-harbor conditions."
+        "Confirm screening evidence is complete and the snapshot, check, and contact times are in order. If not, request the missing evidence.",
+        "Measure how many days old the registry snapshot was at contact.",
+        "Clear contacts using a snapshot 31 days old or newer. Flag contacts using a snapshot older than 31 days."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "Freshness alone does not establish safe harbor; this implementation compares elapsed 24-hour days conservatively.",
@@ -486,7 +498,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-12",
@@ -515,9 +528,10 @@
         "affiliate_mapping"
       ],
       "steps": [
-        "Trace requests through storage, exports and platform migrations.",
-        "Check deletions, overrides and entity mappings against approved requirements.",
-        "Review retained history and link active intervals to the suppression contact test."
+        "Review ended internal do-not-call entries. Send endings that cite an existing-customer reason for review.",
+        "Flag endings with a missing or unapproved reason.",
+        "Request affiliate mapping when an open or properly ended entry has none.",
+        "Flag entries with no suppression for the caller or a covered affiliate. Flag migrations that received fewer records than they sent."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "Existing customer status must not be used as a blanket override of an internal request.",
@@ -529,7 +543,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-13",
@@ -546,9 +561,10 @@
         "recipient_timezones"
       ],
       "steps": [
-        "Validate the recipient location and historical IANA timezone evidence.",
-        "Convert aware contact timestamps to local time, including daylight saving changes.",
-        "Flag contacts before 08:00 or after 21:00; review state overlays separately."
+        "Confirm each contact has location evidence and a valid recipient timezone. If not, request the missing evidence.",
+        "Convert the contact time into the recipient's local time.",
+        "Clear contacts between 8:00 a.m. and 9:00 p.m. local time, inclusive.",
+        "Flag contacts before 8:00 a.m. or after 9:00 p.m. local time."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "A phone area code alone is insufficient location evidence. Exact 21:00 is allowed by this literal federal screen.",
@@ -560,7 +576,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-14",
@@ -579,9 +596,9 @@
         "delivery_logs"
       ],
       "steps": [
-        "Inspect delivered variants and identify disclosures in recordings.",
-        "Call back test numbers and validate routing to the responsible entity.",
-        "Review timing, clarity and variation across vendors."
+        "Confirm the displayed number, callback number, message variant, and contact time are present. If not, request the missing evidence.",
+        "Flag a number that was not registered to the caller at the contact time.",
+        "When both numbers match, send variants whose disclosure review is not approved for further review."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The engine checks that each supplied number token is registered to the caller at the contact time and that the variant disclosure review is approved. It does not establish what the recipient heard or whether a callback is answered.",
@@ -594,7 +611,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-15",
@@ -627,9 +645,9 @@
         "test_call_evidence"
       ],
       "steps": [
-        "Place controlled calls covering live answer and voicemail paths.",
-        "Trigger the opt-out and trace the event through all downstream systems.",
-        "Inspect timing, termination and callback paths against the approved script requirements."
+        "Flag an opt-out keypress with no matching suppression started within the approved delay.",
+        "Flag a call that did not end within the approved termination window.",
+        "When timing otherwise passes, send prerecorded campaigns whose opt-out review is not approved for further review."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The engine traces an opt-out keypress to a suppression that starts within the configured delay and a call end within the configured window. It does not place test calls. The 5-second and 60-second values are engagement parameters, not a statutory grace period.",
@@ -642,7 +660,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-16",
@@ -661,9 +680,9 @@
         "opt_outs"
       ],
       "steps": [
-        "Approve each exemption and map its distinct conditions.",
-        "Aggregate contacts using its required unit and period.",
-        "Inspect content and opt-out evidence; investigate exceeded conditions."
+        "Flag a claimed residential exemption that is missing from the approved register or has no approval reference.",
+        "Flag a rolling count above the register limit. A count equal to the limit is not an exception.",
+        "When the count is within the limit, send required opt-out mechanisms whose campaign review is not approved for further review."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "The engine counts messages against each approved register row. It does not decide which exemptions are valid, and later opt-out contacts stay with TCPA-09.",
@@ -675,7 +694,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-17",
@@ -712,7 +732,7 @@
           "provision": "Number-source list for events through 2026-11-24. The November 25, 2026 change requires a new pack."
         }
       },
-      "objective": "Test the bank’s claimed exemption for particular wireless notifications.",
+      "objective": "Test the bank\u2019s claimed exemption for particular wireless notifications.",
       "applicability": "Messages relying on the financial-institution exemption rather than consent.",
       "required_data": [
         "exemption_register",
@@ -722,9 +742,9 @@
         "message_content"
       ],
       "steps": [
-        "Map each claimed message to its qualifying event and approved exemption checklist.",
-        "Trace the recipient number source and verify delivery and charging conditions.",
-        "Inspect content for incompatible purposes and resolve unsupported exemption claims."
+        "Flag a claimed financial-institution exemption that fails a mechanical eligibility gate, such as no qualifying event, a late event, an unlisted event type or number source, a charge to the recipient, or an approved marketing or mixed purpose.",
+        "When the other gates pass, send pending purpose labels for review.",
+        "Request missing gate evidence. Clear messages that pass every mechanical gate; judgment on whether the exemption applies remains with the reviewer."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The engine checks the supplied event, number source, charging flag, and approved purpose label. It does not decide the exemption. Number-source provisions change on November 25, 2026, which is outside this pack.",
@@ -737,7 +757,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-18",
@@ -782,9 +803,9 @@
         "event_start_times"
       ],
       "steps": [
-        "Validate account and event linkage across vendors and channels.",
-        "Assess the three-message, three-day event/account limit under approved window semantics.",
-        "Inspect split or reused event identifiers and contacts near period boundaries."
+        "Flag more than three exempt messages for the same account and event inside the three-day window. Exactly three is not an exception.",
+        "Measure the window from the event start. A message exactly three days after the start is outside the window.",
+        "Send reused or split events, and windows that cross the extract without complete lookback or lookahead, for review."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "The engine counts exempt messages in the configured window. Exactly three is not an exception. A window that crosses the extract period without lookback or lookahead completeness is review required. This is not a cap on all bank calls.",
@@ -796,7 +817,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-19",
@@ -823,9 +845,10 @@
         "communications"
       ],
       "steps": [
-        "Exercise each supported channel and inspect the request timestamp.",
-        "Trace immediate suppression and cancel pending deliveries where required.",
-        "Investigate subsequent messages across all covered systems."
+        "Confirm coverage of later communications is complete. If not, request the missing evidence.",
+        "Flag an exempt message to the same caller and recipient after the opt-out was received.",
+        "Flag a queued message scheduled after the opt-out and not cancelled in time.",
+        "Request acknowledgement evidence for each listed vendor that has none."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "Do not substitute the general outer processing limit for this exemption condition.",
@@ -837,7 +860,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-20",
@@ -859,9 +883,10 @@
         "communications"
       ],
       "steps": [
-        "Inspect query timing, input dates and the exact returned response.",
-        "Investigate yes and no-data results and corroborating wrong-party complaints.",
-        "Assess the full safe-harbor evidence; a no response alone is not a compliance opinion."
+        "Read the latest reassigned-number query before each consent-dependent contact.",
+        "Flag a query that answered yes.",
+        "Send no-data responses, missing queries, missing consent dates, or input dates after the consent date for review.",
+        "Clear a no response for that safe-harbor element, unless a linked wrong-party complaint requires review."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "A yes response is a potential exception. no_data, a missing query, or an input date after the consent date is review required. A no response is only one safe-harbor element. A query is not a universal pre-call mandate.",
@@ -874,7 +899,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-21",
@@ -926,9 +952,10 @@
         "recordings"
       ],
       "steps": [
-        "Validate live-answer classification and the governing campaign periods.",
-        "Recompute abandoned-call measures and trace exclusions.",
-        "Inspect fallback messages and near-threshold campaigns under current criteria."
+        "Treat a live answer with no agent connection within two seconds of the greeting as abandoned.",
+        "Compute the abandonment rate from live answers only. Flag a rate above three percent. Exactly three percent is not an exception.",
+        "Flag an abandoned call with no fallback message, even when the rate is within three percent.",
+        "Request missing greeting or classification times. Note rates within half a point of three percent for the reviewer."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "The engine recomputes the live-answer abandonment rate by campaign period and flags abandoned calls with no fallback message. It does not validate live-answer classification. A rate within 0.5 points of 3% is called out and is not itself an exception.",
@@ -940,7 +967,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-22",
@@ -973,9 +1001,9 @@
         "business_line_groups"
       ],
       "steps": [
-        "Reconstruct call timelines and line grouping from raw logs.",
-        "Compare observed settings and events with approved criteria.",
-        "Reperform identified failures in a controlled environment."
+        "Flag an unanswered call that disconnected before fifteen seconds. Exactly fifteen seconds is not an exception.",
+        "Flag overlapping dial attempts to lines in the same business group. Adjacent intervals that only touch at an endpoint do not overlap.",
+        "Request missing ring start, disconnect, or answered evidence."
       ],
       "full_population_feasibility": "Full population candidate",
       "limitation": "The engine flags unanswered calls disconnected before 15 seconds and overlapping attempts in one business line group. It does not count rings. Reperformance stays with the reviewer.",
@@ -987,7 +1015,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-23",
@@ -1005,9 +1034,9 @@
         "fax_opt_outs"
       ],
       "steps": [
-        "Determine whether fax advertising is in scope and document the rationale.",
-        "Inspect permission or exemption evidence and delivered notice images.",
-        "Trace opt-outs to suppression and investigate later transmissions."
+        "Flag a fax advertisement sent without approved permission, or sent during a fax opt-out.",
+        "When no harder exception is present, send pending permission or unapproved notice review for further review.",
+        "Treat non-advertising fax, or fax marked out of scope, as not applicable. Request evidence when the advertisement flag is blank."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The check looks for an approved fax permission and a later fax opt-out on rows flagged as advertisements. It does not read the notice image or decide whether fax belongs in the engagement.",
@@ -1021,7 +1050,8 @@
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
       ],
-      "unit": "fax_communication"
+      "unit": "fax_communication",
+      "method": "Analytics"
     },
     {
       "id": "TCPA-24",
@@ -1039,10 +1069,10 @@
         "walkthrough_evidence"
       ],
       "steps": [
-        "Build the role inventory for bank and vendor staff who operate in-scope campaigns, including the person and the role start date.",
-        "Compare that inventory with the training roster. A role with no matching completion is a gap for the reviewer.",
-        "Flag training whose completion date is after the role start. Attendance after the period under review does not cover that period.",
-        "Walk through the policy against the approved requirements and interview the process owner. A completion log shows attendance, not understanding or operating effectiveness."
+        "Compare the role inventory with the training roster. A role with no matching completion is a gap for the reviewer.",
+        "Flag training completed after the role start. Attendance after the period under review does not cover that period.",
+        "Walk through the policy against the approved requirements and interview the process owner.",
+        "Treat a completion log as attendance. It does not show understanding or operating effectiveness."
       ],
       "full_population_feasibility": "Human judgment",
       "limitation": "Completion logs demonstrate attendance, not understanding or control effectiveness.",
@@ -1054,7 +1084,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Manual"
     },
     {
       "id": "TCPA-25",
@@ -1063,7 +1094,7 @@
       "automation": "hybrid",
       "implementation": "implemented",
       "executor": "vendor_coverage",
-      "objective": "Verify that outsourced communications remain covered by the bank’s audit evidence.",
+      "objective": "Verify that outsourced communications remain covered by the bank\u2019s audit evidence.",
       "applicability": "Dialers, servicers, lead providers and subservice organizations.",
       "required_data": [
         "vendor_inventory",
@@ -1073,9 +1104,9 @@
         "incident_logs"
       ],
       "steps": [
-        "Reconcile vendors to procurement, finance and communication inventories.",
-        "Trace permissions and suppression changes across system boundaries.",
-        "Challenge exclusions in vendor reports and independently reperform critical controls."
+        "Flag a vendor on a communication who is missing from the inventory.",
+        "Send in-scope vendors with no communications in the export for review.",
+        "Flag a suppression acknowledgement received after the suppression became effective. An acknowledgement at the effective time is timely."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The check compares vendor IDs with the inventory and flags suppression acknowledgements after valid_from. It does not test vendor report exclusions.",
@@ -1088,7 +1119,8 @@
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
       ],
-      "unit": "vendor"
+      "unit": "vendor",
+      "method": "Analytics"
     },
     {
       "id": "TCPA-26",
@@ -1106,9 +1138,9 @@
         "remediation_actions"
       ],
       "steps": [
-        "Link complaints to underlying events and analytical dispositions.",
-        "Investigate cases not detected by automated checks and update mappings.",
-        "Validate corrective actions and retest affected populations."
+        "Request a communication link for any complaint that has none.",
+        "If a mapped test already flagged the communication, treat the complaint as corroborated.",
+        "If every mapped test cleared the communication, send the complaint for review as a possible miss. Keep unrun mapped tests in review."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The check asks whether a linked complaint's mapped tests all returned no exception. It does not estimate a violation rate or close remediation.",
@@ -1157,7 +1189,8 @@
           "source_id": "USC",
           "provision": "Engagement parameter through 2026-11-24: complaint category to the test IDs that should have detected it. Confirm the map with the engagement team."
         }
-      }
+      },
+      "method": "Analytics"
     },
     {
       "id": "TCPA-27",
@@ -1175,9 +1208,9 @@
         "artifact_hashes"
       ],
       "steps": [
-        "Map record types to their approved retention obligations and bank schedule.",
-        "Recover historical artifacts and test permissions and deletion controls.",
-        "Reproduce selected findings using original extracts and pinned software."
+        "Flag a hash mismatch, or deletion before the minimum retention period ended. Deletion on the deadline date is not an exception.",
+        "Request index evidence for any cited artifact that is missing from the index.",
+        "Send record types with no retention schedule for review. Request missing hashes."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The check compares recorded and observed hashes and deletion dates with the retention schedule. It does not test access control. The workspace adapter supplies observed_sha256; this engine does not read files.",
@@ -1216,7 +1249,8 @@
         "TCPA-23",
         "TCPA-25",
         "TCPA-26"
-      ]
+      ],
+      "method": "Analytics"
     },
     {
       "id": "TCPA-28",
@@ -1233,8 +1267,8 @@
         "approved_pack_versions"
       ],
       "steps": [
-        "Compare the engagement period with the pack window, 2026-01-06 through 2026-11-24. A period that includes 2026-11-25 or later needs a new pack before execution.",
-        "List each population segment's jurisdiction. A state, FTC TSR, FDCPA, Regulation F, or international segment has no overlay in this pack.",
+        "Compare the engagement period with the pack window, 6 January through 24 November 2026. A period that includes 25 November 2026 or later needs a new pack before execution.",
+        "List each segment's jurisdiction. State law, the FTC TSR, FDCPA, Regulation F, and international rules have no overlay in this pack.",
         "Record counsel's decision for each gap. Do not apply a federal screen as if it were the state rule.",
         "Approve the replacement pack and its boundary tests before running changed requirements."
       ],
@@ -1251,7 +1285,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Manual"
     },
     {
       "id": "TCPA-29",
@@ -1269,10 +1304,10 @@
         "action_plans"
       ],
       "steps": [
-        "Tie every POTENTIAL_EXCEPTION and REVIEW_REQUIRED result to a reviewer decision, evidence reference, and disposition. A missing decision keeps the export in draft.",
+        "Tie every potential exception and review-required result to a reviewer decision. A missing decision keeps the export in draft.",
         "Reconcile finding counts to the result population. Exception counts are not damages and are not a legal-violation rate.",
         "Record impact, root cause, owner, and target date only after the facts and applicability are validated.",
-        "Obtain independent review and a management response, then schedule remediation testing. The analytical result remains an evidence lead."
+        "Obtain independent review and a management response, then schedule remediation testing."
       ],
       "full_population_feasibility": "Human judgment",
       "limitation": "Automated results are evidence leads; the audit opinion remains a reviewed professional conclusion.",
@@ -1284,7 +1319,8 @@
         "Approved applicability decision",
         "Source extract and reconciliation references",
         "Procedure output and reviewer disposition"
-      ]
+      ],
+      "method": "Manual"
     }
   ]
 }

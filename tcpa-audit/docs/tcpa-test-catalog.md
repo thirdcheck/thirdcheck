@@ -2,51 +2,52 @@
 
 Proposed procedures for bank internal audit. Sources researched November 2, 2026. This is a scoped starter catalog, not every possible legal requirement.
 
-| ID | Audit test | Automation approach | Full-population potential | Software |
+| ID | Audit test | Method | Full-population potential | Software |
 |---|---|---|---|---|
-| TCPA-01 | Scope and legal applicability | manual | Human judgment | procedure_only |
-| TCPA-02 | Population completeness and accuracy | hybrid | Full population candidate | implemented |
-| TCPA-03 | Purpose and technology classification | hybrid | Population screening plus review | implemented |
-| TCPA-04 | Prior consent evidence and timing | hybrid | Full population candidate | implemented |
-| TCPA-05 | Consent disclosure and signature review | hybrid | Population screening plus review | implemented |
-| TCPA-06 | Lead and consent provenance | hybrid | Full population candidate | implemented |
-| TCPA-07 | Revocation intake and recognition | hybrid | Population screening plus review | implemented |
-| TCPA-08 | Revocation processing timeliness | hybrid | Full population candidate | implemented |
-| TCPA-09 | Contacts after effective suppression | deterministic | Full population candidate | implemented |
-| TCPA-10 | National do-not-call screening | hybrid | Full population candidate | implemented |
-| TCPA-11 | National registry snapshot freshness | deterministic | Full population candidate | implemented |
-| TCPA-12 | Internal do-not-call history and scope | hybrid | Full population candidate | implemented |
-| TCPA-13 | Recipient-local contact hours | deterministic | Full population candidate | implemented |
-| TCPA-14 | Caller identification and callback | hybrid | Population screening plus review | implemented |
-| TCPA-15 | Interactive opt-out operation | hybrid | Population screening plus review | implemented |
-| TCPA-16 | Residential exempt-message conditions | hybrid | Full population candidate | implemented |
-| TCPA-17 | Financial-institution exempt-message eligibility | hybrid | Population screening plus review | implemented |
-| TCPA-18 | Financial-institution exempt-message frequency | hybrid | Full population candidate | implemented |
-| TCPA-19 | Financial-institution exempt-message opt-outs | hybrid | Full population candidate | implemented |
-| TCPA-20 | Reassigned-number risk and evidence | hybrid | Full population candidate | implemented |
-| TCPA-21 | Abandonment and connection latency | hybrid | Full population candidate | implemented |
-| TCPA-22 | Unanswered calls and multiline dialing | hybrid | Full population candidate | implemented |
-| TCPA-23 | Fax advertising | hybrid | Population screening plus review | implemented |
-| TCPA-24 | Policy and staff readiness | manual | Human judgment | procedure_only |
-| TCPA-25 | Third-party operating controls | hybrid | Population screening plus review | implemented |
-| TCPA-26 | Complaint and remediation feedback | hybrid | Population screening plus review | implemented |
-| TCPA-27 | Evidence retention and integrity | hybrid | Population screening plus review | implemented |
-| TCPA-28 | Legal change and state overlays | manual | Human judgment | procedure_only |
-| TCPA-29 | Finding validation and audit reporting | manual | Human judgment | procedure_only |
+| TCPA-01 | Scope and legal applicability | Manual | Human judgment | procedure_only |
+| TCPA-02 | Population completeness and accuracy | Analytics | Full population candidate | implemented |
+| TCPA-03 | Purpose and technology classification | AI-assisted analytics | Population screening plus review | implemented |
+| TCPA-04 | Prior consent evidence and timing | Analytics | Full population candidate | implemented |
+| TCPA-05 | Consent disclosure and signature review | Analytics | Population screening plus review | implemented |
+| TCPA-06 | Lead and consent provenance | Analytics | Full population candidate | implemented |
+| TCPA-07 | Revocation intake and recognition | AI-assisted analytics | Population screening plus review | implemented |
+| TCPA-08 | Revocation processing timeliness | Analytics | Full population candidate | implemented |
+| TCPA-09 | Contacts after effective suppression | Analytics | Full population candidate | implemented |
+| TCPA-10 | National do-not-call screening | Analytics | Full population candidate | implemented |
+| TCPA-11 | National registry snapshot freshness | Analytics | Full population candidate | implemented |
+| TCPA-12 | Internal do-not-call history and scope | Analytics | Full population candidate | implemented |
+| TCPA-13 | Recipient-local contact hours | Analytics | Full population candidate | implemented |
+| TCPA-14 | Caller identification and callback | Analytics | Population screening plus review | implemented |
+| TCPA-15 | Interactive opt-out operation | Analytics | Population screening plus review | implemented |
+| TCPA-16 | Residential exempt-message conditions | Analytics | Full population candidate | implemented |
+| TCPA-17 | Financial-institution exempt-message eligibility | Analytics | Population screening plus review | implemented |
+| TCPA-18 | Financial-institution exempt-message frequency | Analytics | Full population candidate | implemented |
+| TCPA-19 | Financial-institution exempt-message opt-outs | Analytics | Full population candidate | implemented |
+| TCPA-20 | Reassigned-number risk and evidence | Analytics | Full population candidate | implemented |
+| TCPA-21 | Abandonment and connection latency | Analytics | Full population candidate | implemented |
+| TCPA-22 | Unanswered calls and multiline dialing | Analytics | Full population candidate | implemented |
+| TCPA-23 | Fax advertising | Analytics | Population screening plus review | implemented |
+| TCPA-24 | Policy and staff readiness | Manual | Human judgment | procedure_only |
+| TCPA-25 | Third-party operating controls | Analytics | Population screening plus review | implemented |
+| TCPA-26 | Complaint and remediation feedback | Analytics | Population screening plus review | implemented |
+| TCPA-27 | Evidence retention and integrity | Analytics | Population screening plus review | implemented |
+| TCPA-28 | Legal change and state overlays | Manual | Human judgment | procedure_only |
+| TCPA-29 | Finding validation and audit reporting | Manual | Human judgment | procedure_only |
 
 ## TCPA-01 — Scope and legal applicability
 
-Define which entities, products, communications and legal provisions belong in the engagement.
+Confirm what is in scope for this engagement, and flag anything still undecided, before test results are relied on.
 
-**Applies to:** All bank business units and outbound communication providers.
+**Applies to:** All procedures, callers, affiliates, vendors, products, and campaigns in the engagement.
 
 **Data:** legal_entity_inventory, product_inventory, campaign_inventory, legal_interpretation_memo
 
-1. Inventory bank, affiliates and vendors; map legal caller and seller identities.
-2. Segment voice, SMS, fax, purpose, line type and technology; document unknowns.
-3. Approve event-date applicability and exemption decisions with evidence for each test.
+1. Identify the legal entities, affiliates, vendors, products, and campaigns under review. Link each outbound caller to a legal entity. Leave unmapped callers as open items.
+2. For each procedure, record whether communications are in scope, out of scope, or undetermined.
+3. Do not treat a procedure as covered when no in-scope or out-of-scope decisions have been documented. Undetermined is not out of scope.
+4. Document why fax, a business line, or a vendor is included or excluded. Dialer settings and an existing customer relationship are not enough to decide scope.
 
-**Automation boundary:** Applicability cannot be inferred from an automated-dialer label or a customer relationship alone.
+**Automation boundary:** This is a manual procedure. Legal counsel approves the scope memorandum. The system does not issue a result.
 
 **Mapping:** 47 USC 227; 47 CFR 64.1200(a), (c), (e), (f)
 
@@ -54,17 +55,18 @@ Sources: [47 USC 227 — Restrictions on use of telephone equipment](https://www
 
 ## TCPA-02 — Population completeness and accuracy
 
-Establish a defensible denominator before interpreting analytical results.
+Confirm the population used for testing is complete and free of obvious cutoff or duplicate problems before other results are relied on.
 
-**Applies to:** All in-scope communication attempts, including failed and vendor-originated attempts.
+**Applies to:** All in-scope communication attempts, including failed attempts and vendor-originated attempts.
 
 **Data:** communications, control_totals, completeness.control_totals
 
-1. Reconcile counts by source, entity, day and channel to independent control totals.
-2. Trace selected source events forward and analytical records backward; test duplicates and cutoff.
-3. Resolve missing partitions and verify joins before claiming population coverage.
+1. Confirm the control totals are marked complete and that the extract period and timezone are documented. If not, stop and request the missing evidence.
+2. Flag any communication that falls outside the approved extract period.
+3. Flag duplicate records that share the same caller, recipient, channel, and time.
+4. Compare extract counts with the control totals by source system, caller, day, and channel. Match, mismatch, and missing groups are reported for review.
 
-**Automation boundary:** The runner compares supplied partition control totals, duplicate natural keys, and extract cutoff; matching counts do not prove source completeness or accuracy.
+**Automation boundary:** Matching counts show only that the extract agrees with the supplied control totals. Trace samples back to the source system before concluding the population is complete.
 
 **Mapping:** Audit methodology supporting the engagement; no standalone TCPA mandate claimed
 
@@ -72,21 +74,21 @@ Sources: [47 USC 227 — Restrictions on use of telephone equipment](https://www
 
 ## TCPA-03 — Purpose and technology classification
 
-Validate classifications used to determine each communication’s obligations.
+Obtain purpose and technology labels for each communication, then flag labels that disagree with the bank's campaign register.
 
 **Applies to:** Campaigns, dialer configurations, artificial voices and message variants.
 
-**Data:** campaigns, system_design, recordings, message_templates
+**Data:** message or transcript, technology evidence, campaign register
 
-1. Inspect dialer capabilities and operating configurations with technical specialists.
-2. Review message content for mixed marketing and servicing purposes.
-3. Challenge AI-suggested classifications against source recordings and approved legal criteria.
+1. Extract a purpose label and a technology label for each record from the message or transcript and the technology evidence.
+2. Compare those labels with the bank's campaign register (or other source of truth) and flag disagreements as exceptions.
 
-**Automation boundary:** The check compares recorded purpose and technology with the campaign register and an approved purpose label. It does not decide ATDS status or replace a recording review.
+**Automation boundary:** The check extracts purpose and technology labels, then compares them with the campaign register. It does not decide ATDS status or consent validity.
 
 **Mapping:** Facebook v. Duguid; FCC 24-17
 
 Sources: [Facebook, Inc. v. Duguid (2021)](https://www.supremecourt.gov/opinions/20pdf/19-511_p86b.pdf), [FCC 24-17 — Artificial voice ruling](https://docs.fcc.gov/public/attachments/FCC-24-17A1.pdf).
+
 
 ## TCPA-04 — Prior consent evidence and timing
 
@@ -96,9 +98,10 @@ Find contacts without a matching, reviewed consent record valid at contact time.
 
 **Data:** communications, consents, completeness.consents
 
-1. Assign required consent level using approved applicability decisions.
-2. Join consent history by recipient, caller, channel and purpose at the event timestamp.
-3. Inspect underlying artifacts and resolve absent, late, disputed or insufficient consent.
+1. Confirm the consent population is marked complete and has supporting evidence. If not, stop and request the missing evidence.
+2. For each contact, look for a matching consent for the same caller, recipient, channel, and purpose.
+3. Confirm the consent started before the contact, was still in force, was approved by a reviewer, and meets the required consent level.
+4. Flag contacts with no qualifying consent. Send pending consents, and consents that start at the same instant as the contact, for review.
 
 **Automation boundary:** Executable check uses reviewed consent metadata; it cannot authenticate signatures or establish legal validity.
 
@@ -114,9 +117,10 @@ Assess whether the consent artifact supports the recorded permission.
 
 **Data:** consent_artifacts, form_versions, signature_logs, capture_journeys
 
-1. Select every form version and risk-based capture journeys.
-2. Inspect the disclosure, authorization, number and signature evidence against approved criteria.
-3. Reperform the journey and evaluate presentation, optionality and version linkage.
+1. Link each consent to the form version cited on the record.
+2. Flag written consent with no signature log, a signature after the consent start, or a form that was not in force when the consent started.
+3. Treat a signature at the consent start time as timely.
+4. When the linkage itself is intact, send forms whose disclosure review is not approved for further review.
 
 **Automation boundary:** The check links each consent to a form version effective at valid_from and, for written consent, a signature at or before valid_from. It does not judge meaning, conspicuousness, or authenticity.
 
@@ -132,9 +136,10 @@ Trace purchased leads to evidence supporting the permission relied on by the ban
 
 **Data:** lead_batches, consent_chain, source_artifacts, vendor_contracts
 
-1. Trace leads to the capture artifact and responsible seller.
-2. Reconcile vendor claims to bank records and investigate missing chains.
-3. Review permissions using the operative rule; do not impose the vacated one-to-one amendment.
+1. Trace each lead-sourced consent to a capture artifact and seller.
+2. Flag a lead consent with no artifact, a capture after the batch was received, or a vendor count that does not match the bank file.
+3. Treat a capture at the same time as batch receipt as timely.
+4. Send sellers who are not the caller and not on the affiliate map for review.
 
 **Automation boundary:** The check traces lead-sourced consents to a capture artifact and reconciles batch counts. It does not apply the vacated one-to-one consent amendment.
 
@@ -144,21 +149,21 @@ Sources: [47 CFR 64.1200 — Delivery restrictions](https://www.ecfr.gov/current
 
 ## TCPA-07 — Revocation intake and recognition
 
-Assess whether consumer requests enter the correct suppression workflow.
+Extract a revocation label for each inbound message, then match approved revocation signals to recorded cases and flag exceptions.
 
-**Applies to:** Inbound requests across bank and vendor communication channels.
+**Applies to:** Inbound requests across bank and vendor channels.
 
-**Data:** inbound_texts, call_recordings, emails, revocations, workflow_logs
+**Data:** inbound message text or transcript, revocation case register
 
-1. Inventory request channels and execute controlled test requests.
-2. Join inbound requests to recorded cases, including unstructured language.
-3. Review recognition failures against the event-date regime and preserve disputed requests.
+1. Extract a revocation label for each inbound message from the message text or transcript.
+2. Compare approved revocation signals with the bank's case register and flag missing or narrower cases as exceptions.
 
-**Automation boundary:** The runner joins an approved revocation label to a recorded case. It does not decide whether unstructured language is a valid revocation. Events after 2026-11-24 need a new pack.
+**Automation boundary:** The check extracts revocation labels, then matches approved signals to recorded cases. It does not decide whether unstructured language is a valid revocation. Events after 2026-11-24 need a new pack.
 
 **Mapping:** 47 CFR 64.1200(a)(10)-(11); applicable orders
 
 Sources: [FCC 24-24 — Consent revocation](https://docs.fcc.gov/public/attachments/FCC-24-24A1.pdf), [DA 26-12 — Limited revocation waiver](https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf), [2026-21821 — Rule effective November 25, 2026](https://www.govinfo.gov/content/pkg/FR-2026-10-26/html/2026-21821.htm).
+
 
 ## TCPA-08 — Revocation processing timeliness
 
@@ -168,9 +173,10 @@ Compare request receipt, required action and actual propagation across systems.
 
 **Data:** revocations, suppression_updates, approved_calendar, scope_decisions
 
-1. Approve request scope, timing basis, calendar and any exemption-specific deadline.
-2. Calculate elapsed processing time and compare all destination systems.
-3. Review delays even within an outer limit; investigate pending requests and subsequent contacts.
+1. Set financial-institution exempt opt-outs aside; those are tested under TCPA-19.
+2. Count business days from receipt to update in each required destination system.
+3. Flag a required system updated after the approved outer bound, or still missing after the period ends past that bound.
+4. Send missing updates still inside the bound for review. Request a complete business calendar when days cannot be counted.
 
 **Automation boundary:** The runner counts business days against the 10-day outer bound. That bound is not permission to keep calling. Financial-institution exempt requests are scored by TCPA-19.
 
@@ -186,9 +192,10 @@ Detect contacts conflicting with an approved suppression interval.
 
 **Data:** communications, suppressions, completeness.suppressions
 
-1. Approve suppression effective times and scope; preserve the originating request.
-2. Join communication timestamps to active suppression intervals.
-3. Investigate collisions and validate re-consent or other proposed overrides independently.
+1. Confirm the suppression population is marked complete and has supporting evidence. If not, stop and request the missing evidence.
+2. Match each contact to suppressions for the same caller, recipient, channel, and purpose.
+3. Flag contacts that fall inside an approved suppression interval.
+4. Clear contacts with no matching active suppression.
 
 **Automation boundary:** The engine does not calculate legal deadlines or decide cross-category revocation scope.
 
@@ -204,9 +211,10 @@ Identify registry matches without an evidenced exception review.
 
 **Data:** communications, dnc_checks, completeness.dnc_checks
 
-1. Reperform number matching against the applicable historical registry version.
-2. Link the contact to its screening result and exception disposition.
-3. Investigate listed numbers; validate permission and other claimed exceptions independently.
+1. Confirm screening evidence is complete, one screening result exists per contact, and the snapshot, check, and contact times are in order. If not, request the missing evidence.
+2. Confirm the registry snapshot was no older than 31 days at contact. Stale snapshots are tested under TCPA-11.
+3. Clear numbers not listed on the registry. Clear listed numbers that have an approved, evidenced exception.
+4. Flag listed numbers with no exception. Send other exception statuses for review.
 
 **Automation boundary:** The engine consumes historical screening evidence; it neither obtains registry data nor adjudicates exceptions.
 
@@ -222,9 +230,9 @@ Identify screening evidence using a registry version older than the stated fresh
 
 **Data:** communications, dnc_checks, completeness.dnc_checks
 
-1. Trace the registry acquisition timestamp to the version actually used.
-2. Compare its age at each contact with 31 days.
-3. Review stale or future-dated versions and the remaining safe-harbor conditions.
+1. Confirm screening evidence is complete and the snapshot, check, and contact times are in order. If not, request the missing evidence.
+2. Measure how many days old the registry snapshot was at contact.
+3. Clear contacts using a snapshot 31 days old or newer. Flag contacts using a snapshot older than 31 days.
 
 **Automation boundary:** Freshness alone does not establish safe harbor; this implementation compares elapsed 24-hour days conservatively.
 
@@ -240,9 +248,10 @@ Validate completeness, durability and entity scope of internal suppression histo
 
 **Data:** internal_dnc_history, migration_logs, affiliate_mapping
 
-1. Trace requests through storage, exports and platform migrations.
-2. Check deletions, overrides and entity mappings against approved requirements.
-3. Review retained history and link active intervals to the suppression contact test.
+1. Review ended internal do-not-call entries. Send endings that cite an existing-customer reason for review.
+2. Flag endings with a missing or unapproved reason.
+3. Request affiliate mapping when an open or properly ended entry has none.
+4. Flag entries with no suppression for the caller or a covered affiliate. Flag migrations that received fewer records than they sent.
 
 **Automation boundary:** The runner flags unapproved endings, missing affiliate coverage, and lossy migrations. Existing-customer status is never an approved end reason.
 
@@ -258,9 +267,10 @@ Find in-scope contacts initiated outside the federal recipient-local time window
 
 **Data:** communications, recipient_timezones
 
-1. Validate the recipient location and historical IANA timezone evidence.
-2. Convert aware contact timestamps to local time, including daylight saving changes.
-3. Flag contacts before 08:00 or after 21:00; review state overlays separately.
+1. Confirm each contact has location evidence and a valid recipient timezone. If not, request the missing evidence.
+2. Convert the contact time into the recipient's local time.
+3. Clear contacts between 8:00 a.m. and 9:00 p.m. local time, inclusive.
+4. Flag contacts before 8:00 a.m. or after 9:00 p.m. local time.
 
 **Automation boundary:** A phone area code alone is insufficient location evidence. Exact 21:00 is allowed by this literal federal screen.
 
@@ -276,9 +286,9 @@ Verify identity and callback details in delivered communications.
 
 **Data:** recordings, scripts, callback_numbers, delivery_logs
 
-1. Inspect delivered variants and identify disclosures in recordings.
-2. Call back test numbers and validate routing to the responsible entity.
-3. Review timing, clarity and variation across vendors.
+1. Confirm the displayed number, callback number, message variant, and contact time are present. If not, request the missing evidence.
+2. Flag a number that was not registered to the caller at the contact time.
+3. When both numbers match, send variants whose disclosure review is not approved for further review.
 
 **Automation boundary:** The engine checks that each supplied number token is registered to the caller at the contact time and that the variant disclosure review is approved. It does not establish what the recipient heard or whether a callback is answered.
 
@@ -294,9 +304,9 @@ Validate that the opt-out path operates through to suppression.
 
 **Data:** recordings, ivr_events, suppression_logs, test_call_evidence
 
-1. Place controlled calls covering live answer and voicemail paths.
-2. Trigger the opt-out and trace the event through all downstream systems.
-3. Inspect timing, termination and callback paths against the approved script requirements.
+1. Flag an opt-out keypress with no matching suppression started within the approved delay.
+2. Flag a call that did not end within the approved termination window.
+3. When timing otherwise passes, send prerecorded campaigns whose opt-out review is not approved for further review.
 
 **Automation boundary:** The engine traces an opt-out keypress to a suppression that starts within the configured delay and a call end within the configured window. It does not place test calls. The 5-second and 60-second values are engagement parameters, not a statutory grace period.
 
@@ -312,9 +322,9 @@ Assess the conditions for each relied-upon residential exemption.
 
 **Data:** exemption_register, campaigns, communications, opt_outs
 
-1. Approve each exemption and map its distinct conditions.
-2. Aggregate contacts using its required unit and period.
-3. Inspect content and opt-out evidence; investigate exceeded conditions.
+1. Flag a claimed residential exemption that is missing from the approved register or has no approval reference.
+2. Flag a rolling count above the register limit. A count equal to the limit is not an exception.
+3. When the count is within the limit, send required opt-out mechanisms whose campaign review is not approved for further review.
 
 **Automation boundary:** The engine counts messages against each approved register row. It does not decide which exemptions are valid, and later opt-out contacts stay with TCPA-09.
 
@@ -330,9 +340,9 @@ Test the bank’s claimed exemption for particular wireless notifications.
 
 **Data:** exemption_register, event_records, number_provenance, charging_evidence, message_content
 
-1. Map each claimed message to its qualifying event and approved exemption checklist.
-2. Trace the recipient number source and verify delivery and charging conditions.
-3. Inspect content for incompatible purposes and resolve unsupported exemption claims.
+1. Flag a claimed financial-institution exemption that fails a mechanical eligibility gate, such as no qualifying event, a late event, an unlisted event type or number source, a charge to the recipient, or an approved marketing or mixed purpose.
+2. When the other gates pass, send pending purpose labels for review.
+3. Request missing gate evidence. Clear messages that pass every mechanical gate; judgment on whether the exemption applies remains with the reviewer.
 
 **Automation boundary:** The engine checks the supplied event, number source, charging flag, and approved purpose label. It does not decide the exemption. Number-source provisions change on November 25, 2026, which is outside this pack.
 
@@ -348,9 +358,9 @@ Test event/account message aggregation for the relied-upon exemption.
 
 **Data:** communications, account_tokens, event_ids, event_start_times
 
-1. Validate account and event linkage across vendors and channels.
-2. Assess the three-message, three-day event/account limit under approved window semantics.
-3. Inspect split or reused event identifiers and contacts near period boundaries.
+1. Flag more than three exempt messages for the same account and event inside the three-day window. Exactly three is not an exception.
+2. Measure the window from the event start. A message exactly three days after the start is outside the window.
+3. Send reused or split events, and windows that cross the extract without complete lookback or lookahead, for review.
 
 **Automation boundary:** The engine counts exempt messages in the configured window. Exactly three is not an exception. A window that crosses the extract period without lookback or lookahead completeness is review required. This is not a cap on all bank calls.
 
@@ -366,9 +376,10 @@ Validate immediate opt-out handling for the relied-upon exemption.
 
 **Data:** opt_out_events, notification_queue, vendor_acknowledgments, communications
 
-1. Exercise each supported channel and inspect the request timestamp.
-2. Trace immediate suppression and cancel pending deliveries where required.
-3. Investigate subsequent messages across all covered systems.
+1. Confirm coverage of later communications is complete. If not, request the missing evidence.
+2. Flag an exempt message to the same caller and recipient after the opt-out was received.
+3. Flag a queued message scheduled after the opt-out and not cancelled in time.
+4. Request acknowledgement evidence for each listed vendor that has none.
 
 **Automation boundary:** The runner flags later exempt messages and uncancelled queue items. Do not substitute the general 10-business-day limit for this condition.
 
@@ -384,9 +395,10 @@ Review reliance on a number that may no longer reach the consenting recipient.
 
 **Data:** rnd_queries, consent_dates, recipient_history, communications
 
-1. Inspect query timing, input dates and the exact returned response.
-2. Investigate yes and no-data results and corroborating wrong-party complaints.
-3. Assess the full safe-harbor evidence; a no response alone is not a compliance opinion.
+1. Read the latest reassigned-number query before each consent-dependent contact.
+2. Flag a query that answered yes.
+3. Send no-data responses, missing queries, missing consent dates, or input dates after the consent date for review.
+4. Clear a no response for that safe-harbor element, unless a linked wrong-party complaint requires review.
 
 **Automation boundary:** A yes response is a potential exception. no_data, a missing query, or an input date after the consent date is review required. A no response is only one safe-harbor element. A query is not a universal pre-call mandate.
 
@@ -402,9 +414,10 @@ Review campaign-level abandoned-call calculations and supporting classifications
 
 **Data:** campaigns, answer_events, greeting_end, agent_connect, recordings
 
-1. Validate live-answer classification and the governing campaign periods.
-2. Recompute abandoned-call measures and trace exclusions.
-3. Inspect fallback messages and near-threshold campaigns under current criteria.
+1. Treat a live answer with no agent connection within two seconds of the greeting as abandoned.
+2. Compute the abandonment rate from live answers only. Flag a rate above three percent. Exactly three percent is not an exception.
+3. Flag an abandoned call with no fallback message, even when the rate is within three percent.
+4. Request missing greeting or classification times. Note rates within half a point of three percent for the reviewer.
 
 **Automation boundary:** The engine recomputes the live-answer abandonment rate by campaign period and flags abandoned calls with no fallback message. It does not validate live-answer classification. A rate within 0.5 points of 3% is called out and is not itself an exception.
 
@@ -420,9 +433,9 @@ Inspect dialer event timing and restricted simultaneous dialing.
 
 **Data:** dial_events, ring_events, disconnect_events, business_line_groups
 
-1. Reconstruct call timelines and line grouping from raw logs.
-2. Compare observed settings and events with approved criteria.
-3. Reperform identified failures in a controlled environment.
+1. Flag an unanswered call that disconnected before fifteen seconds. Exactly fifteen seconds is not an exception.
+2. Flag overlapping dial attempts to lines in the same business group. Adjacent intervals that only touch at an endpoint do not overlap.
+3. Request missing ring start, disconnect, or answered evidence.
 
 **Automation boundary:** The engine flags unanswered calls disconnected before 15 seconds and overlapping attempts in one business line group. It does not count rings. Reperformance stays with the reviewer.
 
@@ -438,9 +451,9 @@ Assess fax advertising permissions, notices and opt-out workflows.
 
 **Data:** fax_logs, fax_images, permissions, fax_opt_outs
 
-1. Determine whether fax advertising is in scope and document the rationale.
-2. Inspect permission or exemption evidence and delivered notice images.
-3. Trace opt-outs to suppression and investigate later transmissions.
+1. Flag a fax advertisement sent without approved permission, or sent during a fax opt-out.
+2. When no harder exception is present, send pending permission or unapproved notice review for further review.
+3. Treat non-advertising fax, or fax marked out of scope, as not applicable. Request evidence when the advertisement flag is blank.
 
 **Automation boundary:** The check looks for an approved fax permission and a later fax opt-out. It does not read the notice image or decide whether fax belongs in the engagement.
 
@@ -456,9 +469,10 @@ Evaluate whether operating staff can perform the controls relied upon.
 
 **Data:** policies, training_rosters, role_inventory, walkthrough_evidence
 
-1. Inspect policies against the approved requirements map.
-2. Reconcile relevant roles to training and interview process owners.
-3. Walk through exceptions and assess design and operating effectiveness separately.
+1. Compare the role inventory with the training roster. A role with no matching completion is a gap for the reviewer.
+2. Flag training completed after the role start. Attendance after the period under review does not cover that period.
+3. Walk through the policy against the approved requirements and interview the process owner.
+4. Treat a completion log as attendance. It does not show understanding or operating effectiveness.
 
 **Automation boundary:** Completion logs demonstrate attendance, not understanding or control effectiveness.
 
@@ -474,9 +488,9 @@ Verify that outsourced communications remain covered by the bank’s audit evide
 
 **Data:** vendor_inventory, contracts, exports, control_reports, incident_logs
 
-1. Reconcile vendors to procurement, finance and communication inventories.
-2. Trace permissions and suppression changes across system boundaries.
-3. Challenge exclusions in vendor reports and independently reperform critical controls.
+1. Flag a vendor on a communication who is missing from the inventory.
+2. Send in-scope vendors with no communications in the export for review.
+3. Flag a suppression acknowledgement received after the suppression became effective. An acknowledgement at the effective time is timely.
 
 **Automation boundary:** The check compares vendor IDs with the inventory and flags suppression acknowledgements after valid_from. It does not test vendor report exclusions.
 
@@ -492,9 +506,9 @@ Use complaints and prior findings to challenge analytical false negatives.
 
 **Data:** complaints, case_outcomes, communications, remediation_actions
 
-1. Link complaints to underlying events and analytical dispositions.
-2. Investigate cases not detected by automated checks and update mappings.
-3. Validate corrective actions and retest affected populations.
+1. Request a communication link for any complaint that has none.
+2. If a mapped test already flagged the communication, treat the complaint as corroborated.
+3. If every mapped test cleared the communication, send the complaint for review as a possible miss. Keep unrun mapped tests in review.
 
 **Automation boundary:** The check asks whether a linked complaint's mapped tests all returned no exception. It does not estimate a violation rate or close remediation.
 
@@ -510,9 +524,9 @@ Ensure reviewers can reproduce conclusions and recover supporting records.
 
 **Data:** retention_schedule, access_logs, deletion_logs, artifact_hashes
 
-1. Map record types to their approved retention obligations and bank schedule.
-2. Recover historical artifacts and test permissions and deletion controls.
-3. Reproduce selected findings using original extracts and pinned software.
+1. Flag a hash mismatch, or deletion before the minimum retention period ended. Deletion on the deadline date is not an exception.
+2. Request index evidence for any cited artifact that is missing from the index.
+3. Send record types with no retention schedule for review. Request missing hashes.
 
 **Automation boundary:** The check compares recorded and observed hashes and deletion dates with the retention schedule. It does not test access control, and it does not read file paths.
 
@@ -528,9 +542,10 @@ Maintain an engagement-specific obligation map as law and facts change.
 
 **Data:** legal_change_register, state_matrix, approved_pack_versions
 
-1. Identify federal, state and other applicable regimes with counsel.
-2. Compare effective dates to each population segment and document coverage gaps.
-3. Approve a new pack and boundary tests before applying changed requirements.
+1. Compare the engagement period with the pack window, 6 January through 24 November 2026. A period that includes 25 November 2026 or later needs a new pack before execution.
+2. List each segment's jurisdiction. State law, the FTC TSR, FDCPA, Regulation F, and international rules have no overlay in this pack.
+3. Record counsel's decision for each gap. Do not apply a federal screen as if it were the state rule.
+4. Approve the replacement pack and its boundary tests before running changed requirements.
 
 **Automation boundary:** State laws, FTC TSR, FDCPA/Regulation F, and international rules need separate packs; they are not implemented here.
 
@@ -546,9 +561,10 @@ Turn analytical exceptions into supported audit findings and actions.
 
 **Data:** analytical_results, management_responses, review_signoffs, action_plans
 
-1. Validate facts and legal applicability before assigning a finding.
-2. Document impact, root cause, owner and target date without treating exception counts as damages.
-3. Obtain independent review, record management response and schedule remediation validation.
+1. Tie every potential exception and review-required result to a reviewer decision. A missing decision keeps the export in draft.
+2. Reconcile finding counts to the result population. Exception counts are not damages and are not a legal-violation rate.
+3. Record impact, root cause, owner, and target date only after the facts and applicability are validated.
+4. Obtain independent review and a management response, then schedule remediation testing.
 
 **Automation boundary:** Automated results are evidence leads; the audit opinion remains a reviewed professional conclusion.
 

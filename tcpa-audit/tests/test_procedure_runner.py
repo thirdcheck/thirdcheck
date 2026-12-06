@@ -2,9 +2,11 @@ import unittest
 from pathlib import Path
 
 from procedure_runner import (
+    AUDITOR_METHOD_VALUES,
     PROCEDURE_GUIDANCE,
     PROCEDURE_SPECS,
     SINGLE_SAMPLES,
+    auditor_method,
     prepare_procedure_rows,
     procedure_result_cards_html,
     run_procedure_batch,
@@ -31,6 +33,23 @@ class ProcedureRunnerHelperTests(unittest.TestCase):
                 self.assertTrue(guidance["deterministic_steps"])
                 self.assertTrue(guidance["required_data"])
                 self.assertTrue(guidance["reviewer_boundary"])
+                self.assertIn(guidance["method"], AUDITOR_METHOD_VALUES)
+                self.assertEqual(guidance["method"], auditor_method(test_id))
+
+    def test_auditor_methods_match_manual_and_ai_assisted_set(self):
+        expected = {
+            "TCPA-01": "Manual",
+            "TCPA-03": "AI-assisted analytics",
+            "TCPA-07": "AI-assisted analytics",
+            "TCPA-24": "Manual",
+            "TCPA-28": "Manual",
+            "TCPA-29": "Manual",
+        }
+        for test_id, method in expected.items():
+            self.assertEqual(auditor_method(test_id), method)
+        for test_id in PROCEDURE_SPECS:
+            if test_id not in expected:
+                self.assertEqual(auditor_method(test_id), "Analytics")
 
     def test_prepare_procedure_rows_requires_required_fields_and_uniqueness(self):
         spec = PROCEDURE_SPECS["TCPA-13"]
@@ -167,8 +186,8 @@ class ProcedureRunnerPageTests(unittest.TestCase):
         app.radio(key="page").set_value("Run analytics").run()
         self.assertFalse(app.exception)
         subjects = " ".join(str(frame.value) for frame in app.dataframe)
-        self.assertIn("IN-OK", subjects)
-        self.assertIn("IN-MISS", subjects)
+        self.assertIn("STOP-OK", subjects)
+        self.assertIn("STOP-MISS", subjects)
 
 
 if __name__ == "__main__":

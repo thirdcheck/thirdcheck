@@ -24,7 +24,7 @@ There are five distinct contacts with potential exceptions, 40 test-contact resu
 
 ## Explore the checklist
 
-Choose **Audit checklist** in the sidebar. Search by a term, filter an audit area or show only checks ready to run. Select a procedure to see its steps, required evidence, applicability, source mapping and automation boundary. Download the full checklist for offline planning. This is a proposed 29-procedure program, not a verified exhaustive legal inventory.
+Choose **Audit checklist** in the sidebar. Search by a term, filter an audit area or show only checks ready to run. Each procedure shows its Method (Manual, Analytics, or AI-assisted analytics), steps, required evidence, applicability, source mapping and automation boundary. Download the full checklist for offline planning. This is a proposed 29-procedure program, not a verified exhaustive legal inventory.
 
 ## Supply your own evidence
 

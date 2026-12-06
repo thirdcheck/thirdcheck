@@ -135,6 +135,62 @@ class SlmHelperTests(unittest.TestCase):
             {"total": 2, "key_hits": 1, "review_required": 1, "invalid": 1},
         )
 
+    def test_apply_review_decisions_stamps_approved_labels(self):
+        population = [
+            {"id": "IN-1", "caller_id": "BANK-A", "recipient_id": "CUST-1"},
+            {"id": "IN-2", "caller_id": "BANK-A", "recipient_id": "CUST-2"},
+            {"id": "C-1", "purpose": "servicing", "technology": "live"},
+        ]
+        suggestions = [
+            {
+                "row_number": 1,
+                "label": "REVOCATION_SIGNAL",
+                "valid": True,
+                "review_required": False,
+                "requested_scope": "marketing_only",
+                "requested_channels": ["sms"],
+                "input_ref": "msg://1",
+            },
+            {
+                "row_number": 2,
+                "label": "NO_REVOCATION",
+                "valid": True,
+                "review_required": False,
+                "requested_scope": "unspecified",
+                "requested_channels": [],
+                "input_ref": "msg://2",
+            },
+        ]
+        purpose_suggestion = {
+            "row_number": 1,
+            "label": "MARKETING",
+            "valid": True,
+            "review_required": False,
+            "input_ref": "msg://3",
+        }
+        labeled_07 = slm_demo.apply_review_decisions(
+            "TCPA-07",
+            population[:2],
+            suggestions,
+            [
+                {"row_number": 1, "decision": "Accepted suggestion"},
+                {"row_number": 2, "decision": "Needs further evidence"},
+            ],
+        )
+        self.assertEqual(labeled_07[0]["revocation_label"], "REVOCATION")
+        self.assertEqual(labeled_07[0]["revocation_review_status"], "approved")
+        self.assertEqual(labeled_07[0]["revocation_scope"], "marketing_only")
+        self.assertEqual(labeled_07[1]["revocation_review_status"], "pending")
+
+        labeled_03 = slm_demo.apply_review_decisions(
+            "TCPA-03",
+            population[2:],
+            [purpose_suggestion],
+            [{"row_number": 1, "decision": "Accepted suggestion"}],
+        )
+        self.assertEqual(labeled_03[0]["purpose_label"], "MARKETING")
+        self.assertEqual(labeled_03[0]["purpose_review_status"], "approved")
+
 
 @unittest.skipIf(AppTest is None, "Install the app extra to run interface tests")
 class SlmPageTests(unittest.TestCase):
@@ -147,7 +203,7 @@ class SlmPageTests(unittest.TestCase):
             s for s in app.selectbox if s.label == "Open a procedure"
         ).set_value("TCPA-07").run()
         next(
-            b for b in app.button if b.label == "Review TCPA-07 evidence in Run analytics"
+            b for b in app.button if b.label == "Open TCPA-07 two-step test"
         ).click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state["page"], "Run analytics")

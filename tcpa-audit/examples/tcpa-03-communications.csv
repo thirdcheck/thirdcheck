@@ -1,5 +1,7 @@
-id,caller_id,recipient_id,channel,purpose,occurred_at,technology,campaign_id,purpose_label,purpose_review_status,evidence_ref
-OK,BANK-A,CUST-1,voice,servicing,2026-10-15T15:00:00Z,live,CAMP-1,INFORMATIONAL,approved,msg://ok
-MIS,BANK-A,CUST-1,voice,marketing,2026-10-15T15:00:00Z,live,CAMP-1,INFORMATIONAL,approved,msg://mis
-PEND,BANK-A,CUST-1,voice,servicing,2026-10-15T15:00:00Z,live,CAMP-1,INFORMATIONAL,pending,msg://pend
-GAP,BANK-A,CUST-1,voice,servicing,2026-10-15T15:00:00Z,,CAMP-1,,,msg://gap
+id,caller_id,recipient_id,channel,purpose,occurred_at,technology,campaign_id,evidence_ref,message_text
+ALERT-OK,BANK-A,CUST-101,sms,servicing,2026-10-15T14:05:00-05:00,live,CAMP-ALERT,msg://alert-ok,"Your checking account ending 4412 has a balance of $412.18 as of October 15."
+ALERT-MIX,BANK-A,CUST-102,sms,servicing,2026-10-15T14:12:00-05:00,live,CAMP-ALERT,msg://alert-mix,"Your payment of $150.00 posted today. Open a 12-month CD at 4.5% APY before Friday."
+ALERT-MKT,BANK-A,CUST-103,sms,servicing,2026-10-15T14:20:00-05:00,live,CAMP-ALERT,msg://alert-mkt,"Refinance your auto loan this month and earn a $200 statement credit."
+ALERT-TECH,BANK-A,CUST-104,voice,servicing,2026-10-15T15:00:00-05:00,prerecorded,CAMP-ALERT,msg://alert-tech,"This is First National Bank. Your debit card ending 8811 was used for $48.12 at Target."
+PROMO-OK,BANK-A,CUST-105,sms,marketing,2026-10-16T10:00:00-05:00,prerecorded,CAMP-PROMO,msg://promo-ok,"Limited-time offer: refinance your mortgage and lock a rate starting at 5.99% APR."
+ALERT-GAP,BANK-A,CUST-106,sms,servicing,2026-10-16T11:30:00-05:00,,CAMP-ALERT,msg://alert-gap,"Your savings account balance is $2,104.55 as of October 16."

@@ -14,6 +14,7 @@ from procedure_runner import (
     PROCEDURE_SPECS,
     SINGLE_SAMPLES,
     STATUS_TITLES,
+    auditor_method,
     prepare_procedure_rows,
     procedure_result_cards_html,
     run_procedure_batch,
@@ -45,13 +46,14 @@ from slm_demo import (
     SLM_DISPOSITIONS,
     SLM_SAMPLES,
     SLM_TESTS,
+    apply_review_decisions,
     batch_summary,
     build_slm_review_record,
+    combined_population_fields,
+    default_review_disposition,
     highlighted_html,
-    prepare_slm_batch_rows,
     revocation_intake_csv,
     run_evidence_analysis,
-    sample_batch_rows,
     score_slm_batch,
     slm_available,
     summary_cards_html,
@@ -161,6 +163,8 @@ if "proc_single_results" not in st.session_state:
     st.session_state.proc_single_results = {}
 if "proc_batch_results" not in st.session_state:
     st.session_state.proc_batch_results = {}
+if "combined_pipeline" not in st.session_state:
+    st.session_state.combined_pipeline = {}
 
 
 def navigate(page):
@@ -308,8 +312,88 @@ def empty_workspace():
     st.button("Go to data workspace", on_click=navigate, args=("Data workspace",))
 
 
+def render_combined_pipeline_results(task_id, pipeline):
+    report = pipeline.get("report")
+    if not report:
+        return
+    res_list = report["results"]
+    summary_counts = report["summary"]
+    st.subheader("4. Deterministic result view")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Subjects evaluated", len(res_list))
+    m2.metric("No exception", summary_counts.get("NO_EXCEPTION", 0))
+    m3.metric("Potential exceptions", summary_counts.get("POTENTIAL_EXCEPTION", 0))
+    m4.metric(
+        "Missing / Review",
+        summary_counts.get("INSUFFICIENT_DATA", 0)
+        + summary_counts.get("REVIEW_REQUIRED", 0),
+    )
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Subject": subject_of(row),
+                    "Unit": row.get("subject_type", "communication"),
+                    "Result": STATUS_TITLES.get(row["status"], row["status"]),
+                    "Reason": row["reason"],
+                    "Evidence refs": "; ".join(row.get("evidence_refs", [])),
+                }
+                for row in res_list
+            ]
+        ),
+        hide_index=True,
+        width="stretch",
+    )
+    inspect_choices = {
+        f"{subject_of(row)} · {STATUS_TITLES.get(row['status'], row['status'])}": row
+        for row in res_list
+    }
+    if inspect_choices:
+        chosen_label = st.selectbox(
+            "Inspect a result",
+            list(inspect_choices),
+            key=f"combined_inspect_{task_id}",
+        )
+        chosen = inspect_choices[chosen_label]
+        st.markdown(procedure_result_cards_html(chosen), unsafe_allow_html=True)
+
+
+TWO_STEP_COPY = {
+    "TCPA-03": {
+        "intro": (
+            "Two steps only: extract purpose and technology labels, then compare "
+            "them to the bank's campaign register and flag disagreements."
+        ),
+        "step1": "Step 1 — Extract purpose and technology labels",
+        "step1_help": (
+            "Upload communications and the campaign register. Map technology from "
+            "your source data. The model proposes purpose from the message text; "
+            "accept, reject, or send each row for more evidence."
+        ),
+        "extract_btn": "Extract labels for {n} row(s)",
+        "step2": "Step 2 — Compare to campaign register and flag exceptions",
+        "score_btn": "Compare to register and flag exceptions",
+    },
+    "TCPA-07": {
+        "intro": (
+            "Two steps only: extract revocation labels from inbound messages, then "
+            "match cases and flag exceptions."
+        ),
+        "step1": "Step 1 — Extract revocation labels",
+        "step1_help": (
+            "Upload inbound messages. The model proposes a revocation label from "
+            "the message text; accept, reject, or send each row for more evidence."
+        ),
+        "extract_btn": "Extract labels for {n} row(s)",
+        "step2": "Step 2 — Match cases and flag exceptions",
+        "score_btn": "Match cases and flag exceptions",
+    },
+}
+
+
 def render_slm_review(task_id):
     st.session_state.slm_task_id = task_id
+    copy = TWO_STEP_COPY[task_id]
     if not slm_available():
         st.warning(
             "Optional `audit-llm` extra is not installed in this environment. Install `../audit-llm` alongside `regaudit[app]` to run local SLM inference. The core `regaudit` engine requires no model dependency."
@@ -318,19 +402,335 @@ def render_slm_review(task_id):
         st.caption(
             "Private dev build · Qwen3-4B Q4_K_M with GBNF grammar constraints (`audit_llm.analyze_evidence`). Suggestions never clear a finding automatically."
         )
+    st.info(copy["intro"])
 
-    single_tab, batch_tab = st.tabs(["Single item", "Batch CSV"])
+    spec = PROCEDURE_SPECS[task_id]
+    downloads = sample_csv_downloads(task_id)
+    dl_cols = st.columns(min(3, len(downloads)) or 1)
+    for col, (btn_label, fname, payload) in zip(dl_cols, downloads):
+        col.download_button(
+            btn_label,
+            payload,
+            fname,
+            "text/csv",
+            width="stretch",
+            key=f"combined_dl_{task_id}_{fname}",
+        )
 
-    with single_tab:
+    st.subheader(copy["step1"])
+    st.caption(copy["step1_help"])
+    up_primary = st.file_uploader(
+        spec.get("primary_label", "Upload population CSV (required)"),
+        type=["csv"],
+        key=f"combined_primary_{task_id}",
+    )
+    up_supp = None
+    supp_complete = True
+    supp_ref = "workpaper://batch-reconciliation"
+    if spec["supporting_table"]:
+        s1, s2 = st.columns([1.2, 1])
+        up_supp = s1.file_uploader(
+            f"Upload {spec['supporting_label']} (optional)",
+            type=["csv"],
+            key=f"combined_supp_{task_id}",
+        )
+        with s2:
+            supp_complete = st.checkbox(
+                f"Mark `{spec['supporting_table']}` complete (reconciled)",
+                value=True,
+                key=f"combined_supp_complete_{task_id}",
+            )
+            supp_ref = st.text_input(
+                "Completeness evidence reference",
+                value="workpaper://batch-reconciliation",
+                key=f"combined_supp_ref_{task_id}",
+            )
+
+    if up_primary:
+        try:
+            headers, records = read_table(up_primary.getvalue(), up_primary.name)
+        except (ValueError, UnicodeError) as exc:
+            st.error(str(exc))
+        else:
+            if not records:
+                st.warning("The uploaded CSV has headers but no data rows.")
+            else:
+                stamp = hashlib.sha256(up_primary.getvalue()).hexdigest()[:12]
+                st.markdown("**Map CSV columns**")
+                st.caption(
+                    f"{len(records)} row(s) from `{up_primary.name}`. Purpose/revocation "
+                    "label columns are optional — Step 1 fills them after review."
+                )
+                field_specs = combined_population_fields(
+                    spec["primary_fields"], task_id
+                )
+                mapping: dict[str, str] = {}
+                cols = st.columns(2)
+                for idx, (field_key, field_label, is_req) in enumerate(field_specs):
+                    placeholder = (
+                        "— Select column —" if is_req else "— Not mapped —"
+                    )
+                    options = [placeholder] + headers
+                    default_idx = (
+                        options.index(field_key) if field_key in headers else 0
+                    )
+                    choice = cols[idx % 2].selectbox(
+                        field_label,
+                        options,
+                        index=default_idx,
+                        key=f"combined_map_{task_id}_{stamp}_{field_key}",
+                    )
+                    mapping[field_key] = "" if choice == placeholder else choice
+
+                text_options = ["— Select message text —"] + headers
+                text_default = 0
+                for candidate in ("message_text", "message_body", "text"):
+                    if candidate in headers:
+                        text_default = text_options.index(candidate)
+                        break
+                text_choice = st.selectbox(
+                    "Message / transcript text (required for extraction)",
+                    text_options,
+                    index=text_default,
+                    key=f"combined_text_{task_id}_{stamp}",
+                )
+                default_direction = "inbound" if task_id == "TCPA-07" else "outbound"
+
+                prepared_population = None
+                prepared_evidence = None
+                prepared_supp: list[dict] = []
+                map_error = None
+                try:
+                    prepared_population = prepare_procedure_rows(
+                        records, mapping, field_specs
+                    )
+                    if text_choice == text_options[0]:
+                        raise ValueError(
+                            "Map the message text column before extracting labels."
+                        )
+                    evidence_records = []
+                    for idx, row in enumerate(records, start=1):
+                        evidence_records.append(
+                            {
+                                "row_number": idx,
+                                "input_ref": prepared_population[idx - 1].get(
+                                    "evidence_ref"
+                                )
+                                or prepared_population[idx - 1].get("id")
+                                or f"row-{idx}",
+                                "channel": prepared_population[idx - 1].get(
+                                    "channel"
+                                )
+                                or "sms",
+                                "direction": default_direction,
+                                "context": None,
+                                "text": row.get(text_choice, ""),
+                            }
+                        )
+                    channel_fix = {
+                        "sms": "sms",
+                        "voice": "voice_transcript",
+                        "email": "email",
+                        "chat": "chat",
+                        "web_form": "web_form",
+                        "letter": "letter",
+                    }
+                    for item in evidence_records:
+                        raw = str(item["channel"]).strip().lower()
+                        item["channel"] = channel_fix.get(
+                            raw, raw if raw in SLM_CHANNELS else "sms"
+                        )
+                    prepared_evidence = evidence_records
+                    if up_supp:
+                        prepared_supp = map_procedure_upload(
+                            up_supp,
+                            spec["supporting_fields"],
+                            f"combined_smap_{task_id}_{stamp}",
+                        )
+                except ValueError as exc:
+                    map_error = str(exc)
+
+                if map_error:
+                    st.info(map_error)
+                elif (
+                    prepared_population is not None
+                    and prepared_evidence is not None
+                ):
+                    preview_cols = {
+                        "id": [row.get("id") for row in prepared_population],
+                        "channel": [
+                            row.get("channel") for row in prepared_population
+                        ],
+                        "text": [ev["text"][:80] for ev in prepared_evidence],
+                    }
+                    if task_id == "TCPA-03":
+                        preview_cols["technology"] = [
+                            row.get("technology") for row in prepared_population
+                        ]
+                    st.dataframe(
+                        pd.DataFrame(preview_cols).head(5),
+                        hide_index=True,
+                        width="stretch",
+                    )
+                    if st.button(
+                        copy["extract_btn"].format(n=len(prepared_population)),
+                        type="primary",
+                        disabled=not slm_available(),
+                        key=f"combined_suggest_{task_id}",
+                    ):
+                        progress = st.progress(0, text="Starting local SLM...")
+                        try:
+                            suggestions = score_slm_batch(
+                                task_id,
+                                prepared_evidence,
+                                on_progress=lambda done, total: progress.progress(
+                                    done / total,
+                                    text=f"Extracted {done} of {total} row(s)...",
+                                ),
+                            )
+                            decisions = [
+                                {
+                                    "row_number": item["row_number"],
+                                    "id": prepared_population[
+                                        item["row_number"] - 1
+                                    ].get("id"),
+                                    "suggested_label": item["label"],
+                                    "evidence_span": item.get("evidence_span") or "",
+                                    "valid": item["valid"],
+                                    "review_required": item["review_required"],
+                                    "decision": default_review_disposition(item),
+                                }
+                                for item in suggestions
+                            ]
+                            st.session_state.combined_pipeline[task_id] = {
+                                "filename": up_primary.name,
+                                "population_rows": prepared_population,
+                                "supporting_rows": prepared_supp,
+                                "supporting_complete": supp_complete,
+                                "supporting_ref": supp_ref,
+                                "suggestions": suggestions,
+                                "decisions": decisions,
+                                "report": None,
+                            }
+                            progress.empty()
+                            st.rerun()
+                        except Exception as exc:
+                            progress.empty()
+                            st.error(f"Label extraction failed: {exc}")
+
+    pipeline = st.session_state.combined_pipeline.get(task_id)
+    if pipeline and pipeline.get("suggestions"):
+        suggestions = pipeline["suggestions"]
+        summary = batch_summary(task_id, suggestions)
+        st.markdown(f"**Review extracted labels · {pipeline['filename']}**")
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Rows extracted", summary["total"])
+        m2.metric("Signals / promo hits", summary["key_hits"])
+        m3.metric("Review required", summary["review_required"])
+        m4.metric("Invalid outputs", summary["invalid"])
+
+        decision_frame = pd.DataFrame(pipeline["decisions"])
+        edited = st.data_editor(
+            decision_frame,
+            hide_index=True,
+            width="stretch",
+            disabled=[
+                "row_number",
+                "id",
+                "suggested_label",
+                "evidence_span",
+                "valid",
+                "review_required",
+            ],
+            column_config={
+                "decision": st.column_config.SelectboxColumn(
+                    "Auditor decision",
+                    options=list(SLM_DISPOSITIONS),
+                    required=True,
+                )
+            },
+            key=f"combined_decisions_{task_id}",
+        )
+        inspect_choices = {
+            f"Row {item['row_number']} · {item['input_ref']} ({item['label']})": item
+            for item in suggestions
+        }
+        chosen_key = st.selectbox(
+            "Inspect an extracted label",
+            list(inspect_choices),
+            key=f"combined_suggest_inspect_{task_id}",
+        )
+        chosen = inspect_choices[chosen_key]
+        st.markdown(summary_cards_html(chosen), unsafe_allow_html=True)
+        st.markdown(
+            highlighted_html(chosen["text"], chosen.get("evidence_span")),
+            unsafe_allow_html=True,
+        )
+
+        st.subheader(copy["step2"])
+        if st.button(
+            copy["score_btn"],
+            type="primary",
+            key=f"combined_run_{task_id}",
+        ):
+            try:
+                labeled_rows = apply_review_decisions(
+                    task_id,
+                    pipeline["population_rows"],
+                    suggestions,
+                    edited.to_dict("records"),
+                )
+                output = run_procedure_batch(
+                    task_id,
+                    labeled_rows,
+                    supporting_rows=pipeline.get("supporting_rows") or [],
+                    supporting_complete=pipeline.get("supporting_complete", True),
+                    supporting_ref=pipeline.get(
+                        "supporting_ref", "workpaper://batch-reconciliation"
+                    ),
+                )
+                pipeline["decisions"] = edited.to_dict("records")
+                pipeline["labeled_rows"] = labeled_rows
+                pipeline["report"] = output["report"]
+                pipeline["bundle"] = output["bundle"]
+                st.session_state.combined_pipeline[task_id] = pipeline
+                st.session_state.proc_batch_results[task_id] = {
+                    "filename": pipeline["filename"],
+                    **output,
+                }
+                for row, suggestion, decision in zip(
+                    labeled_rows, suggestions, edited.to_dict("records")
+                ):
+                    try:
+                        st.session_state.slm_reviews.append(
+                            build_slm_review_record(
+                                suggestion,
+                                decision["decision"],
+                                st.session_state.engagement.get("reviewer")
+                                or "combined-pipeline",
+                                f"Combined {task_id} review for {row.get('id')}.",
+                            )
+                        )
+                    except ValueError:
+                        continue
+                st.rerun()
+            except (ValueError, TypeError) as exc:
+                st.error(f"Could not run {task_id}: {exc}")
+
+        render_combined_pipeline_results(task_id, pipeline)
+
+    with st.expander("Practice on a single message"):
         samples = SLM_SAMPLES[task_id]
         sample_names = [s["name"] for s in samples]
-        sample_choice = st.selectbox("Fictional sample item", sample_names)
+        sample_choice = st.selectbox(
+            "Fictional sample item",
+            sample_names,
+            key=f"slm_practice_sample_{task_id}",
+        )
         selected_sample = next(s for s in samples if s["name"] == sample_choice)
-
         left, right = st.columns([1, 1.1], gap="large")
         with left:
-            st.subheader("Evidence item")
-            with st.form("slm_evidence_form"):
+            with st.form(f"slm_evidence_form_{task_id}"):
                 a, b = st.columns(2)
                 channel = a.selectbox(
                     "Channel",
@@ -357,7 +757,7 @@ def render_slm_review(task_id):
                     height=110,
                 )
                 submitted = st.form_submit_button(
-                    "Analyze evidence",
+                    "Extract label",
                     type="primary",
                     width="stretch",
                     disabled=not slm_available(),
@@ -380,14 +780,10 @@ def render_slm_review(task_id):
                         st.session_state.slm_analyzed_text = evidence_text
                     except Exception as exc:
                         st.error(f"Local SLM run failed: {exc}")
-
         with right:
-            st.subheader("SLM suggestion & review")
             analysis = st.session_state.get("slm_analysis")
             if not analysis or analysis["tcpa_test_id"] != task_id:
-                st.info(
-                    "Submit an evidence item on the left to inspect the local model's suggested label, evidence span, and review routing."
-                )
+                st.caption("Submit a sample on the left to preview extraction.")
             else:
                 if not analysis["valid"]:
                     st.error(
@@ -396,11 +792,6 @@ def render_slm_review(task_id):
                     )
                 st.markdown(summary_cards_html(analysis), unsafe_allow_html=True)
                 span = analysis.get("evidence_span")
-                st.markdown(
-                    "**Highlighted evidence span**"
-                    if span
-                    else "**Evaluated evidence text**"
-                )
                 source_text = st.session_state.get(
                     "slm_analyzed_text", selected_sample["text"]
                 )
@@ -408,38 +799,7 @@ def render_slm_review(task_id):
                     highlighted_html(source_text, span),
                     unsafe_allow_html=True,
                 )
-                if not span:
-                    st.caption(
-                        "No promotional or revocation span applies to this label."
-                    )
-
-                with st.expander("Model provenance & schema details"):
-                    st.json(
-                        {
-                            "tcpa_test_id": analysis["tcpa_test_id"],
-                            "task": analysis["task"],
-                            "valid": analysis["valid"],
-                            "evidence_span": analysis["evidence_span"],
-                            "review_required": analysis["review_required"],
-                            "input_ref": analysis["input_ref"],
-                            "model_repo": analysis["model_repo"],
-                            "model_revision": analysis["model_revision"],
-                            "model_file": analysis["model_file"],
-                            "schema_version": analysis["schema_version"],
-                            **(
-                                {
-                                    "requested_scope": analysis["requested_scope"],
-                                    "requested_channels": analysis[
-                                        "requested_channels"
-                                    ],
-                                }
-                                if analysis["task"] == "revocation_intent"
-                                else {}
-                            ),
-                        }
-                    )
-
-                with st.form("slm_auditor_decision"):
+                with st.form(f"slm_auditor_decision_{task_id}"):
                     st.markdown("**Auditor disposition**")
                     c1, c2 = st.columns(2)
                     disposition = c1.selectbox("Decision", list(SLM_DISPOSITIONS))
@@ -453,7 +813,7 @@ def render_slm_review(task_id):
                         height=80,
                     )
                     if st.form_submit_button(
-                        "Save SLM review decision", width="stretch"
+                        "Save review decision", width="stretch"
                     ):
                         try:
                             saved = build_slm_review_record(
@@ -467,269 +827,42 @@ def render_slm_review(task_id):
                         except ValueError as exc:
                             st.error(str(exc))
 
-    with batch_tab:
-        sample_rows = sample_batch_rows(task_id)
-        sample_cols = list(sample_rows[0])
-        h1, h2 = st.columns([2, 1])
-        h1.write(
-            "Upload a CSV of communications, identify which column contains the message text, preview the mapped rows, then score with the local SLM."
-        )
-        h2.download_button(
-            f"Download sample {task_id} CSV",
-            csv_bytes(sample_rows, sample_cols),
-            f"sample-{task_id.lower()}-evidence.csv",
-            "text/csv",
-            width="stretch",
-        )
-
-        uploaded_csv = st.file_uploader(
-            "Upload communications CSV",
-            type=["csv"],
-            key="slm_batch_csv",
-        )
-        if uploaded_csv:
-            try:
-                headers, records = read_table(
-                    uploaded_csv.getvalue(), uploaded_csv.name
-                )
-            except (ValueError, UnicodeError) as exc:
-                st.error(str(exc))
-            else:
-                if not records:
-                    st.warning("The uploaded CSV has headers but no data rows.")
-                else:
-                    stamp = hashlib.sha256(uploaded_csv.getvalue()).hexdigest()[:12]
-                    st.caption(
-                        f"{len(records)} rows loaded from `{uploaded_csv.name}`. Map your columns below before scoring."
-                    )
-                    st.subheader("1. Map CSV columns")
-                    req_opts = ["— Select text column —"] + headers
-                    opt_opts = ["— Use default / none —"] + headers
-
-                    m_left, m_right = st.columns(2)
-                    text_choice = m_left.selectbox(
-                        "Communication text (required)",
-                        req_opts,
-                        key=f"slm_map_{stamp}_text",
-                    )
-                    ref_choice = m_right.selectbox(
-                        "Evidence reference (optional)",
-                        opt_opts,
-                        key=f"slm_map_{stamp}_ref",
-                    )
-                    c_left, c_mid, c_right = st.columns(3)
-                    channel_choice = c_left.selectbox(
-                        "Channel column (optional)",
-                        opt_opts,
-                        key=f"slm_map_{stamp}_channel",
-                    )
-                    direction_choice = c_mid.selectbox(
-                        "Direction column (optional)",
-                        opt_opts,
-                        key=f"slm_map_{stamp}_direction",
-                    )
-                    context_choice = c_right.selectbox(
-                        "Context column (optional)",
-                        opt_opts,
-                        key=f"slm_map_{stamp}_context",
-                    )
-
-                    d_left, d_right = st.columns(2)
-                    default_channel = d_left.selectbox(
-                        "Default channel (when unmapped or blank)",
-                        list(SLM_CHANNELS),
-                        key=f"slm_def_{stamp}_channel",
-                    )
-                    default_direction = d_right.selectbox(
-                        "Default direction (when unmapped or blank)",
-                        list(SLM_DIRECTIONS),
-                        index=0 if task_id == "TCPA-07" else 1,
-                        key=f"slm_def_{stamp}_direction",
-                    )
-
-                    mapping = {
-                        "text": "" if text_choice == req_opts[0] else text_choice,
-                        "input_ref": "" if ref_choice == opt_opts[0] else ref_choice,
-                        "channel": ""
-                        if channel_choice == opt_opts[0]
-                        else channel_choice,
-                        "direction": ""
-                        if direction_choice == opt_opts[0]
-                        else direction_choice,
-                        "context": ""
-                        if context_choice == opt_opts[0]
-                        else context_choice,
-                    }
-
-                    prepared_rows = None
-                    mapping_error = None
-                    try:
-                        prepared_rows = prepare_slm_batch_rows(
-                            records,
-                            mapping,
-                            default_channel=default_channel,
-                            default_direction=default_direction,
-                        )
-                    except ValueError as exc:
-                        mapping_error = str(exc)
-
-                    if mapping_error:
-                        st.info(mapping_error)
-                    elif prepared_rows is not None:
-                        st.subheader("2. Preview mapped rows")
-                        st.dataframe(
-                            pd.DataFrame(prepared_rows).head(5),
-                            hide_index=True,
-                            width="stretch",
-                        )
-                        if len(prepared_rows) > 10:
-                            st.caption(
-                                "Local CPU inference takes ~10–15 seconds per row on this hardware; progress updates after each row."
-                            )
-
-                    if st.button(
-                        f"Score {len(records)} row(s) with local SLM",
-                        type="primary",
-                        disabled=not slm_available() or prepared_rows is None,
-                    ):
-                        progress = st.progress(0, text="Starting local SLM...")
-                        try:
-                            results = score_slm_batch(
-                                task_id,
-                                prepared_rows,
-                                on_progress=lambda done, total: progress.progress(
-                                    done / total,
-                                    text=f"Scored {done} of {total} row(s)...",
-                                ),
-                            )
-                            st.session_state.slm_batch_results = {
-                                "task_id": task_id,
-                                "filename": uploaded_csv.name,
-                                "results": results,
-                            }
-                            progress.empty()
-                        except Exception as exc:
-                            progress.empty()
-                            st.error(f"Batch SLM scoring failed: {exc}")
-
-        batch_state = st.session_state.get("slm_batch_results")
-        if batch_state and batch_state["task_id"] == task_id:
-            results = batch_state["results"]
-            summary = batch_summary(task_id, results)
-            st.subheader(f"Batch results · {batch_state['filename']}")
-            m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Rows scored", summary["total"])
-            m2.metric(
-                "Signals / promo hits",
-                summary["key_hits"],
-            )
-            m3.metric("Review required", summary["review_required"])
-            m4.metric("Invalid outputs", summary["invalid"])
-
-            table_rows = []
-            for r in results:
-                row_view = {
-                    "Row": r["row_number"],
-                    "Ref": r["input_ref"],
-                    "Channel": r["channel"],
-                    "Label": r["label"],
-                    "Evidence span": r["evidence_span"] or "",
-                    "Review": r["review_required"],
-                    "Valid": r["valid"],
-                }
-                if task_id == "TCPA-07":
-                    row_view["Scope"] = r.get("requested_scope") or ""
-                    row_view["Channels"] = ";".join(
-                        r.get("requested_channels") or []
-                    )
-                table_rows.append(row_view)
-
+    if st.session_state.slm_reviews:
+        with st.expander("Saved SLM review decisions (this session)"):
             st.dataframe(
-                pd.DataFrame(table_rows),
+                pd.DataFrame(
+                    [
+                        {
+                            "Test": r["tcpa_test_id"],
+                            "Ref": r["input_ref"],
+                            "Suggested": r["suggested_label"],
+                            "Valid": r["valid"],
+                            "Review flag": r["review_required"],
+                            "Decision": r["disposition"],
+                            "Reviewer": r["reviewer"],
+                        }
+                        for r in st.session_state.slm_reviews
+                    ]
+                ),
                 hide_index=True,
                 width="stretch",
             )
-
-            dl1, dl2 = st.columns(2)
-            export_fields = [
-                "row_number",
-                "input_ref",
-                "tcpa_test_id",
-                "channel",
-                "direction",
-                "text",
-                "label",
-                "evidence_span",
-                "requested_scope",
-                "requested_channels",
-                "review_required",
-                "valid",
-                "violations",
-                "model_revision",
-            ]
-            dl1.download_button(
-                "Download scored CSV",
-                csv_bytes(results, export_fields),
-                f"slm-{task_id.lower()}-scored.csv",
-                "text/csv",
-                width="stretch",
-            )
-            dl2.download_button(
-                "Download scored JSON",
-                json.dumps(results, indent=2),
-                f"slm-{task_id.lower()}-scored.json",
-                "application/json",
-                width="stretch",
-            )
-
-            row_choices = {
-                f"Row {r['row_number']} · {r['input_ref']} ({r['label']})": r
-                for r in results
-            }
-            chosen_key = st.selectbox("Inspect a scored row", list(row_choices))
-            chosen = row_choices[chosen_key]
-            st.markdown(summary_cards_html(chosen), unsafe_allow_html=True)
-            st.markdown(
-                highlighted_html(chosen["text"], chosen.get("evidence_span")),
-                unsafe_allow_html=True,
-            )
-
-    if st.session_state.slm_reviews:
-        st.subheader("Saved SLM review decisions (this session)")
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {
-                        "Test": r["tcpa_test_id"],
-                        "Ref": r["input_ref"],
-                        "Suggested": r["suggested_label"],
-                        "Valid": r["valid"],
-                        "Review flag": r["review_required"],
-                        "Decision": r["disposition"],
-                        "Reviewer": r["reviewer"],
-                    }
-                    for r in st.session_state.slm_reviews
-                ]
-            ),
-            hide_index=True,
-            width="stretch",
-        )
-        st.download_button(
-            "Download SLM review log (.json)",
-            json.dumps(st.session_state.slm_reviews, indent=2),
-            "slm-evidence-reviews.json",
-            "application/json",
-        )
-        if any(item.get("tcpa_test_id") == "TCPA-07" for item in st.session_state.slm_reviews):
             st.download_button(
-                "Download TCPA-07 labels as inbound messages CSV",
-                revocation_intake_csv(st.session_state.slm_reviews),
-                "tcpa-07-inbound-messages-from-review.csv",
-                "text/csv",
+                "Download SLM review log (.json)",
+                json.dumps(st.session_state.slm_reviews, indent=2),
+                "slm-evidence-reviews.json",
+                "application/json",
             )
-            st.caption(
-                "Accepted REVOCATION_SIGNAL rows are written as approved REVOCATION. Fill caller, recipient, and received_at before the deterministic TCPA-07 check. Other decisions stay pending."
-            )
+            if any(
+                item.get("tcpa_test_id") == "TCPA-07"
+                for item in st.session_state.slm_reviews
+            ):
+                st.download_button(
+                    "Download TCPA-07 labels as inbound messages CSV",
+                    revocation_intake_csv(st.session_state.slm_reviews),
+                    "tcpa-07-inbound-messages-from-review.csv",
+                    "text/csv",
+                )
 
 
 if st.session_state.page not in PAGES:
@@ -770,30 +903,30 @@ if page == "Overview":
     <p>Connect a TCPA provision to suggested audit steps, assess the role of analytics and procedural review, and identify potential data sources.</p></div>""",
         unsafe_allow_html=True,
     )
-    st.subheader("Choose a testing approach for each audit question")
+    st.subheader("Choose a method for each audit question")
     st.table(
         pd.DataFrame(
             [
                 {
-                    "Approach": "Analytics-led",
-                    "What the auditor can do": "Apply defined comparisons or calculations across reliable records.",
+                    "Method": "Manual",
+                    "What the auditor can do": "Inspect documents, interview owners, walk through processes, and apply judgment. No automated scoring.",
+                    "Example": "Confirm engagement scope and legal applicability before relying on other results.",
+                },
+                {
+                    "Method": "Analytics",
+                    "What the auditor can do": "Run defined comparisons or calculations across reliable records, then review exceptions.",
                     "Example": "Compare contact timestamps with recipient-local calling hours.",
                 },
                 {
-                    "Approach": "Analytics + procedural review",
-                    "What the auditor can do": "Analyze records and examine the process or underlying evidence.",
-                    "Example": "Match consent history to calls, then review consent artifacts.",
-                },
-                {
-                    "Approach": "Procedural / judgment-led",
-                    "What the auditor can do": "Inspect documents, interview owners, conduct walkthroughs or assess meaning and adequacy.",
-                    "Example": "Assess whether the DNC policy and training address the applicable requirements.",
+                    "Method": "AI-assisted analytics",
+                    "What the auditor can do": "Review model suggestions, accept or reject each one, then score only approved facts.",
+                    "Example": "Extract purpose and technology labels, then compare them to the campaign register.",
                 },
             ]
         )
     )
     st.caption(
-        "These are assessment methods, not software availability labels. One procedure can contain both analytical and procedural steps. Analytics can support parts of a judgment-led procedure without resolving the whole audit question."
+        "These are auditor-facing method labels. Pack automation fields stay available for engineers. Software readiness (Ready to run vs Procedure only) is separate."
     )
     st.subheader("What is documented, and what is implemented?")
     a, b = st.columns(2)
@@ -812,7 +945,9 @@ if page == "Overview":
         "Select a test to understand its design",
         list(TESTS),
         index=list(TESTS).index("TCPA-13"),
-        format_func=lambda key: f"{key} · {TESTS[key]['title']}",
+        format_func=lambda key: (
+            f"{key} · {auditor_method(key)} · {TESTS[key]['title']}"
+        ),
     )
     preview_test = TESTS[preview_id]
     with st.container(border=True):
@@ -820,9 +955,8 @@ if page == "Overview":
         st.write(preview_test["objective"])
         left, right = st.columns(2)
         with left:
-            st.markdown(
-                "**Testing approach: " + METHODS[preview_test["automation"]] + "**"
-            )
+            st.markdown(f"**Method: {auditor_method(preview_id)}**")
+            st.caption(METHODS[preview_test["automation"]])
             for i, step in enumerate(preview_test["steps"], 1):
                 st.write(f"{i}. {step}")
             st.markdown("**Where analytics or judgment reaches its limit**")
@@ -938,7 +1072,7 @@ elif page == "Audit checklist":
                 {
                     "ID": t["id"],
                     "Procedure": t["title"],
-                    "Approach": t["automation"].title(),
+                    "Method": auditor_method(t["id"]),
                     "Population potential": t["full_population_feasibility"],
                     "Software": "Ready to run" if t["executor"] else "Procedure only",
                 }
@@ -952,12 +1086,16 @@ elif page == "Audit checklist":
         selected = st.selectbox(
             "Open a procedure",
             [t["id"] for t in filtered],
-            format_func=lambda key: f"{key} · {TESTS[key]['title']}",
+            format_func=lambda key: (
+                f"{key} · {auditor_method(key)} · {TESTS[key]['title']}"
+            ),
         )
         test = TESTS[selected]
         with st.container(border=True):
             st.subheader(test["title"])
             st.write(test["objective"])
+            st.markdown("**Method**")
+            st.write(auditor_method(selected))
             st.markdown("**Applies to**")
             st.write(test["applicability"])
             left, right = st.columns([1.5, 1])
@@ -990,7 +1128,7 @@ elif page == "Audit checklist":
                 )
             if selected in SLM_TESTS:
                 st.button(
-                    f"Review {selected} evidence in Run analytics",
+                    f"Open {selected} two-step test",
                     on_click=open_slm_demo,
                     args=(selected,),
                 )
@@ -1219,30 +1357,34 @@ elif page == "Run analytics":
             index=PROC_OPTIONS.index(st.session_state.get("proc_test_id", PROC_OPTIONS[0]))
             if st.session_state.get("proc_test_id") in PROC_OPTIONS
             else 0,
-            format_func=lambda key: f"{key} · {TESTS[key]['title']}",
+            format_func=lambda key: (
+                f"{key} · {auditor_method(key)} · {TESTS[key]['title']}"
+            ),
             key="proc_runner_select",
         )
         st.session_state.proc_test_id = proc_id
         spec = PROCEDURE_SPECS[proc_id]
         guidance = PROCEDURE_GUIDANCE[proc_id]
         st.caption(
-            f"Unit: {spec['unit'].replace('_', ' ').title()} · Basis: {guidance['provision']}"
+            f"Method: {guidance['method']} · "
+            f"Unit: {spec['unit'].replace('_', ' ').title()} · "
+            f"Basis: {guidance['provision']}"
         )
         manual = spec.get("runner") == "manual"
         with st.expander(
-            "Procedure objective and test steps"
-            if manual
-            else "Procedure objective, deterministic test steps & evidence guide",
+            "Procedure objective, test steps & evidence guide",
             expanded=True,
         ):
             st.markdown("**Objective**")
             st.write(guidance["objective"])
             g_left, g_right = st.columns([1.3, 1], gap="large")
             with g_left:
-                st.markdown("**Test steps**" if manual else "**Deterministic test steps**")
+                st.markdown("**Test steps**")
                 for idx, step_text in enumerate(guidance["deterministic_steps"], 1):
                     st.write(f"{idx}. {step_text}")
             with g_right:
+                st.markdown("**Method**")
+                st.write(guidance["method"])
                 st.markdown("**Applies to**")
                 st.write(guidance["applicability"])
                 st.markdown("**Required data**")
@@ -1255,12 +1397,10 @@ elif page == "Run analytics":
             st.info(
                 "This procedure stays with the reviewer. The steps above are the work program. The engine does not issue a disposition for it."
             )
-        elif spec.get("runner") == "slm":
+        elif proc_id in SLM_TESTS or spec.get("runner") == "slm":
             render_slm_review(proc_id)
         else:
             tab_names = ["Single item", "Bulk CSV"]
-            if proc_id in SLM_TESTS:
-                tab_names.append("Evidence review")
             _proc_tabs = st.tabs(tab_names)
             single_proc_tab, bulk_proc_tab = _proc_tabs[0], _proc_tabs[1]
             with single_proc_tab:
@@ -1902,9 +2042,6 @@ elif page == "Run analytics":
                             for ref in chosen_res["evidence_refs"]:
                                 st.code(ref, language=None)
 
-            if proc_id in SLM_TESTS:
-                with _proc_tabs[2]:
-                    render_slm_review(proc_id)
     with bundle_tab:
         if "bundle" not in st.session_state:
             empty_workspace()
@@ -1926,7 +2063,9 @@ elif page == "Run analytics":
                 "Checks to run",
                 TEST_IDS,
                 default=TEST_IDS,
-                format_func=lambda key: f"{key} · {TESTS[key]['title']}",
+                format_func=lambda key: (
+                    f"{key} · {auditor_method(key)} · {TESTS[key]['title']}"
+                ),
             )
             st.info(
                 f"The other {len(PACK['tests']) - len(TEST_IDS)} catalog procedures require separate audit work. Matching source counts alone does not establish full-population assurance."

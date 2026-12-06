@@ -38,24 +38,40 @@ LABEL_TITLES = {
 SLM_SAMPLES = {
     "TCPA-07": [
         {
-            "name": "Direct STOP keyword",
-            "input_ref": "synthetic://tcpa-07/stop-1",
+            "name": "STOP matched to a recorded case",
+            "input_ref": "msg://stop-ok",
             "channel": "sms",
             "direction": "inbound",
-            "context": "Bank: Your card payment is due Friday. Reply HELP for info.",
+            "context": "Inbound STOP-OK · case R-STOP-OK on file",
             "text": "STOP",
         },
         {
-            "name": "Partial scope (keep fraud alerts)",
-            "input_ref": "synthetic://tcpa-07/partial-2",
+            "name": "STOP with no recorded case",
+            "input_ref": "msg://stop-miss",
+            "channel": "sms",
+            "direction": "inbound",
+            "context": "Inbound STOP-MISS · no case on file",
+            "text": "STOP",
+        },
+        {
+            "name": "Stop all channels but keep fraud alerts",
+            "input_ref": "msg://partial-narrow",
+            "channel": "sms",
+            "direction": "inbound",
+            "context": "Case R-PARTIAL covers voice marketing only",
+            "text": "Please stop all calls and texts. Keep fraud alerts only.",
+        },
+        {
+            "name": "Thanks / no revocation",
+            "input_ref": "msg://thanks-none",
             "channel": "sms",
             "direction": "inbound",
             "context": "",
-            "text": "Opt me out of all messages but keep fraud alerts.",
+            "text": "Thanks for the balance alert.",
         },
         {
-            "name": "Frustration / ambiguous complaint",
-            "input_ref": "synthetic://tcpa-07/ambiguous-3",
+            "name": "Dinner complaint / ambiguous",
+            "input_ref": "msg://ambig-dinner",
             "channel": "voice_transcript",
             "direction": "inbound",
             "context": "",
@@ -64,28 +80,36 @@ SLM_SAMPLES = {
     ],
     "TCPA-03": [
         {
-            "name": "Account servicing balance alert",
-            "input_ref": "synthetic://tcpa-03/servicing-1",
+            "name": "Balance alert matches the alert campaign",
+            "input_ref": "msg://alert-ok",
             "channel": "sms",
             "direction": "outbound",
-            "context": "",
-            "text": "Your checking account balance is $412.18 as of Oct 15.",
+            "context": "Campaign CAMP-ALERT · registered servicing / live",
+            "text": "Your checking account ending 4412 has a balance of $412.18 as of October 15.",
         },
         {
-            "name": "Mixed servicing + promotional offer",
-            "input_ref": "synthetic://tcpa-03/mixed-2",
+            "name": "Mixed servicing + CD offer on alert campaign",
+            "input_ref": "msg://alert-mix",
             "channel": "sms",
             "direction": "outbound",
-            "context": "",
-            "text": "Your payment of $150.00 was received. Open a CD at 4.5% APY today!",
+            "context": "Campaign CAMP-ALERT · recorded purpose servicing",
+            "text": "Your payment of $150.00 posted today. Open a 12-month CD at 4.5% APY before Friday.",
         },
         {
-            "name": "Direct marketing promotion",
-            "input_ref": "synthetic://tcpa-03/marketing-3",
-            "channel": "email",
+            "name": "Refinance promo recorded as servicing",
+            "input_ref": "msg://alert-mkt",
+            "channel": "sms",
             "direction": "outbound",
-            "context": "",
-            "text": "Refinance your auto loan this month and earn a $200 cash bonus.",
+            "context": "Campaign CAMP-ALERT · recorded purpose servicing",
+            "text": "Refinance your auto loan this month and earn a $200 statement credit.",
+        },
+        {
+            "name": "Mortgage promo on promo campaign",
+            "input_ref": "msg://promo-ok",
+            "channel": "sms",
+            "direction": "outbound",
+            "context": "Campaign CAMP-PROMO · registered marketing / prerecorded",
+            "text": "Limited-time offer: refinance your mortgage and lock a rate starting at 5.99% APR.",
         },
     ],
 }
@@ -388,6 +412,111 @@ def sample_batch_rows(task_id: str) -> list[dict[str, str]]:
     ]
 
 
+def engine_label_from_suggestion(
+    task_id: str, suggestion: dict[str, Any], disposition: str
+) -> dict[str, str]:
+    """Translate one reviewed SLM suggestion into columns the executor accepts.
+
+    Only ``Accepted suggestion`` becomes an approved fact. Rejected or unfinished
+    reviews stay pending so a raw model label cannot clear a finding.
+    """
+    if task_id not in SLM_TESTS:
+        raise ValueError(f"Unsupported combined procedure: {task_id}")
+    if disposition not in SLM_DISPOSITIONS:
+        raise ValueError("Unknown SLM review disposition")
+    label = str(suggestion.get("label") or "")
+    accepted = disposition == "Accepted suggestion" and bool(suggestion.get("valid"))
+    if task_id == "TCPA-03":
+        if accepted and label not in {"", "INVALID", "AMBIGUOUS", "INSUFFICIENT_CONTEXT"}:
+            return {"purpose_label": label, "purpose_review_status": "approved"}
+        return {
+            "purpose_label": "" if label in {"", "INVALID"} else label,
+            "purpose_review_status": "pending",
+        }
+
+    scope = suggestion.get("requested_scope") or ""
+    if scope == "unspecified":
+        scope = ""
+    channels = ";".join(suggestion.get("requested_channels") or [])
+    ref = str(suggestion.get("input_ref") or "")
+    if accepted and label == "REVOCATION_SIGNAL":
+        engine_label, status = "REVOCATION", "approved"
+    elif accepted and label in {"NO_REVOCATION", "AMBIGUOUS", "REVOCATION"}:
+        engine_label, status = label, "approved"
+    else:
+        engine_label = "" if label in {"", "INVALID"} else label
+        status = "pending"
+    return {
+        "revocation_label": engine_label,
+        "revocation_review_status": status,
+        "revocation_evidence_ref": ref if status == "approved" else ref,
+        "revocation_scope": scope,
+        "requested_channels": channels,
+    }
+
+
+def default_review_disposition(suggestion: dict[str, Any]) -> str:
+    """Choose the starting auditor decision for one suggestion."""
+    if not suggestion.get("valid") or suggestion.get("review_required"):
+        return "Needs further evidence"
+    if suggestion.get("label") in {"AMBIGUOUS", "INSUFFICIENT_CONTEXT", "INVALID"}:
+        return "Needs further evidence"
+    return "Accepted suggestion"
+
+
+def apply_review_decisions(
+    task_id: str,
+    population_rows: list[dict[str, Any]],
+    suggestions: list[dict[str, Any]],
+    decisions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Copy population rows and stamp reviewed labels from SLM suggestions.
+
+    ``decisions`` entries need ``row_number`` and ``decision``. Suggestions are
+    matched on ``row_number``. Rows without a decision stay pending.
+    """
+    if len(population_rows) != len(suggestions):
+        raise ValueError("Each population row needs exactly one SLM suggestion.")
+    by_row = {int(item["row_number"]): item for item in suggestions}
+    decision_by_row = {
+        int(item["row_number"]): str(item.get("decision") or "")
+        for item in decisions
+    }
+    labeled: list[dict[str, Any]] = []
+    for index, row in enumerate(population_rows, start=1):
+        suggestion = by_row.get(index)
+        if suggestion is None:
+            raise ValueError(f"Missing SLM suggestion for row {index}.")
+        disposition = decision_by_row.get(index) or default_review_disposition(suggestion)
+        stamped = dict(row)
+        stamped.update(engine_label_from_suggestion(task_id, suggestion, disposition))
+        labeled.append(stamped)
+    return labeled
+
+
+COMBINED_OPTIONAL_FIELDS = {
+    "TCPA-03": {"purpose_label", "purpose_review_status"},
+    "TCPA-07": {
+        "revocation_label",
+        "revocation_review_status",
+        "revocation_evidence_ref",
+        "revocation_scope",
+        "requested_channels",
+    },
+}
+
+
+def combined_population_fields(
+    field_specs: list[tuple[str, str, bool]], task_id: str
+) -> list[tuple[str, str, bool]]:
+    """Mark label/review columns optional so the SLM+review step can fill them."""
+    optional = COMBINED_OPTIONAL_FIELDS[task_id]
+    return [
+        (key, label, False if key in optional else required)
+        for key, label, required in field_specs
+    ]
+
+
 def revocation_intake_csv(reviews: list[dict[str, Any]]) -> bytes:
     """Export accepted TCPA-07 review decisions as inbound_messages columns.
 
@@ -415,19 +544,11 @@ def revocation_intake_csv(reviews: list[dict[str, Any]]) -> bytes:
         if review.get("tcpa_test_id") != "TCPA-07":
             continue
         analysis = review.get("analysis") or {}
-        label = analysis.get("label") or ""
-        accepted = review.get("disposition") == "Accepted suggestion"
-        if accepted and label == "REVOCATION_SIGNAL":
-            engine_label, status = "REVOCATION", "approved"
-        elif accepted and label in {"NO_REVOCATION", "AMBIGUOUS", "REVOCATION"}:
-            engine_label, status = label, "approved"
-        else:
-            engine_label = "" if label in {"", "INVALID"} else label
-            status = "pending"
-        scope = analysis.get("requested_scope") or ""
-        if scope == "unspecified":
-            scope = ""
-        channels = analysis.get("requested_channels") or []
+        stamped = engine_label_from_suggestion(
+            "TCPA-07",
+            analysis,
+            review.get("disposition") or "Needs further evidence",
+        )
         writer.writerow(
             {
                 "id": f"IN-REVIEW-{index}",
@@ -436,11 +557,7 @@ def revocation_intake_csv(reviews: list[dict[str, Any]]) -> bytes:
                 "channel": analysis.get("channel") or "",
                 "received_at": "",
                 "evidence_ref": review.get("input_ref") or "",
-                "revocation_label": engine_label,
-                "revocation_review_status": status,
-                "revocation_evidence_ref": review.get("input_ref") or "",
-                "revocation_scope": scope,
-                "requested_channels": ";".join(channels),
+                **stamped,
             }
         )
     return buffer.getvalue().encode()

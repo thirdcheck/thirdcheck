@@ -27,28 +27,35 @@ STATUS_TONES = {
     "NOT_APPLICABLE": ("#f8fafc", "#475569", "#e2e8f0"),
 }
 
+# Auditor-facing method labels. Pack automation fields stay for engineers.
+AUDITOR_METHODS = {
+    "TCPA-01": "Manual",
+    "TCPA-03": "AI-assisted analytics",
+    "TCPA-07": "AI-assisted analytics",
+    "TCPA-24": "Manual",
+    "TCPA-28": "Manual",
+    "TCPA-29": "Manual",
+}
+AUDITOR_METHOD_VALUES = ("Manual", "Analytics", "AI-assisted analytics")
+
 PROCEDURE_GUIDANCE = {
     "TCPA-02": {
         "provision": "Audit methodology supporting the engagement; no standalone TCPA mandate claimed",
-        "objective": (
-            "Establish a defensible population denominator before interpreting contact-level analytical results, "
-            "ensuring extracts align with independent partition control totals and contain no unaccounted duplicates or cutoff leaks."
-        ),
-        "applicability": "All in-scope communication attempts, including failed and vendor-originated attempts.",
+        "objective": "Confirm the population used for testing is complete and free of obvious cutoff or duplicate problems before other results are relied on.",
+        "applicability": "All in-scope communication attempts, including failed attempts and vendor-originated attempts.",
         "required_data": [
-            "communications (source_system, caller_id, recipient_id, channel, occurred_at, evidence_ref)",
-            "control_totals (id, source_system, caller_id, day, channel, expected_count, evidence_ref)",
-            "completeness.control_totals declaration; partition_timezone and extract_window parameters",
+            "the communication extract (source system, caller, recipient, channel, time, evidence reference)",
+            "independent control totals by source system, caller, day, and channel",
+            "a documented statement that the control totals are complete, plus the approved extract period and timezone",
         ],
         "deterministic_steps": [
-            "Completeness & parameter check: Require an evidenced completeness.control_totals declaration and valid partition_timezone / extract_window within pack dates (else INSUFFICIENT_DATA).",
-            "Day bucketing & cutoff: Convert occurred_at into partition_timezone; any contact outside extract_window produces POTENTIAL_EXCEPTION (cutoff).",
-            "Duplicate natural-key detection: Group by (caller_id, recipient_id, channel, occurred_at); groups with more than one record produce REVIEW_REQUIRED.",
-            "Partition reconciliation: Compare (source_system, caller_id, local_day, channel) counts against control_totals — equal produces NO_EXCEPTION ('Count match only'); mismatch or missing partition produces POTENTIAL_EXCEPTION; missing or duplicate control total produces INSUFFICIENT_DATA.",
+            "Confirm the control totals are marked complete and that the extract period and timezone are documented. If not, stop and request the missing evidence.",
+            "Flag any communication that falls outside the approved extract period.",
+            "Flag duplicate records that share the same caller, recipient, channel, and time.",
+            "Compare extract counts with the control totals by source system, caller, day, and channel. Match, mismatch, and missing groups are reported for review.",
         ],
         "reviewer_boundary": (
-            "Forward/backward sample tracing from source dialers/carriers and asserting true source completeness "
-            "(full_population_assurance remains NOT_ESTABLISHED)."
+            "Matching counts show only that the extract agrees with the supplied control totals. Trace samples back to the source system before concluding the population is complete."
         ),
     },
     "TCPA-04": {
@@ -64,10 +71,10 @@ PROCEDURE_GUIDANCE = {
             "completeness.consents declaration",
         ],
         "deterministic_steps": [
-            "Completeness gate: Verify completeness.consents.complete == true with evidence_ref (else INSUFFICIENT_DATA).",
-            "Exact scope join: Match consents on (caller_id, recipient_id) with contact.channel in channels and contact.purpose in purposes (exact match, no wildcards).",
-            "Temporal & level evaluation: Require valid_from < occurred_at, (valid_to is None or occurred_at < valid_to), review_status == 'approved', and sufficient level (written satisfies written and express; express cannot satisfy written).",
-            "Disposition: Qualifying approved consent -> NO_EXCEPTION; only pending or valid_from == occurred_at -> REVIEW_REQUIRED; none -> POTENTIAL_EXCEPTION.",
+            "Confirm the consent population is marked complete and has supporting evidence. If not, stop and request the missing evidence.",
+            "For each contact, look for a matching consent for the same caller, recipient, channel, and purpose.",
+            "Confirm the consent started before the contact, was still in force, was approved by a reviewer, and meets the required consent level.",
+            "Flag contacts with no qualifying consent. Send pending consents, and consents that start at the same instant as the contact, for review.",
         ],
         "reviewer_boundary": (
             "Signature authenticity, disclosure conspicuousness, opt-in journey reperformance, and legal validity of the underlying consent artifact."
@@ -86,10 +93,10 @@ PROCEDURE_GUIDANCE = {
             "completeness.suppressions declaration",
         ],
         "deterministic_steps": [
-            "Completeness gate: Verify completeness.suppressions.complete == true with evidence_ref (else INSUFFICIENT_DATA).",
-            "Exact scope join: Match suppressions on (caller_id, recipient_id) with channel in channels and purpose in purposes.",
-            "Interval intersection: Test valid_from <= occurred_at (inclusive start) and (valid_to is None or occurred_at < valid_to) (exclusive end).",
-            "Disposition: Any active matching interval -> POTENTIAL_EXCEPTION; none -> NO_EXCEPTION.",
+            "Confirm the suppression population is marked complete and has supporting evidence. If not, stop and request the missing evidence.",
+            "Match each contact to suppressions for the same caller, recipient, channel, and purpose.",
+            "Flag contacts that fall inside an approved suppression interval.",
+            "Clear contacts with no matching active suppression.",
         ],
         "reviewer_boundary": (
             "Calculating statutory/business-day deadlines for when suppression should have started, cross-category revocation scope, and validating subsequent re-consent."
@@ -108,9 +115,10 @@ PROCEDURE_GUIDANCE = {
             "completeness.dnc_checks declaration",
         ],
         "deterministic_steps": [
-            "Linkage & chronology check: Verify completeness.dnc_checks, require exactly one dnc_checks row per contact_id, and enforce snapshot_at <= checked_at <= occurred_at (else INSUFFICIENT_DATA).",
-            "Freshness precondition: Require (occurred_at - snapshot_at) <= 31 days; stale snapshots yield INSUFFICIENT_DATA here and are flagged by TCPA-11.",
-            "Listing & exception disposition: is_listed == false -> NO_EXCEPTION; is_listed == true and exception_status == 'approved' with exception_evidence_ref -> NO_EXCEPTION; exception_status == 'none' -> POTENTIAL_EXCEPTION; other status -> REVIEW_REQUIRED.",
+            "Confirm screening evidence is complete, one screening result exists per contact, and the snapshot, check, and contact times are in order. If not, request the missing evidence.",
+            "Confirm the registry snapshot was no older than 31 days at contact. Stale snapshots are tested under TCPA-11.",
+            "Clear numbers not listed on the registry. Clear listed numbers that have an approved, evidenced exception.",
+            "Flag listed numbers with no exception. Send other exception statuses for review.",
         ],
         "reviewer_boundary": (
             "Reperforming registry matching against raw FTC files and substantiating the legal basis of any claimed EBR or permission exception."
@@ -129,9 +137,9 @@ PROCEDURE_GUIDANCE = {
             "completeness.dnc_checks declaration",
         ],
         "deterministic_steps": [
-            "Linkage & chronology check: Verify completeness.dnc_checks, unique dnc_checks row per contact, and snapshot_at <= checked_at <= occurred_at (else INSUFFICIENT_DATA).",
-            "Elapsed-age calculation: Compute (occurred_at - snapshot_at) in elapsed 24-hour days.",
-            "Threshold comparison: age <= 31.0 days -> NO_EXCEPTION; age > 31.0 days -> POTENTIAL_EXCEPTION.",
+            "Confirm screening evidence is complete and the snapshot, check, and contact times are in order. If not, request the missing evidence.",
+            "Measure how many days old the registry snapshot was at contact.",
+            "Clear contacts using a snapshot 31 days old or newer. Flag contacts using a snapshot older than 31 days.",
         ],
         "reviewer_boundary": (
             "Verifying registry acquisition timestamps and remaining safe-harbor elements (written procedures, training, list maintenance)."
@@ -147,9 +155,10 @@ PROCEDURE_GUIDANCE = {
             "communications (occurred_at, recipient_timezone IANA zone, timezone_evidence_ref, evidence_ref)",
         ],
         "deterministic_steps": [
-            "Location evidence & timezone validation: Require non-empty timezone_evidence_ref and a valid IANA zone in recipient_timezone (else INSUFFICIENT_DATA).",
-            "DST-aware conversion: Convert the offset-aware occurred_at timestamp into ZoneInfo(recipient_timezone), handling spring-forward and fall-back transitions.",
-            "Window check: Compare local wall-clock time against [08:00:00, 21:00:00] inclusive — inside -> NO_EXCEPTION; < 08:00 or > 21:00 (even by 1 microsecond) -> POTENTIAL_EXCEPTION.",
+            "Confirm each contact has location evidence and a valid recipient timezone. If not, request the missing evidence.",
+            "Convert the contact time into the recipient's local time.",
+            "Clear contacts between 8:00 a.m. and 9:00 p.m. local time, inclusive.",
+            "Flag contacts before 8:00 a.m. or after 9:00 p.m. local time.",
         ],
         "reviewer_boundary": (
             "Confirming recipient location evidence is not inferred solely from phone area code, and evaluating stricter state calling-hour overlays."
@@ -158,42 +167,38 @@ PROCEDURE_GUIDANCE = {
     "TCPA-03": {
         "provision": "47 CFR 64.1200(a), (f); FCC 24-17",
         "objective": (
-            "Validate the purpose and technology classification that later procedures use to decide which obligations apply."
+            "Obtain purpose and technology labels for each communication, then flag labels that disagree with the bank's campaign register."
         ),
         "applicability": "Campaigns, dialer configurations, artificial voices, and message variants.",
         "required_data": [
-            "message text or a recording transcript",
-            "reviewer disposition of the local SLM suggestion",
+            "message text or call transcript for each communication",
+            "technology evidence for each communication (system or recorded field)",
+            "the bank's campaign register / source of truth for purpose and technology",
         ],
         "deterministic_steps": [
-            "A recorded purpose or technology that disagrees with the campaign register produces POTENTIAL_EXCEPTION.",
-            "An informational record with an approved MARKETING or MIXED label produces POTENTIAL_EXCEPTION. A pending label produces REVIEW_REQUIRED.",
-            "A missing or unrecognized technology produces INSUFFICIENT_DATA. Agreement produces NO_EXCEPTION for the comparison only.",
-            "The Evidence review tab still proposes a purpose label. That suggestion is not a fact until the reviewer approves it.",
+            "Extract a purpose label and a technology label for each record from the message or transcript and the technology evidence.",
+            "Compare those labels with the bank's campaign register (or other source of truth) and flag disagreements as exceptions.",
         ],
         "reviewer_boundary": (
-            "Dialer capability, ATDS questions, and challenging labels against recordings. TCPA-04 still uses the supplied required_consent."
+            "Approve or correct extracted labels before they are relied on. ATDS status and consent validity are outside this test."
         ),
     },
     "TCPA-07": {
         "provision": "47 CFR 64.1200(a)(10)-(11); applicable orders",
         "objective": (
-            "Find approved inbound revocation requests that never became a case, and cases whose recorded scope is narrower than the request."
+            "Extract a revocation label for each inbound message, then match approved revocation signals to recorded cases and flag exceptions."
         ),
-        "applicability": "Inbound requests across bank and vendor channels, after a reviewer approves the revocation label.",
+        "applicability": "Inbound requests across bank and vendor channels.",
         "required_data": [
-            "inbound_messages with an approved revocation_label, revocation_review_status, and revocation_evidence_ref",
-            "revocations (optional inbound_message_id, channels, purposes)",
-            "completeness.inbound_messages",
+            "inbound message text or transcript with caller, recipient, and received time",
+            "the bank's revocation case register / source of truth",
         ],
         "deterministic_steps": [
-            "Treat only review_status approved as a fact. A pending, rejected, or missing label produces REVIEW_REQUIRED.",
-            "Approved NO_REVOCATION produces NO_EXCEPTION. Approved AMBIGUOUS produces REVIEW_REQUIRED.",
-            "Approved REVOCATION or REVOCATION_SIGNAL joins a case by inbound_message_id, or by the same caller and recipient within case_match_window_hours (24).",
-            "No case produces POTENTIAL_EXCEPTION. A case whose channels or purposes are narrower than the approved request produces REVIEW_REQUIRED.",
+            "Extract a revocation label for each inbound message from the message text or transcript.",
+            "Compare approved revocation signals with the bank's case register and flag missing or narrower cases as exceptions.",
         ],
         "reviewer_boundary": (
-            "Approving the label, running controlled test requests, and judging the event-date regime. The model suggestion is not a fact until accepted."
+            "Approve or correct extracted labels before they are relied on. Whether unstructured language is a valid revocation remains with the reviewer."
         ),
     },
     "TCPA-08": {
@@ -209,10 +214,10 @@ PROCEDURE_GUIDANCE = {
             "calendar (date, is_business_day) covering every day after receipt through the applied date or period_end",
         ],
         "deterministic_steps": [
-            "Skip is_fi_exempt requests as NOT_APPLICABLE; TCPA-19 scores those opt-outs.",
-            "Count business days strictly after the receipt date through the applied date in receipt_timezone. The default outer bound is 10 business days.",
-            "A required system updated after that bound produces POTENTIAL_EXCEPTION. A missing update after period_end has passed the bound also produces POTENTIAL_EXCEPTION.",
-            "A missing update still inside the bound produces REVIEW_REQUIRED. A calendar gap produces INSUFFICIENT_DATA. Within the bound produces NO_EXCEPTION. The bound is not permission to keep calling.",
+            "Set financial-institution exempt opt-outs aside; those are tested under TCPA-19.",
+            "Count business days from receipt to update in each required destination system.",
+            "Flag a required system updated after the approved outer bound, or still missing after the period ends past that bound.",
+            "Send missing updates still inside the bound for review. Request a complete business calendar when days cannot be counted.",
         ],
         "reviewer_boundary": (
             "Approving the calendar, the destination list, and whether a delay inside the outer bound was still unreasonable."
@@ -231,10 +236,10 @@ PROCEDURE_GUIDANCE = {
             "migration_logs (count_out, count_in)",
         ],
         "deterministic_steps": [
-            "An ended entry whose reason is existing_customer produces REVIEW_REQUIRED even when an approval reference is present.",
-            "An ended entry with any other missing or unapproved reason produces POTENTIAL_EXCEPTION.",
-            "An open entry, or an entry ended for an approved reason, with no affiliate mapping produces INSUFFICIENT_DATA.",
-            "The same entry with no suppression for the caller or a covered affiliate produces POTENTIAL_EXCEPTION. A migration with count_in below count_out produces POTENTIAL_EXCEPTION.",
+            "Review ended internal do-not-call entries. Send endings that cite an existing-customer reason for review.",
+            "Flag endings with a missing or unapproved reason.",
+            "Request affiliate mapping when an open or properly ended entry has none.",
+            "Flag entries with no suppression for the caller or a covered affiliate. Flag migrations that received fewer records than they sent.",
         ],
         "reviewer_boundary": (
             "Approving end reasons and affiliate scope, and tracing sample requests through storage."
@@ -254,10 +259,10 @@ PROCEDURE_GUIDANCE = {
             "completeness.communications_lookahead",
         ],
         "deterministic_steps": [
-            "Missing lookahead completeness produces INSUFFICIENT_DATA.",
-            "An exempt communication to the same caller and recipient strictly after received_at plus tolerance_seconds (default 0) produces POTENTIAL_EXCEPTION. A message at exactly received_at does not.",
-            "A queue item scheduled after receipt and not cancelled at or before its scheduled time produces POTENTIAL_EXCEPTION.",
-            "A listed vendor with no acknowledgement produces INSUFFICIENT_DATA.",
+            "Confirm coverage of later communications is complete. If not, request the missing evidence.",
+            "Flag an exempt message to the same caller and recipient after the opt-out was received.",
+            "Flag a queued message scheduled after the opt-out and not cancelled in time.",
+            "Request acknowledgement evidence for each listed vendor that has none.",
         ],
         "reviewer_boundary": (
             "Exercising each channel and confirming which messages rely on the exemption. Do not substitute the general processing deadline."
@@ -273,9 +278,9 @@ PROCEDURE_GUIDANCE = {
             "message_variants.disclosure_review_status",
         ],
         "deterministic_steps": [
-            "A missing displayed number, callback number, variant, or contact time produces INSUFFICIENT_DATA.",
-            "A number that is not registered to the caller at the contact time produces POTENTIAL_EXCEPTION. valid_to is exclusive.",
-            "A variant whose disclosure review is not approved produces REVIEW_REQUIRED when both numbers match.",
+            "Confirm the displayed number, callback number, message variant, and contact time are present. If not, request the missing evidence.",
+            "Flag a number that was not registered to the caller at the contact time.",
+            "When both numbers match, send variants whose disclosure review is not approved for further review.",
         ],
         "reviewer_boundary": "Judging what the recipient actually heard, and calling the callback number back.",
     },
@@ -289,9 +294,9 @@ PROCEDURE_GUIDANCE = {
             "campaigns.prerecorded and opt_out_review_status",
         ],
         "deterministic_steps": [
-            "No suppression for the same caller and recipient starting within max_suppression_delay_seconds (60) produces POTENTIAL_EXCEPTION.",
-            "A call not ended within max_termination_seconds (5) produces POTENTIAL_EXCEPTION.",
-            "A prerecorded campaign whose opt-out review is not approved produces REVIEW_REQUIRED when timing otherwise passes.",
+            "Flag an opt-out keypress with no matching suppression started within the approved delay.",
+            "Flag a call that did not end within the approved termination window.",
+            "When timing otherwise passes, send prerecorded campaigns whose opt-out review is not approved for further review.",
         ],
         "reviewer_boundary": (
             "Placing functional test calls on live and voicemail paths. The 5-second and 60-second values are engagement parameters, not a statutory grace period."
@@ -306,10 +311,10 @@ PROCEDURE_GUIDANCE = {
             "answer_events (answer_type, greeting_end_at, agent_connect_at, fallback_message_played)",
         ],
         "deterministic_steps": [
-            "A live answer with no agent connection within 2 seconds of the greeting is abandoned. A connection at exactly 2.000 seconds is not.",
-            "The denominator is live answers only. A rate above 3% produces POTENTIAL_EXCEPTION. A rate of exactly 3% does not.",
-            "An abandoned call without a fallback message produces POTENTIAL_EXCEPTION even when the rate is within 3%.",
-            "Any missing greeting or classification timestamp produces INSUFFICIENT_DATA for that campaign. A rate within 0.5 points of 3% is stated in the reason.",
+            "Treat a live answer with no agent connection within two seconds of the greeting as abandoned.",
+            "Compute the abandonment rate from live answers only. Flag a rate above three percent. Exactly three percent is not an exception.",
+            "Flag an abandoned call with no fallback message, even when the rate is within three percent.",
+            "Request missing greeting or classification times. Note rates within half a point of three percent for the reviewer.",
         ],
         "reviewer_boundary": "Validating live-answer classification and the campaign boundary. The near-threshold note is not an exception.",
     },
@@ -322,9 +327,9 @@ PROCEDURE_GUIDANCE = {
             "business_line_groups (group_id, line_token)",
         ],
         "deterministic_steps": [
-            "An unanswered call disconnected before 15 seconds produces POTENTIAL_EXCEPTION. A duration of exactly 15.000 seconds does not.",
-            "Two or more overlapping attempts to lines in one business group produce POTENTIAL_EXCEPTION on each overlapping attempt. Adjacent intervals, where one ends as the next starts, do not overlap.",
-            "A missing ring start, disconnect, or answered flag produces INSUFFICIENT_DATA.",
+            "Flag an unanswered call that disconnected before fifteen seconds. Exactly fifteen seconds is not an exception.",
+            "Flag overlapping dial attempts to lines in the same business group. Adjacent intervals that only touch at an endpoint do not overlap.",
+            "Request missing ring start, disconnect, or answered evidence.",
         ],
         "reviewer_boundary": (
             "Reperforming identified failures. The pack records a 4-ring minimum, and this telemetry does not count rings."
@@ -340,9 +345,9 @@ PROCEDURE_GUIDANCE = {
             "campaigns.opt_out_review_status when the register requires an opt-out mechanism",
         ],
         "deterministic_steps": [
-            "A claimed exemption that is missing from the register, or whose row has no approval reference, produces POTENTIAL_EXCEPTION.",
-            "A rolling count above that row's max_count produces POTENTIAL_EXCEPTION. A count equal to the maximum does not.",
-            "A required opt-out mechanism whose campaign review is not approved produces REVIEW_REQUIRED when the count is within the limit.",
+            "Flag a claimed residential exemption that is missing from the approved register or has no approval reference.",
+            "Flag a rolling count above the register limit. A count equal to the limit is not an exception.",
+            "When the count is within the limit, send required opt-out mechanisms whose campaign review is not approved for further review.",
         ],
         "reviewer_boundary": "Approving each register row and its conditions. Later opt-out contacts stay with TCPA-09.",
     },
@@ -356,9 +361,9 @@ PROCEDURE_GUIDANCE = {
             "communications.purpose_label and purpose_review_status",
         ],
         "deterministic_steps": [
-            "No linked qualifying event, an event after the message, an unlisted event type, an unlisted number source, a charge to the recipient, or an approved MARKETING or MIXED purpose produces POTENTIAL_EXCEPTION.",
-            "A pending purpose label produces REVIEW_REQUIRED when the other gates pass.",
-            "A missing gate produces INSUFFICIENT_DATA. All gates passing produces NO_EXCEPTION for the mechanical screen only.",
+            "Flag a claimed financial-institution exemption that fails a mechanical eligibility gate, such as no qualifying event, a late event, an unlisted event type or number source, a charge to the recipient, or an approved marketing or mixed purpose.",
+            "When the other gates pass, send pending purpose labels for review.",
+            "Request missing gate evidence. Clear messages that pass every mechanical gate; judgment on whether the exemption applies remains with the reviewer.",
         ],
         "reviewer_boundary": "Whether the exemption actually applies. The number-source list changes on November 25, 2026, which is outside this pack.",
     },
@@ -371,9 +376,9 @@ PROCEDURE_GUIDANCE = {
             "extract_window plus lookback or lookahead completeness when the window crosses the period",
         ],
         "deterministic_steps": [
-            "More than 3 exempt messages in the 3-day window produces POTENTIAL_EXCEPTION. Exactly 3 does not.",
-            "The pack measures the window from the event start. A message at exactly 3 days after the start is outside the window.",
-            "A reused event ID, a split event, or a window that crosses the extract period without lookback or lookahead completeness produces REVIEW_REQUIRED.",
+            "Flag more than three exempt messages for the same account and event inside the three-day window. Exactly three is not an exception.",
+            "Measure the window from the event start. A message exactly three days after the start is outside the window.",
+            "Send reused or split events, and windows that cross the extract without complete lookback or lookahead, for review.",
         ],
         "reviewer_boundary": "Validating account and event linkage, and choosing event-start versus first-message measurement.",
     },
@@ -387,9 +392,10 @@ PROCEDURE_GUIDANCE = {
             "complaints with category wrong_party when that corroboration is available",
         ],
         "deterministic_steps": [
-            "A yes response on the latest query before the contact produces POTENTIAL_EXCEPTION.",
-            "no_data, no prior query, a missing consent date, or an input date later than the consent date produces REVIEW_REQUIRED.",
-            "A no response produces NO_EXCEPTION for that one safe-harbor element. A linked wrong-party complaint changes that result to REVIEW_REQUIRED.",
+            "Read the latest reassigned-number query before each consent-dependent contact.",
+            "Flag a query that answered yes.",
+            "Send no-data responses, missing queries, missing consent dates, or input dates after the consent date for review.",
+            "Clear a no response for that safe-harbor element, unless a linked wrong-party complaint requires review.",
         ],
         "reviewer_boundary": "The rest of the safe-harbor file. A query is not a universal pre-call mandate, and a no response is not a compliance opinion.",
     },
@@ -403,9 +409,10 @@ PROCEDURE_GUIDANCE = {
             "signature_logs (consent_id, signed_at) for written consent",
         ],
         "deterministic_steps": [
-            "Written consent with no signature log, a signature after valid_from, or a form version that is not effective at valid_from produces POTENTIAL_EXCEPTION.",
-            "A signature at the valid_from instant is on time. The form's effective_to date is exclusive.",
-            "A form whose disclosure review is not approved produces REVIEW_REQUIRED when the linkage itself is intact.",
+            "Link each consent to the form version cited on the record.",
+            "Flag written consent with no signature log, a signature after the consent start, or a form that was not in force when the consent started.",
+            "Treat a signature at the consent start time as timely.",
+            "When the linkage itself is intact, send forms whose disclosure review is not approved for further review.",
         ],
         "reviewer_boundary": "Meaning, conspicuousness, and authenticity. Clause location is not a legal conclusion.",
     },
@@ -420,9 +427,10 @@ PROCEDURE_GUIDANCE = {
             "affiliate_mapping when the seller is not the caller",
         ],
         "deterministic_steps": [
-            "A lead consent with no artifact, a capture after batch receipt, or a claimed count that differs from the bank records produces POTENTIAL_EXCEPTION.",
-            "A capture at the same instant as batch receipt is on time. A count equal to the claim is not an exception.",
-            "A seller that is not the caller and is not on the affiliate map produces REVIEW_REQUIRED.",
+            "Trace each lead-sourced consent to a capture artifact and seller.",
+            "Flag a lead consent with no artifact, a capture after the batch was received, or a vendor count that does not match the bank file.",
+            "Treat a capture at the same time as batch receipt as timely.",
+            "Send sellers who are not the caller and not on the affiliate map for review.",
         ],
         "reviewer_boundary": "Permission review under the operative rule. Do not apply the vacated one-to-one amendment.",
     },
@@ -436,9 +444,9 @@ PROCEDURE_GUIDANCE = {
             "suppressions whose channels include fax",
         ],
         "deterministic_steps": [
-            "An advertisement with no approved permission at send time, or a send during a fax opt-out, produces POTENTIAL_EXCEPTION.",
-            "A pending permission, or a notice that is not approved, produces REVIEW_REQUIRED when no harder exception is present.",
-            "fax_scope no, or is_advertisement false, produces NOT_APPLICABLE. A blank advertisement flag produces INSUFFICIENT_DATA.",
+            "Flag a fax advertisement sent without approved permission, or sent during a fax opt-out.",
+            "When no harder exception is present, send pending permission or unapproved notice review for further review.",
+            "Treat non-advertising fax, or fax marked out of scope, as not applicable. Request evidence when the advertisement flag is blank.",
         ],
         "reviewer_boundary": "Whether fax advertising is in the engagement, and what the notice image actually says.",
     },
@@ -453,9 +461,9 @@ PROCEDURE_GUIDANCE = {
             "suppressions.valid_from for each propagated suppression",
         ],
         "deterministic_steps": [
-            "A vendor on a communication who is missing from the inventory produces POTENTIAL_EXCEPTION.",
-            "An in-scope vendor with no communications in the export produces REVIEW_REQUIRED.",
-            "An acknowledgement after the suppression valid_from produces POTENTIAL_EXCEPTION and names the suppressions. An acknowledgement at valid_from is on time.",
+            "Flag a vendor on a communication who is missing from the inventory.",
+            "Send in-scope vendors with no communications in the export for review.",
+            "Flag a suppression acknowledgement received after the suppression became effective. An acknowledgement at the effective time is timely.",
         ],
         "reviewer_boundary": "Challenging vendor report exclusions and reperforming the control.",
     },
@@ -469,9 +477,9 @@ PROCEDURE_GUIDANCE = {
             "results of the mapped tests from the same run",
         ],
         "deterministic_steps": [
-            "An unlinked complaint produces INSUFFICIENT_DATA.",
-            "If any mapped test flagged the communication, the complaint result is NO_EXCEPTION because an existing result already corroborates it.",
-            "If every mapped test returned no exception, the result is REVIEW_REQUIRED as a possible false negative. A mapped test that did not run stays in review.",
+            "Request a communication link for any complaint that has none.",
+            "If a mapped test already flagged the communication, treat the complaint as corroborated.",
+            "If every mapped test cleared the communication, send the complaint for review as a possible miss. Keep unrun mapped tests in review.",
         ],
         "reviewer_boundary": "Root cause, changes to the category map, and remediation retesting.",
     },
@@ -484,28 +492,28 @@ PROCEDURE_GUIDANCE = {
             "retention_schedule (record_type, min_retention_days)",
         ],
         "deterministic_steps": [
-            "A hash mismatch, or deletion before the created date plus the minimum retention days, produces POTENTIAL_EXCEPTION. Deletion on the deadline date does not.",
-            "A cited evidence reference that is absent from the index produces INSUFFICIENT_DATA.",
-            "A record type with no schedule produces REVIEW_REQUIRED. A missing hash produces INSUFFICIENT_DATA.",
+            "Flag a hash mismatch, or deletion before the minimum retention period ended. Deletion on the deadline date is not an exception.",
+            "Request index evidence for any cited artifact that is missing from the index.",
+            "Send record types with no retention schedule for review. Request missing hashes.",
         ],
         "reviewer_boundary": "Access-control testing and which retention obligation applies. The engine does not read the file path.",
     },
     "TCPA-01": {
         "provision": "47 USC 227; 47 CFR 64.1200(a), (c), (e), (f)",
-        "objective": "Show where scope is still undecided before an analytical disposition is treated as in scope.",
-        "applicability": "Every procedure, caller, affiliate, vendor, product, and campaign in the engagement.",
+        "objective": "Confirm what is in scope for this engagement, and flag anything still undecided, before test results are relied on.",
+        "applicability": "All procedures, callers, affiliates, vendors, products, and campaigns in the engagement.",
         "required_data": [
-            "legal entity, affiliate, vendor, product, and campaign inventories",
-            "an evidenced yes, no, or unknown applicability decision for each procedure",
+            "inventories of legal entities, affiliates, vendors, products, and campaigns",
+            "a documented in-scope, out-of-scope, or undetermined decision for each procedure",
             "the rationale for each exemption and each exclusion",
         ],
         "deterministic_steps": [
-            "Map each caller ID to a legal entity. A caller with no mapping stays unresolved.",
-            "For every procedure, count communications with an evidenced yes, an evidenced no, and unknown or blank applicability.",
-            "Do not treat a procedure as scoped when it has zero evidenced yes or no decisions. Unknown is not a no.",
-            "Record why fax, a business line, or a vendor is in or out. An automated-dialer label or a customer relationship does not decide applicability.",
+            "Identify the legal entities, affiliates, vendors, products, and campaigns under review. Link each outbound caller to a legal entity. Leave unmapped callers as open items.",
+            "For each procedure, record whether communications are in scope, out of scope, or undetermined.",
+            "Do not treat a procedure as covered when no in-scope or out-of-scope decisions have been documented. Undetermined is not out of scope.",
+            "Document why fax, a business line, or a vendor is included or excluded. Dialer settings and an existing customer relationship are not enough to decide scope.",
         ],
-        "reviewer_boundary": "Counsel approves the scope memo. This procedure has no executor and issues no disposition.",
+        "reviewer_boundary": "Legal counsel approves the scope memorandum. This is a manual procedure; the system does not issue a result.",
     },
     "TCPA-24": {
         "provision": "47 CFR 64.1200(c)(2)(i), (d)(1)-(2)",
@@ -534,7 +542,7 @@ PROCEDURE_GUIDANCE = {
             "counsel's decision for each gap",
         ],
         "deterministic_steps": [
-            "Compare the engagement period with the pack window, 2026-01-06 through 2026-11-24. A period that includes 2026-11-25 or later needs a new pack before execution.",
+            "Compare the engagement period with the pack window, 6 January through 24 November 2026. A period that includes 25 November 2026 or later needs a new pack before execution.",
             "List each segment's jurisdiction. State law, the FTC TSR, FDCPA, Regulation F, and international rules have no overlay in this pack.",
             "Record counsel's decision for each gap. Do not apply a federal screen as if it were the state rule.",
             "Approve the replacement pack and its boundary tests before running changed requirements.",
@@ -551,7 +559,7 @@ PROCEDURE_GUIDANCE = {
             "management response, owner, and target date after the facts are validated",
         ],
         "deterministic_steps": [
-            "Tie every POTENTIAL_EXCEPTION and REVIEW_REQUIRED result to a reviewer decision. A missing decision keeps the export in draft.",
+            "Tie every potential exception and review-required result to a reviewer decision. A missing decision keeps the export in draft.",
             "Reconcile finding counts to the result population. Exception counts are not damages and are not a legal-violation rate.",
             "Record impact, root cause, owner, and target date only after the facts and applicability are validated.",
             "Obtain independent review and a management response, then schedule remediation testing.",
@@ -559,6 +567,15 @@ PROCEDURE_GUIDANCE = {
         "reviewer_boundary": "The audit conclusion. An analytical result remains an evidence lead. This procedure issues no disposition.",
     },
 }
+
+for _test_id, _guidance in PROCEDURE_GUIDANCE.items():
+    _guidance["method"] = AUDITOR_METHODS.get(_test_id, "Analytics")
+
+
+def auditor_method(test_id: str) -> str:
+    """Return the auditor-facing method label for a procedure."""
+    return PROCEDURE_GUIDANCE[test_id]["method"]
+
 
 def _manual(unit):
     return {
@@ -759,9 +776,9 @@ PROCEDURE_SPECS = {
             ("channel", "Channel (required)", True),
             ("received_at", "Received at ISO-8601 (required)", True),
             ("evidence_ref", "Message evidence reference (optional)", False),
-            ("revocation_label", "Approved label: REVOCATION, NO_REVOCATION, AMBIGUOUS (required)", True),
-            ("revocation_review_status", "Review status: approved/pending/rejected (required)", True),
-            ("revocation_evidence_ref", "Review evidence reference (required)", True),
+            ("revocation_label", "Reviewed label (optional; filled in Step 1)", False),
+            ("revocation_review_status", "Review status (optional; filled in Step 1)", False),
+            ("revocation_evidence_ref", "Review evidence reference (optional)", False),
             ("revocation_scope", "Purpose scope, or blank (optional)", False),
             ("requested_channels", "Requested channels, semicolon-separated (optional)", False),
         ],
@@ -1693,36 +1710,55 @@ SINGLE_SAMPLES = {
     ],
     "TCPA-07": [
         {
-            "name": "Recognized revocation",
+            "name": "STOP matched to a recorded case",
             "primary_rows": [
                 {
-                    "id": "IN-OK",
+                    "id": "STOP-OK",
                     "caller_id": "BANK-A",
-                    "recipient_id": "CUST-1",
+                    "recipient_id": "CUST-201",
                     "channel": "sms",
-                    "received_at": "2026-10-01T12:00:00Z",
-                    "evidence_ref": "msg://IN-OK",
+                    "received_at": "2026-10-01T12:05:00-05:00",
+                    "evidence_ref": "msg://stop-ok",
                     "revocation_label": "REVOCATION",
                     "revocation_review_status": "approved",
-                    "revocation_evidence_ref": "review://IN-OK",
+                    "revocation_evidence_ref": "review://stop-ok",
                     "revocation_scope": "marketing",
-                    "requested_channels": "voice",
+                    "requested_channels": "voice;sms",
                 }
             ],
             "supporting_rows": [
                 {
-                    "id": "R-OK",
+                    "id": "R-STOP-OK",
                     "caller_id": "BANK-A",
-                    "recipient_id": "CUST-1",
-                    "received_at": "2026-10-01T12:00:00Z",
-                    "inbound_message_id": "IN-OK",
+                    "recipient_id": "CUST-201",
+                    "received_at": "2026-10-01T12:06:00-05:00",
+                    "inbound_message_id": "STOP-OK",
                     "channels": "voice;sms",
                     "purposes": "marketing",
                     "is_fi_exempt": "false",
-                    "evidence_ref": "case://ok",
+                    "evidence_ref": "case://stop-ok",
                 }
             ],
-        }
+        },
+        {
+            "name": "STOP with no recorded case",
+            "primary_rows": [
+                {
+                    "id": "STOP-MISS",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-202",
+                    "channel": "sms",
+                    "received_at": "2026-10-01T12:10:00-05:00",
+                    "evidence_ref": "msg://stop-miss",
+                    "revocation_label": "REVOCATION",
+                    "revocation_review_status": "approved",
+                    "revocation_evidence_ref": "review://stop-miss",
+                    "revocation_scope": "marketing",
+                    "requested_channels": "sms",
+                }
+            ],
+            "supporting_rows": [],
+        },
     ],
     "TCPA-08": [
         {
@@ -2166,35 +2202,65 @@ SINGLE_SAMPLES = {
     ],
     "TCPA-03": [
         {
-            "name": "Recorded purpose and technology match the campaign",
+            "name": "Balance alert matches the alert campaign",
             "primary_rows": [
                 {
-                    "id": "M-1",
+                    "id": "ALERT-OK",
                     "caller_id": "BANK-A",
-                    "recipient_id": "CUST-1",
-                    "channel": "voice",
+                    "recipient_id": "CUST-101",
+                    "channel": "sms",
                     "purpose": "servicing",
-                    "occurred_at": "2026-10-15T15:00:00Z",
+                    "occurred_at": "2026-10-15T14:05:00-05:00",
                     "technology": "live",
-                    "campaign_id": "CAMP-1",
+                    "campaign_id": "CAMP-ALERT",
                     "purpose_label": "INFORMATIONAL",
                     "purpose_review_status": "approved",
-                    "evidence_ref": "msg://1",
+                    "evidence_ref": "msg://alert-ok",
                 }
             ],
             "supporting_rows": [
                 {
-                    "id": "CAMP-1",
+                    "id": "CAMP-ALERT",
                     "caller_id": "BANK-A",
                     "is_telemarketing": "false",
                     "predictive_dialer": "false",
                     "prerecorded": "false",
                     "registered_purpose": "servicing",
                     "registered_technology": "live",
-                    "evidence_ref": "camp://1",
+                    "evidence_ref": "camp://alert",
                 }
             ],
-        }
+        },
+        {
+            "name": "Promotional text recorded as servicing",
+            "primary_rows": [
+                {
+                    "id": "ALERT-MKT",
+                    "caller_id": "BANK-A",
+                    "recipient_id": "CUST-103",
+                    "channel": "sms",
+                    "purpose": "servicing",
+                    "occurred_at": "2026-10-15T14:20:00-05:00",
+                    "technology": "live",
+                    "campaign_id": "CAMP-ALERT",
+                    "purpose_label": "MARKETING",
+                    "purpose_review_status": "approved",
+                    "evidence_ref": "msg://alert-mkt",
+                }
+            ],
+            "supporting_rows": [
+                {
+                    "id": "CAMP-ALERT",
+                    "caller_id": "BANK-A",
+                    "is_telemarketing": "false",
+                    "predictive_dialer": "false",
+                    "prerecorded": "false",
+                    "registered_purpose": "servicing",
+                    "registered_technology": "live",
+                    "evidence_ref": "camp://alert",
+                }
+            ],
+        },
     ],
     "TCPA-05": [
         {
