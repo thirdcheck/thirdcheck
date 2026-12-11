@@ -18,6 +18,7 @@ from procedure_runner import (
 )
 from engagement_ui import (configure_storage, home_required, render_engagement_home,
                            render_storage_sidebar, persist_engagement, render_save_status, rerun)
+from scoping import default_scope_assessment, procedure_phase, scope_decision_for
 from test_design_view import method_label, render_test_design
 from regaudit import load_catalog
 from regaudit.planning import citations, potential_sources
@@ -107,6 +108,7 @@ DEFAULTS = {
     "archived_work": [],
     "engagement": {"name": "TCPA audit", "organization": "", "reviewer": "",
                    "start": date(2026, 10, 1), "end": date(2026, 10, 31)},
+    "scope_assessment": default_scope_assessment(),
     "slm_reviews": [], "slm_task_id": "TCPA-07", "combined_pipeline": {}, "proc_single_results": {}, "proc_batch_results": {},
 }
 for key, value in DEFAULTS.items():
@@ -300,25 +302,43 @@ def render_csv_procedure(proc_id):
             key=f"proc_extra_{proc_id}_{file_spec['table']}",
         )
     apply_scope = False
-    scope_ref = "workpaper://batch-scope"
+    scope_ref = ""
     if spec.get("unit") == "communication":
-        s1, s2 = st.columns([1.3, 1])
-        scope_mode = s1.radio(
-            "Applicability for uploaded rows",
-            [
-                "Apply 'yes' to all uploaded rows with scope ref",
-                "Map applicability columns from the file (blank = review needed)",
-            ],
-            horizontal=True,
-            key=f"proc_scope_mode_{proc_id}",
-        )
-        apply_scope = scope_mode.startswith("Apply")
-        if apply_scope:
-            scope_ref = s2.text_input(
-                "Scope evidence reference",
-                value="workpaper://batch-scope",
-                key=f"proc_scope_ref_{proc_id}",
+        decision = scope_decision_for(ss.get("scope_assessment"), proc_id)
+        if decision["can_inherit"]:
+            st.info(
+                f"TCPA-01 scope approved ({decision['approval_ref']}): **{proc_id}** is marked **Include**. "
+                "You may inherit this engagement-level scope decision or map row-level applicability columns from the file."
             )
+            scope_mode = st.radio(
+                "Applicability for uploaded rows",
+                [
+                    f"Inherit approved TCPA-01 scope ({decision['approval_ref']})",
+                    "Map applicability columns from the file (unresolved rows → review needed)",
+                ],
+                horizontal=True,
+                key=f"proc_scope_mode_{proc_id}",
+            )
+            if scope_mode.startswith("Inherit"):
+                apply_scope = True
+                scope_ref = decision["approval_ref"]
+        else:
+            if not decision["approved"]:
+                reason_msg = "TCPA-01 scope has not been approved with a legal/compliance reference in Audit Planning."
+            elif decision["status"] == "Review needed":
+                reason_msg = f"TCPA-01 marked **{proc_id}** as **Review needed** ({decision['reason']})."
+            elif decision["status"] == "Exclude":
+                reason_msg = f"TCPA-01 marked **{proc_id}** as **Exclude** ({decision['reason']})."
+            else:
+                reason_msg = f"No approved TCPA-01 scope decision was found for **{proc_id}**."
+            st.warning(
+                f"{reason_msg} Uploaded rows will **not** default to 'yes'; map applicability columns from the file "
+                "(unresolved rows are routed to **Auditor review needed**), or approve TCPA-01 in Audit Planning."
+            )
+            if st.button("Open TCPA-01 scoping in Audit Planning", key=f"open_scope_{proc_id}"):
+                ss.nav = "Audit Planning"
+                ss.planning_view = "scope"
+                rerun()
     ptz_batch, win_from_batch, win_through_batch = "UTC", None, None
     if proc_id == "TCPA-02":
         p1, p2, p3 = st.columns(3)
@@ -935,20 +955,30 @@ def review(test_id):
 
 
 def render_test():
-    if not ss.selected_tests:
-        st.info("Add a test to your audit plan first.")
-        st.button("Open audit planning", on_click=navigate, args=("Audit Planning",))
+    fieldwork_tests = [k for k in ss.selected_tests if k != "TCPA-01"]
+    if not fieldwork_tests:
+        st.info("TCPA-01 is performed in Audit Planning. Select or recommend tests in Audit Planning to begin Fieldwork.")
+        if st.button("Open Audit Planning"):
+            ss.nav = "Audit Planning"
+            ss.planning_view = "scope"
+            rerun()
         return
-    if ss.active_test not in ss.selected_tests:
-        ss.active_test = ss.selected_tests[0]
+    if ss.active_test not in fieldwork_tests:
+        ss.active_test = fieldwork_tests[0]
     st.markdown('<div class="eyebrow">FIELDWORK</div>', unsafe_allow_html=True)
-    test_id = st.selectbox("Current test", ss.selected_tests, format_func=lambda k: f"{k} · {TESTS[k]['title']}", key="active_test", on_change=change_test)
+    test_id = st.selectbox(
+        "Current test",
+        fieldwork_tests,
+        format_func=lambda k: f"{k} · {procedure_phase(k)} · {TESTS[k]['title']}",
+        key="active_test",
+        on_change=change_test,
+    )
     st.title(TESTS[test_id]["title"])
     method = auditor_method(test_id) if test_id in PROCEDURE_GUIDANCE else (
         "Manual" if test_id in MANUAL else "Analytics"
     )
     st.caption(
-        f"{test_id}  ·  {method}  ·  {test_status(test_id)}  ·  "
+        f"{test_id}  ·  {procedure_phase(test_id)}  ·  {method}  ·  {test_status(test_id)}  ·  "
         f"{'Auditor-led review' if test_id in MANUAL else 'Analytical check with auditor review'}"
     )
     stages = ["Understand", "Execute Test", "Review"]
@@ -975,7 +1005,8 @@ def render_workpapers():
              "Conclusion": ss.conclusions.get(k, {}).get("disposition", "Not recorded")} for k in keys]
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     payload = engagement_zip(ss.engagement, keys, TESTS, ss.runs, ss.conclusions, ss.result_reviews, ss.test_notes,
-                             history=ss.procedure_history, archived=ss.archived_work)
+                             history=ss.procedure_history, archived=ss.archived_work,
+                             scope_assessment=ss.get("scope_assessment"))
     st.download_button("Download engagement workpapers", payload, "regaudit-engagement-workpapers.zip", "application/zip", type="primary")
     if ss.procedure_history or ss.archived_work:
         with st.expander("Procedure revisions and superseded work"):

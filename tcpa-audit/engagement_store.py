@@ -18,6 +18,7 @@ STATE_KEYS = (
     "custom_tests", "test_overrides", "test_versions", "procedure_history", "archived_work",
     "slm_reviews", "slm_task_id", "slm_analysis", "slm_analyzed_text", "slm_batch_results",
     "planning_view", "engagement_step", "engagement_saved", "engagement_draft", "planning_action",
+    "scope_assessment",
 )
 
 

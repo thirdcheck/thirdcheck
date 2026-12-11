@@ -44,7 +44,7 @@ def invalidate_test(test_id, state):
         state.setdefault(name, {}).pop(test_id, None)
 
 
-def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, notes, history=None, archived=None):
+def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, notes, history=None, archived=None, scope_assessment=None):
     """Export all tests without losing earlier runs when another test is opened."""
     buffer = io.BytesIO()
     plan = [{"test_id": key, "title": tests[key]["title"],
@@ -65,6 +65,7 @@ def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, note
             for key in selected]
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("engagement.json", json.dumps(engagement, indent=2, default=str))
+        archive.writestr("scope-assessment.json", json.dumps(scope_assessment or {}, indent=2, default=str))
         archive.writestr("audit-plan.json", json.dumps(plan, indent=2))
         archive.writestr("review-notes.json", json.dumps(conclusions, indent=2))
         archive.writestr("procedure-history.json", json.dumps(history or [], indent=2, default=str))

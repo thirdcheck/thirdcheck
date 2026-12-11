@@ -500,20 +500,18 @@ PROCEDURE_GUIDANCE = {
     },
     "TCPA-01": {
         "provision": "47 USC 227; 47 CFR 64.1200(a), (c), (e), (f)",
-        "objective": "Confirm what is in scope for this engagement, and flag anything still undecided, before test results are relied on.",
-        "applicability": "All procedures, callers, affiliates, vendors, products, and campaigns in the engagement.",
+        "objective": "Identify which communications and business activities are subject to TCPA testing.",
+        "applicability": "All business units, vendors, channels, purposes, and technologies under review in the engagement.",
         "required_data": [
-            "inventories of legal entities, affiliates, vendors, products, and campaigns",
-            "a documented in-scope, out-of-scope, or undetermined decision for each procedure",
-            "the rationale for each exemption and each exclusion",
+            "campaign inventory",
+            "applicable compliance or legal guidance",
         ],
         "deterministic_steps": [
-            "Identify the legal entities, affiliates, vendors, products, and campaigns under review. Link each outbound caller to a legal entity. Leave unmapped callers as open items.",
-            "For each procedure, record whether communications are in scope, out of scope, or undetermined.",
-            "Do not treat a procedure as covered when no in-scope or out-of-scope decisions have been documented. Undetermined is not out of scope.",
-            "Document why fax, a business line, or a vendor is included or excluded. Dialer settings and an existing customer relationship are not enough to decide scope.",
+            "Identify the business units, vendors and communication channels under review.",
+            "Classify communications by purpose and technology.",
+            "Confirm applicable audit procedures and document any exclusions.",
         ],
-        "reviewer_boundary": "Legal counsel approves the scope memorandum. This is a manual procedure; the system does not issue a result.",
+        "reviewer_boundary": "Completed in Audit Planning. Engagement-level legal or compliance sign-off is required before subsequent tests inherit scope decisions; uncertain applicability remains flagged for review.",
     },
     "TCPA-24": {
         "provision": "47 CFR 64.1200(c)(2)(i), (d)(1)-(2)",
