@@ -188,7 +188,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_custom_test_can_be_added_and_opened_without_an_executor(self):
         app = self.start()
-        self.click(app, "Select & Edit Tests")
+        self.click(app, "Scope & Test Selection")
         self.click(app, "＋ Add a custom test")
         next(x for x in app.text_input if x.label == "New test title").set_value("Review vendor escalation")
         next(x for x in app.text_area if x.label == "New test objective").set_value("Check documented escalation responsibility.")
@@ -233,8 +233,8 @@ class WorkflowTests(unittest.TestCase):
         next(t for t in app.text_input if t.label == "Lead auditor / reviewer").set_value("Reviewer A")
         self.click(app, "Save engagement & select tests →")
         self.assertTrue(app.session_state["engagement_saved"])
-        self.assertEqual(app.session_state["planning_view"], "tests")
-        self.assertEqual(len([c for c in app.checkbox if c.label == "Include"]), 29)
+        self.assertEqual(app.session_state["planning_view"], "scope")
+        self.assertEqual(len([c for c in app.checkbox if c.label == "Include"]), 28)
         self.assertEqual(app.session_state["selected_tests"], [])
         app.checkbox(key="include_TCPA-09").check().run()
         self.assertEqual(app.session_state["selected_tests"], ["TCPA-09"])
@@ -256,7 +256,7 @@ class WorkflowTests(unittest.TestCase):
     def test_catalog_filters_and_progress_survive_editing_engagement(self):
         app = self.start()
         app.session_state["conclusions"] = {"TCPA-24": {"note": "Evidence review recorded"}}
-        self.click(app, "Select & Edit Tests")
+        self.click(app, "Scope & Test Selection")
         app.text_input(key="catalog_search").set_value("revocation intake").run()
         self.assertEqual(len([c for c in app.checkbox if c.label == "Include"]), 1)
         self.click(app, "Continue to Audit Plan →")
@@ -264,7 +264,7 @@ class WorkflowTests(unittest.TestCase):
         self.click(app, "Edit details")
         self.assertEqual(app.session_state["planning_view"], "engagement")
         self.assertIn("TCPA-24", app.session_state["conclusions"])
-        self.click(app, "Continue to test selection →")
+        self.click(app, "Continue to Scope & Test Selection →")
         self.assertIn("TCPA-24", app.session_state["conclusions"])
 
     def test_fresh_browser_can_resume_uploaded_evidence_and_last_test(self):
@@ -298,7 +298,7 @@ class WorkflowTests(unittest.TestCase):
     def test_custom_test_button_only_appears_during_test_selection(self):
         app = self.start()
         self.assertFalse(any(b.label == "＋ Add a custom test" for b in app.button))
-        self.click(app, "Select & Edit Tests")
+        self.click(app, "Scope & Test Selection")
         self.assertTrue(any(b.label == "＋ Add a custom test" for b in app.button))
         self.click(app, "Continue to Audit Plan →")
         self.assertFalse(any(b.label == "＋ Add a custom test" for b in app.button))

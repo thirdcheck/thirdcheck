@@ -239,6 +239,8 @@ def render_guidance_panel(test_id):
         with st.expander("Regulatory references"):
             for label, url in citations(test):
                 st.markdown(f"[{label}]({url})")
+    if test_id in ss.test_overrides and test_id not in MANUAL:
+        st.info("You tailored this procedure. The analytical check still uses the original pack rules; review your changed criteria manually.")
 
 
 def record_run(proc_id, output, source):
@@ -306,34 +308,35 @@ def render_csv_procedure(proc_id):
     if spec.get("unit") == "communication":
         decision = scope_decision_for(ss.get("scope_assessment"), proc_id)
         if decision["can_inherit"]:
+            doc_note = f" · Supporting doc: {decision['supporting_doc']}" if decision["supporting_doc"] else ""
             st.info(
-                f"TCPA-01 scope approved ({decision['approval_ref']}): **{proc_id}** is marked **Include**. "
-                "You may inherit this engagement-level scope decision or map row-level applicability columns from the file."
+                f"TCPA-01 scope confirmed (`{decision['scope_ref']}`{doc_note}): **{proc_id}** is marked **Include**. "
+                "Inherited scope fills only rows with no row-level decision; explicit row-level exclusions (`no`) and uncertain (`unknown`) values are always preserved."
             )
             scope_mode = st.radio(
                 "Applicability for uploaded rows",
                 [
-                    f"Inherit approved TCPA-01 scope ({decision['approval_ref']})",
-                    "Map applicability columns from the file (unresolved rows → review needed)",
+                    f"Inherit confirmed TCPA-01 scope for blank rows ({decision['scope_ref']})",
+                    "Use file applicability columns only (blank rows → review needed)",
                 ],
                 horizontal=True,
                 key=f"proc_scope_mode_{proc_id}",
             )
             if scope_mode.startswith("Inherit"):
                 apply_scope = True
-                scope_ref = decision["approval_ref"]
+                scope_ref = decision["scope_ref"]
         else:
             if not decision["approved"]:
-                reason_msg = "TCPA-01 scope has not been approved with a legal/compliance reference in Audit Planning."
+                reason_msg = "TCPA-01 scope has not been confirmed in Audit Planning."
             elif decision["status"] == "Review needed":
                 reason_msg = f"TCPA-01 marked **{proc_id}** as **Review needed** ({decision['reason']})."
             elif decision["status"] == "Exclude":
                 reason_msg = f"TCPA-01 marked **{proc_id}** as **Exclude** ({decision['reason']})."
             else:
-                reason_msg = f"No approved TCPA-01 scope decision was found for **{proc_id}**."
+                reason_msg = f"No confirmed TCPA-01 scope decision was found for **{proc_id}**."
             st.warning(
                 f"{reason_msg} Uploaded rows will **not** default to 'yes'; map applicability columns from the file "
-                "(unresolved rows are routed to **Auditor review needed**), or approve TCPA-01 in Audit Planning."
+                "(unresolved rows are routed to **Auditor review needed**), or confirm TCPA-01 in Audit Planning."
             )
             if st.button("Open TCPA-01 scoping in Audit Planning", key=f"open_scope_{proc_id}"):
                 ss.nav = "Audit Planning"
@@ -441,6 +444,21 @@ def render_csv_procedure(proc_id):
         st.info(extra_error)
     ready = prepared_comm is not None and not comm_map_error and not supp_map_error and not extra_error
     if ready:
+        if spec.get("unit") == "communication" and apply_scope:
+            dec_key = f"{proc_id}_decision"
+            row_no = sum(1 for r in prepared_comm if str(r.get(dec_key) or "").strip().lower() == "no")
+            row_uncertain = sum(
+                1 for r in prepared_comm
+                if str(r.get(dec_key) or "").strip().lower() not in {"", "yes", "no"}
+            )
+            row_blank = sum(1 for r in prepared_comm if not str(r.get(dec_key) or "").strip())
+            if row_no or row_uncertain:
+                st.warning(
+                    f"Row-level applicability conflict / override detected: {row_no} row(s) explicitly marked `no` "
+                    f"and {row_uncertain} row(s) marked uncertain (`unknown` / other) will be **preserved** "
+                    f"(not overwritten by engagement scope). Inherited TCPA-01 scope (`{scope_ref}`) applies only "
+                    f"to the {row_blank} row(s) with no row-level decision."
+                )
         st.subheader("3. Preview mapped rows")
         st.dataframe(pd.DataFrame(prepared_comm).head(8), hide_index=True, width="stretch")
         if prepared_supp:

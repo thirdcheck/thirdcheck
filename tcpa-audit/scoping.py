@@ -41,6 +41,7 @@ TECHNOLOGY_OPTIONS = (
     "Predictive dialing",
     "ATDS / automated dialing",
     "Prerecorded / artificial voice",
+    "Unknown",
 )
 
 TRI_STATE_OPTIONS = ("Yes", "No", "Uncertain")
@@ -51,34 +52,66 @@ def procedure_phase(test_id: str) -> str:
     """Return the audit phase for a catalog or custom procedure."""
     if test_id in PHASE_BY_TEST:
         return PHASE_BY_TEST[test_id]
-    if test_id.startswith("TCPA-"):
-        return "Control Testing"
     return "Control Testing"
 
 
 def default_scope_assessment() -> dict:
-    """Initial empty state for the TCPA-01 scoping questionnaire."""
+    """Start blank so the auditor enters engagement-specific facts instead of demo assumptions."""
     return {
         "answers": {
-            "business_units": ["Consumer Banking", "Credit Cards"],
+            "business_units": [],
             "other_business_units": "",
-            "channels": ["Voice", "SMS"],
-            "purposes": ["Marketing", "Servicing", "Fraud alerts"],
-            "technologies": [
-                "Manual dialing",
-                "Predictive dialing",
-                "Prerecorded / artificial voice",
-            ],
-            "vendors_involved": "Yes",
-            "exemptions_claimed": "Yes",
-            "approval_ref": "",
+            "channels": [],
+            "purposes": [],
+            "technologies": [],
+            "vendors_involved": "Uncertain",
+            "exemptions_claimed": "Uncertain",
+            "supporting_doc": "",
             "exclusions_notes": "",
         },
         "recommendations": {},
         "approved": False,
-        "approved_at": "",
-        "approved_by": "",
+        "version": 0,
+        "scope_ref": "",
+        "confirmed_at": "",
+        "confirmed_by": "",
+        "history": [],
     }
+
+
+def demo_scope_answers() -> dict:
+    """Sample bank scope answers for trying out the scoping workflow."""
+    return {
+        "business_units": ["Consumer Banking", "Credit Cards"],
+        "other_business_units": "",
+        "channels": ["Voice", "SMS"],
+        "purposes": ["Marketing", "Servicing", "Fraud alerts"],
+        "technologies": [
+            "Manual dialing",
+            "Predictive dialing",
+            "Prerecorded / artificial voice",
+        ],
+        "vendors_involved": "Yes",
+        "exemptions_claimed": "Yes",
+        "supporting_doc": "Legal memo #2026-014",
+        "exclusions_notes": "Fax advertising is not used by Consumer Banking or Credit Cards.",
+    }
+
+
+def validate_scope_answers(answers: dict) -> list[str]:
+    """Return a list of missing required scoping fields."""
+    missing: list[str] = []
+    units = answers.get("business_units") or []
+    other_units = (answers.get("other_business_units") or "").strip()
+    if not units and not other_units:
+        missing.append("Business units")
+    if not (answers.get("channels") or []):
+        missing.append("Communication channels")
+    if not (answers.get("purposes") or []):
+        missing.append("Communication purpose")
+    if not (answers.get("technologies") or []):
+        missing.append("Technology used (select at least one or choose Unknown)")
+    return missing
 
 
 def _rec(test_id: str, status: str, reason: str) -> dict:
@@ -106,6 +139,7 @@ def recommend_tests(answers: dict) -> dict[str, dict]:
     has_marketing = "Marketing" in purposes
     has_fraud = "Fraud alerts" in purposes
 
+    tech_unknown = "Unknown" in technologies
     has_predictive = "Predictive dialing" in technologies
     has_atds = "ATDS / automated dialing" in technologies
     has_prerecorded = "Prerecorded / artificial voice" in technologies
@@ -145,12 +179,12 @@ def recommend_tests(answers: dict) -> dict[str, dict]:
     )
     recs["TCPA-05"] = _rec(
         "TCPA-05",
-        "Include" if has_marketing else ("Review needed" if has_automated_tech else "Exclude"),
+        "Include" if has_marketing else ("Review needed" if (has_automated_tech or tech_unknown) else "Exclude"),
         "Marketing activity — written consent disclosures and signatures"
         if has_marketing
         else (
-            "Automated technology used — confirm whether written consent applies"
-            if has_automated_tech
+            "Technology used is automated or unknown — confirm whether written consent applies"
+            if (has_automated_tech or tech_unknown)
             else "No marketing or automated consent disclosures indicated"
         ),
     )
@@ -238,7 +272,7 @@ def recommend_tests(answers: dict) -> dict[str, dict]:
     )
     recs["TCPA-15"] = _rec(
         "TCPA-15",
-        "Include" if (has_voice and has_prerecorded) else ("Review needed" if has_voice else "Exclude"),
+        "Include" if (has_voice and has_prerecorded) else ("Review needed" if (has_voice and tech_unknown) or has_voice else "Exclude"),
         "Prerecorded voice interactive opt-out mechanism"
         if (has_voice and has_prerecorded)
         else (
@@ -292,12 +326,12 @@ def recommend_tests(answers: dict) -> dict[str, dict]:
     )
     recs["TCPA-21"] = _rec(
         "TCPA-21",
-        "Include" if (has_voice and has_predictive) else ("Review needed" if (has_voice and has_atds) else "Exclude"),
+        "Include" if (has_voice and has_predictive) else ("Review needed" if (has_voice and (has_atds or tech_unknown)) else "Exclude"),
         "Predictive dialing used — abandonment and latency"
         if (has_voice and has_predictive)
         else (
-            "Automated voice dialing — confirm whether predictive dialing is used"
-            if (has_voice and has_atds)
+            "Voice dialing technology automated or unknown — confirm whether predictive dialing is used"
+            if (has_voice and (has_atds or tech_unknown))
             else "No predictive dialing selected"
         ),
     )
@@ -348,20 +382,27 @@ def scope_decision_for(scope_assessment: dict | None, test_id: str) -> dict:
         return {
             "approved": False,
             "status": None,
-            "reason": "TCPA-01 scope has not been completed in Audit Planning.",
-            "approval_ref": "",
+            "reason": "TCPA-01 scope has not been confirmed in Audit Planning.",
+            "scope_ref": "",
+            "supporting_doc": "",
             "can_inherit": False,
         }
     approved = bool(scope_assessment.get("approved"))
-    approval_ref = (scope_assessment.get("answers") or {}).get("approval_ref", "").strip()
+    answers = scope_assessment.get("answers") or {}
+    supporting_doc = (answers.get("supporting_doc") or answers.get("approval_ref") or "").strip()
+    scope_ref = (scope_assessment.get("scope_ref") or "").strip()
+    if approved and not scope_ref:
+        version = scope_assessment.get("version") or 1
+        scope_ref = f"scope://tcpa-01/v{version}"
     rec = (scope_assessment.get("recommendations") or {}).get(test_id)
     status = rec.get("status") if rec else None
     reason = rec.get("reason", "") if rec else ""
-    can_inherit = approved and bool(approval_ref) and status == "Include"
+    can_inherit = approved and bool(scope_ref) and status == "Include"
     return {
         "approved": approved,
         "status": status,
         "reason": reason,
-        "approval_ref": approval_ref,
+        "scope_ref": scope_ref,
+        "supporting_doc": supporting_doc,
         "can_inherit": can_inherit,
     }

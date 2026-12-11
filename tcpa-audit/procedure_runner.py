@@ -2921,8 +2921,10 @@ def run_procedure_batch(
             item = dict(row)
             item.setdefault("purpose", "marketing")
             if spec["unit"] == "communication" and apply_scope_to_all:
-                item[f"{test_id}_decision"] = "yes"
-                item[f"{test_id}_evidence_ref"] = scope_ref.strip()
+                existing_decision = str(item.get(f"{test_id}_decision") or "").strip()
+                if not existing_decision:
+                    item[f"{test_id}_decision"] = "yes"
+                    item[f"{test_id}_evidence_ref"] = scope_ref.strip()
             normalized_comms.append(item)
         tables: dict[str, list[dict]] = {"communications": normalized_comms}
     else:

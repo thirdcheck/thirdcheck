@@ -1,0 +1,170 @@
+"""Tests for TCPA-01 guided scoping, scope inheritance safeguards, and planning lifecycle."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+from procedure_runner import run_procedure_batch
+from scoping import (
+    default_scope_assessment,
+    demo_scope_answers,
+    recommend_tests,
+    scope_decision_for,
+    validate_scope_answers,
+)
+
+APP = str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
+
+
+class ScopingTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_dir = os.environ.get("REGAUDIT_DATA_DIR")
+        os.environ["REGAUDIT_DATA_DIR"] = self._tmp.name
+
+    def tearDown(self):
+        if self._old_dir is None:
+            os.environ.pop("REGAUDIT_DATA_DIR", None)
+        else:
+            os.environ["REGAUDIT_DATA_DIR"] = self._old_dir
+        self._tmp.cleanup()
+
+    def test_default_questionnaire_starts_blank_and_blocks_empty_submission(self):
+        blank = default_scope_assessment()["answers"]
+        self.assertEqual(blank["business_units"], [])
+        self.assertEqual(blank["channels"], [])
+        self.assertEqual(blank["purposes"], [])
+        self.assertEqual(blank["technologies"], [])
+        missing = validate_scope_answers(blank)
+        self.assertEqual(len(missing), 4)
+
+    def test_demo_answers_produce_expected_counts_and_recommendations(self):
+        answers = demo_scope_answers()
+        self.assertEqual(validate_scope_answers(answers), [])
+        recs = recommend_tests(answers)
+        self.assertEqual(recs["TCPA-02"]["status"], "Include")
+        self.assertEqual(recs["TCPA-04"]["status"], "Include")
+        self.assertEqual(recs["TCPA-10"]["status"], "Include")
+        self.assertEqual(recs["TCPA-17"]["status"], "Include")
+        self.assertEqual(recs["TCPA-23"]["status"], "Exclude")
+        self.assertEqual(recs["TCPA-25"]["status"], "Include")
+        inc = sum(1 for r in recs.values() if r["status"] == "Include")
+        rev = sum(1 for r in recs.values() if r["status"] == "Review needed")
+        exc = sum(1 for r in recs.values() if r["status"] == "Exclude")
+        self.assertEqual((inc, rev, exc), (28, 0, 1))
+
+    def test_scope_inheritance_preserves_explicit_row_level_no_and_unknown(self):
+        rows = [
+            {
+                "id": "C001", "caller_id": "BANK-A", "recipient_id": "R1",
+                "channel": "voice", "purpose": "marketing",
+                "occurred_at": "2026-10-15T15:00:00Z",
+                "recipient_timezone": "America/New_York",
+                "timezone_evidence_ref": "tz://1", "evidence_ref": "call://1",
+                "TCPA-13_decision": "yes", "TCPA-13_evidence_ref": "scope://row-1",
+            },
+            {
+                "id": "C002", "caller_id": "BANK-A", "recipient_id": "R2",
+                "channel": "voice", "purpose": "marketing",
+                "occurred_at": "2026-10-15T06:00:00Z",  # 2am NY -> would be potential exception if overwritten
+                "recipient_timezone": "America/New_York",
+                "timezone_evidence_ref": "tz://2", "evidence_ref": "call://2",
+                "TCPA-13_decision": "no", "TCPA-13_evidence_ref": "scope://row-2",
+            },
+            {
+                "id": "C003", "caller_id": "BANK-A", "recipient_id": "R3",
+                "channel": "voice", "purpose": "marketing",
+                "occurred_at": "2026-10-15T06:00:00Z",
+                "recipient_timezone": "America/New_York",
+                "timezone_evidence_ref": "tz://3", "evidence_ref": "call://3",
+                "TCPA-13_decision": "unknown", "TCPA-13_evidence_ref": "",
+            },
+            {
+                "id": "C004", "caller_id": "BANK-A", "recipient_id": "R4",
+                "channel": "voice", "purpose": "marketing",
+                "occurred_at": "2026-10-15T15:00:00Z",
+                "recipient_timezone": "America/New_York",
+                "timezone_evidence_ref": "tz://4", "evidence_ref": "call://4",
+                "TCPA-13_decision": "", "TCPA-13_evidence_ref": "",
+            },
+        ]
+        output = run_procedure_batch(
+            "TCPA-13", rows, apply_scope_to_all=True, scope_ref="scope://tcpa-01/v1"
+        )
+        by_id = {r["contact_id"]: r["status"] for r in output["report"]["results"]}
+        self.assertEqual(by_id["C001"], "NO_EXCEPTION")
+        self.assertEqual(by_id["C002"], "NOT_APPLICABLE")
+        self.assertEqual(by_id["C003"], "REVIEW_REQUIRED")
+        self.assertEqual(by_id["C004"], "NO_EXCEPTION")
+
+    def test_confirm_without_legal_memo_records_scope_approved_and_reverts_cleanly(self):
+        app = AppTest.from_file(APP, default_timeout=90)
+        app.session_state["engagement_started"] = True
+        app.session_state["engagement_saved"] = True
+        app.session_state["engagement"] = {
+            "name": "Bank TCPA Review", "organization": "Bank A", "reviewer": "Auditor 1",
+            "start": __import__("datetime").date(2026, 10, 1),
+            "end": __import__("datetime").date(2026, 10, 31),
+        }
+        app.session_state["nav"] = "Audit Planning"
+        app.session_state["planning_view"] = "scope"
+        app.run()
+        self.assertFalse(app.exception)
+
+        # Load demo, clear supporting doc to prove it is optional, and confirm scope
+        app.button(key="tcpa01_load_demo").click().run()
+        app.session_state["scope_assessment"]["answers"]["supporting_doc"] = ""
+        app.button(key="tcpa01_confirm_btn").click().run()
+        self.assertFalse(app.exception)
+        scope = app.session_state["scope_assessment"]
+        self.assertTrue(scope["approved"])
+        self.assertEqual(scope["scope_ref"], "scope://tcpa-01/v1")
+        self.assertEqual(app.session_state["conclusions"]["TCPA-01"]["disposition"], "Scope approved")
+        self.assertTrue(scope_decision_for(scope, "TCPA-13")["can_inherit"])
+
+        # Revert to draft -> archives TCPA-01 conclusion
+        app.session_state["planning_view"] = "scope"
+        app.run()
+        app.button(key="tcpa01_draft_btn").click().run()
+        self.assertFalse(app.session_state["scope_assessment"]["approved"])
+        self.assertNotIn("TCPA-01", app.session_state["conclusions"])
+        self.assertTrue(any(a["test_id"] == "TCPA-01" for a in app.session_state["archived_work"]))
+
+    def test_changing_organization_invalidates_prior_scope_approval(self):
+        app = AppTest.from_file(APP, default_timeout=90)
+        app.session_state["engagement_started"] = True
+        app.session_state["engagement_saved"] = True
+        app.session_state["engagement"] = {
+            "name": "Bank TCPA Review", "organization": "Bank A", "reviewer": "Auditor 1",
+            "start": __import__("datetime").date(2026, 10, 1),
+            "end": __import__("datetime").date(2026, 10, 31),
+        }
+        app.session_state["scope_assessment"] = {
+            **default_scope_assessment(),
+            "answers": demo_scope_answers(),
+            "recommendations": recommend_tests(demo_scope_answers()),
+            "approved": True,
+            "version": 1,
+            "scope_ref": "scope://tcpa-01/v1",
+            "confirmed_by": "Auditor 1",
+        }
+        app.session_state["conclusions"] = {"TCPA-01": {"disposition": "Scope approved"}}
+        app.session_state["nav"] = "Audit Planning"
+        app.session_state["planning_view"] = "engagement"
+        app.session_state["engagement_step"] = 3
+        app.session_state["engagement_draft"] = {
+            **app.session_state["engagement"],
+            "organization": "Bank B",
+        }
+        app.run()
+        next(b for b in app.button if b.label == "Save engagement & select tests →").click().run()
+        self.assertFalse(app.session_state["scope_assessment"]["approved"])
+        self.assertNotIn("TCPA-01", app.session_state["conclusions"])
+        self.assertEqual(len(app.session_state["scope_assessment"]["history"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
