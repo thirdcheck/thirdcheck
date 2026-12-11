@@ -82,7 +82,7 @@ def _editor(ss, action, key=None):
         ss.editor_test = key
 
 
-def _toggle_test(ss, key):
+def _toggle_test(ss, key, archive_work=None):
     selected = list(ss.selected_tests)
     checked = bool(ss[f"include_{key}"])
     if checked and key not in selected:
@@ -93,6 +93,13 @@ def _toggle_test(ss, key):
 
     scope = ss.get("scope_assessment")
     if isinstance(scope, dict) and scope.get("recommendations") and key in scope["recommendations"]:
+        if scope.get("approved") and archive_work is not None:
+            _invalidate_scope(
+                ss,
+                archive_work,
+                f"Modified test selection ({key} {'included' if checked else 'excluded'}) after scope confirmation",
+            )
+            scope = ss.get("scope_assessment")
         overrides = dict(scope.get("manual_overrides") or {})
         rec = dict(scope["recommendations"][key])
         existing_reason = (overrides.get(key) or {}).get("reason", "")
@@ -679,7 +686,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                         st.caption("Performed above")
                     else:
                         st.checkbox("Include", value=key in ss.selected_tests, key=f"include_{key}",
-                                    on_change=_toggle_test, args=(ss, key))
+                                    on_change=_toggle_test, args=(ss, key, archive_work))
                     st.button("Edit test", key=f"edit_{key}", on_click=_editor, args=(ss, "edit", key), width="stretch")
                 with st.expander("View test design & evidence"):
                     render_test_design(test)

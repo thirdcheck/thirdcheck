@@ -198,6 +198,44 @@ class ScopingTests(unittest.TestCase):
             app.session_state["scope_assessment"]["recommendations"]["TCPA-23"]["reason"],
         )
 
+    def test_modifying_test_selection_after_confirm_requires_reconfirmation_and_bumps_version(self):
+        app = AppTest.from_file(APP, default_timeout=90)
+        app.session_state["engagement_started"] = True
+        app.session_state["engagement_saved"] = True
+        app.session_state["engagement"] = {
+            "name": "Bank TCPA Review", "organization": "Bank A", "reviewer": "Auditor 1",
+            "start": __import__("datetime").date(2026, 10, 1),
+            "end": __import__("datetime").date(2026, 10, 31),
+        }
+        app.session_state["nav"] = "Audit Planning"
+        app.session_state["planning_view"] = "scope"
+        app.run()
+
+        app.button(key="tcpa01_load_demo").click().run()
+        app.button(key="tcpa01_confirm_btn").click().run()
+        self.assertTrue(app.session_state["scope_assessment"]["approved"])
+        self.assertEqual(app.session_state["scope_assessment"]["version"], 1)
+        self.assertEqual(app.session_state["scope_assessment"]["scope_ref"], "scope://tcpa-01/v1")
+
+        # Return to Scope & Test Selection and include previously excluded TCPA-23
+        app.session_state["planning_view"] = "scope"
+        app.run()
+        app.checkbox(key="include_TCPA-23").check().run()
+        scope = app.session_state["scope_assessment"]
+        self.assertFalse(scope["approved"])
+        self.assertFalse(scope_decision_for(scope, "TCPA-23")["can_inherit"])
+        self.assertNotIn("TCPA-01", app.session_state["conclusions"])
+        self.assertEqual(len(scope["history"]), 1)
+
+        # Reconfirm -> generates v2 with TCPA-23 preserved
+        app.button(key="tcpa01_confirm_btn").click().run()
+        scope = app.session_state["scope_assessment"]
+        self.assertTrue(scope["approved"])
+        self.assertEqual(scope["version"], 2)
+        self.assertEqual(scope["scope_ref"], "scope://tcpa-01/v2")
+        self.assertIn("TCPA-23", app.session_state["selected_tests"])
+        self.assertTrue(scope_decision_for(scope, "TCPA-23")["can_inherit"])
+
 
 if __name__ == "__main__":
     unittest.main()
