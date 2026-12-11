@@ -165,6 +165,39 @@ class ScopingTests(unittest.TestCase):
         self.assertNotIn("TCPA-01", app.session_state["conclusions"])
         self.assertEqual(len(app.session_state["scope_assessment"]["history"]), 1)
 
+    def test_manual_test_override_survives_confirm_scope_with_reason(self):
+        app = AppTest.from_file(APP, default_timeout=90)
+        app.session_state["engagement_started"] = True
+        app.session_state["engagement_saved"] = True
+        app.session_state["engagement"] = {
+            "name": "Bank TCPA Review", "organization": "Bank A", "reviewer": "Auditor 1",
+            "start": __import__("datetime").date(2026, 10, 1),
+            "end": __import__("datetime").date(2026, 10, 31),
+        }
+        app.session_state["nav"] = "Audit Planning"
+        app.session_state["planning_view"] = "scope"
+        app.run()
+        self.assertFalse(app.exception)
+
+        # Load demo (Voice + SMS -> TCPA-23 Fax recommended Exclude)
+        app.button(key="tcpa01_load_demo").click().run()
+        self.assertEqual(app.session_state["scope_assessment"]["recommendations"]["TCPA-23"]["status"], "Exclude")
+
+        # Manually include TCPA-23 from the procedure library and record an optional override reason
+        app.checkbox(key="include_TCPA-23").check().run()
+        self.assertIn("TCPA-23", app.session_state["selected_tests"])
+        app.text_input(key="override_reason_TCPA-23").set_value("Verify legacy fax vendor offboarding").run()
+
+        # Confirm scope & create audit plan -> TCPA-23 must remain in the final audit plan
+        app.button(key="tcpa01_confirm_btn").click().run()
+        self.assertFalse(app.exception)
+        self.assertIn("TCPA-23", app.session_state["selected_tests"])
+        self.assertEqual(app.session_state["scope_assessment"]["recommendations"]["TCPA-23"]["status"], "Include")
+        self.assertIn(
+            "Verify legacy fax vendor offboarding",
+            app.session_state["scope_assessment"]["recommendations"]["TCPA-23"]["reason"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

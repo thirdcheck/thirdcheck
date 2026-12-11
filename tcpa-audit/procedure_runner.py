@@ -511,7 +511,7 @@ PROCEDURE_GUIDANCE = {
             "Classify communications by purpose and technology.",
             "Confirm applicable audit procedures and document any exclusions.",
         ],
-        "reviewer_boundary": "Completed in Audit Planning. Engagement-level legal or compliance sign-off is required before subsequent tests inherit scope decisions; uncertain applicability remains flagged for review.",
+        "reviewer_boundary": "The auditor confirms the engagement scope during Audit Planning. Supporting documentation, including legal opinions and compliance guidance, is optional. Unresolved applicability decisions remain flagged for review.",
     },
     "TCPA-24": {
         "provision": "47 CFR 64.1200(c)(2)(i), (d)(1)-(2)",

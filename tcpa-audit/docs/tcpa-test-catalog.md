@@ -47,7 +47,7 @@ Confirm what is in scope for this engagement, and flag anything still undecided,
 3. Do not treat a procedure as covered when no in-scope or out-of-scope decisions have been documented. Undetermined is not out of scope.
 4. Document why fax, a business line, or a vendor is included or excluded. Dialer settings and an existing customer relationship are not enough to decide scope.
 
-**Automation boundary:** This is a manual procedure. Legal counsel approves the scope memorandum. The system does not issue a result.
+**Automation boundary:** The auditor confirms the engagement scope during Audit Planning. Supporting documentation, including legal opinions and compliance guidance, is optional. Unresolved applicability decisions remain flagged for review.
 
 **Mapping:** 47 USC 227; 47 CFR 64.1200(a), (c), (e), (f)
 

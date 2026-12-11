@@ -93,7 +93,7 @@
         "Confirm applicable audit procedures and document any exclusions."
       ],
       "full_population_feasibility": "Human judgment",
-      "limitation": "Completed in Audit Planning to produce a recommended audit program. Engagement-level legal or compliance approval is required before subsequent tests inherit scope decisions; uncertain applicability remains flagged for review.",
+      "limitation": "The auditor confirms the engagement scope during Audit Planning. Supporting documentation, including legal opinions and compliance guidance, is optional. Unresolved applicability decisions remain flagged for review.",
       "source_ids": [
         "USC",
         "CFR",

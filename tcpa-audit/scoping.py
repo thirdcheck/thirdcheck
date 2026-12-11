@@ -70,6 +70,7 @@ def default_scope_assessment() -> dict:
             "exclusions_notes": "",
         },
         "recommendations": {},
+        "manual_overrides": {},
         "approved": False,
         "version": 0,
         "scope_ref": "",

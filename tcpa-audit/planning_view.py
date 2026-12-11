@@ -84,11 +84,45 @@ def _editor(ss, action, key=None):
 
 def _toggle_test(ss, key):
     selected = list(ss.selected_tests)
-    if ss[f"include_{key}"] and key not in selected:
+    checked = bool(ss[f"include_{key}"])
+    if checked and key not in selected:
         selected.append(key)
-    elif not ss[f"include_{key}"] and key in selected:
+    elif not checked and key in selected:
         selected.remove(key)
     ss.selected_tests = selected
+
+    scope = ss.get("scope_assessment")
+    if isinstance(scope, dict) and scope.get("recommendations") and key in scope["recommendations"]:
+        overrides = dict(scope.get("manual_overrides") or {})
+        rec = dict(scope["recommendations"][key])
+        existing_reason = (overrides.get(key) or {}).get("reason", "")
+        action = "Include" if checked else "Exclude"
+        overrides[key] = {"action": action, "reason": existing_reason}
+        rec["status"] = action
+        if existing_reason:
+            rec["reason"] = f"Auditor override: {existing_reason}"
+        elif "Auditor override" not in rec.get("reason", ""):
+            rec["reason"] = f"Auditor override ({action.lower()}d manually). {rec.get('reason', '')}".strip()
+        recs = dict(scope["recommendations"])
+        recs[key] = rec
+        ss.scope_assessment = {**scope, "recommendations": recs, "manual_overrides": overrides}
+
+
+def _set_override_reason(ss, key):
+    scope = ss.get("scope_assessment")
+    if not isinstance(scope, dict):
+        return
+    reason = str(ss.get(f"override_reason_{key}", "")).strip()
+    overrides = dict(scope.get("manual_overrides") or {})
+    if key in overrides:
+        overrides[key] = {**overrides[key], "reason": reason}
+        recs = dict(scope.get("recommendations") or {})
+        if key in recs:
+            rec = dict(recs[key])
+            action = overrides[key].get("action", rec.get("status", "Include"))
+            rec["reason"] = f"Auditor override: {reason}" if reason else f"Auditor override ({action.lower()}d manually)."
+            recs[key] = rec
+        ss.scope_assessment = {**scope, "recommendations": recs, "manual_overrides": overrides}
 
 
 def _step(ss, value):
@@ -470,12 +504,26 @@ def _render_scope_section(ss, tests, archive_work):
                 st.error("Complete the required scoping fields before confirming scope: " + ", ".join(missing) + ".")
                 return
 
+        manual_overrides = dict(scope.get("manual_overrides") or {})
+        for tid, ov in manual_overrides.items():
+            if tid in merged_recs:
+                merged_recs[tid]["status"] = ov.get("action", merged_recs[tid]["status"])
+                if ov.get("reason"):
+                    merged_recs[tid]["reason"] = f"Auditor override: {ov['reason']}"
+
         chosen = [
             tid
             for tid in ordered_ids
             if tid != "TCPA-01"
             and (merged_recs[tid]["status"] == "Include" or (include_review and merged_recs[tid]["status"] == "Review needed"))
         ]
+        for tid, ov in manual_overrides.items():
+            if tid == "TCPA-01":
+                continue
+            if ov.get("action") == "Include" and tid not in chosen:
+                chosen.append(tid)
+            elif ov.get("action") == "Exclude" and tid in chosen:
+                chosen.remove(tid)
         for existing in ss.selected_tests:
             if existing in ss.custom_tests and existing not in chosen:
                 chosen.append(existing)
@@ -602,10 +650,12 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
         st.caption(f"Showing {len(filtered)} of {len(tests)} procedures · Inclusion is an auditor scoping decision, not a compliance conclusion.")
         if not filtered:
             st.info("No matching procedures. Try another topic or search term, or add a custom test.")
+        overrides_map = (ss.get("scope_assessment") or {}).get("manual_overrides") or {}
         for key in filtered:
             test = tests[key]
             phase = procedure_phase(key)
             rec = recs.get(key)
+            ov = overrides_map.get(key)
             rec_text = f" · TCPA-01: {rec['status']} ({rec['reason']})" if rec else ""
             with st.container(border=True):
                 content, actions = st.columns([4, 1.2])
@@ -615,6 +665,15 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                     st.caption(test["objective"])
                     status = "Edited" if key in ss.test_overrides else "Custom" if key in ss.custom_tests else method_label(test)
                     st.caption(status + rec_text)
+                    if ov:
+                        st.text_input(
+                            "Auditor override reason (optional)",
+                            value=ov.get("reason", ""),
+                            key=f"override_reason_{key}",
+                            placeholder="Document why you overrode the TCPA-01 recommendation",
+                            on_change=_set_override_reason,
+                            args=(ss, key),
+                        )
                 with actions:
                     if key == "TCPA-01":
                         st.caption("Performed above")
