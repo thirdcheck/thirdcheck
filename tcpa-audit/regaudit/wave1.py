@@ -170,7 +170,6 @@ def partition_reconciliation(
                 raise EvidenceIssue(
                     "Event date outside this pack's supported UTC dates; select a reviewed pack"
                 )
-            ref = text_field(contact, "evidence_ref")
             source_system = text_field(contact, "source_system").strip()
             caller_id = text_field(contact, "caller_id").strip()
             recipient_id = text_field(contact, "recipient_id").strip()
@@ -189,6 +188,18 @@ def partition_reconciliation(
 
         local_day = at.astimezone(tz).date()
         day_str = local_day.isoformat()
+        ref = c_ref.strip()
+        pkey = (source_system, caller_id, day_str, channel)
+        if not ref:
+            results.append(
+                _partition_outcome(
+                    f"data_quality:{cid}",
+                    cid,
+                    "INSUFFICIENT_DATA",
+                    f"Missing evidence_ref on contact {cid} (data quality issue; record still counted in partition {'|'.join(pkey)})",
+                    _dedupe_refs([decl_ref]),
+                )
+            )
         if not (win_from <= local_day <= win_through):
             results.append(
                 _partition_outcome(
@@ -204,9 +215,9 @@ def partition_reconciliation(
             )
 
         nat_keys[(caller_id, recipient_id, channel, at.isoformat())].append((cid, ref))
-        pkey = (source_system, caller_id, day_str, channel)
         observed_counts[pkey] += 1
-        observed_refs[pkey].append(ref)
+        if ref:
+            observed_refs[pkey].append(ref)
 
     for (caller_id, recipient_id, channel, ts_iso), members in sorted(nat_keys.items()):
         if len(members) > 1:
@@ -277,6 +288,22 @@ def partition_reconciliation(
                     refs,
                 )
             )
+
+    expected_sources = recon.get("expected_sources") or []
+    if isinstance(expected_sources, list) and expected_sources:
+        seen_sources = {pkey[0].lower() for pkey in all_pkeys}
+        for src in expected_sources:
+            src_clean = str(src).strip()
+            if src_clean and src_clean.lower() not in seen_sources:
+                results.append(
+                    _partition_outcome(
+                        f"missing_source:{src_clean}",
+                        src_clean,
+                        "POTENTIAL_EXCEPTION",
+                        f"Expected source system '{src_clean}' is absent from both uploaded communications and control totals",
+                        [decl_ref],
+                    )
+                )
 
     return results
 

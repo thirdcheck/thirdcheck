@@ -2907,6 +2907,7 @@ def run_procedure_batch(
     window_from: date | None = None,
     window_through: date | None = None,
     extra_tables: dict | None = None,
+    expected_sources: list[str] | None = None,
 ) -> dict:
     """Build a valid bundle for one procedure and execute run_audit for that test_id."""
     spec = PROCEDURE_SPECS[test_id]
@@ -2949,21 +2950,127 @@ def run_procedure_batch(
             "evidence_ref": supporting_ref.strip() or "workpaper://lookahead",
         }
 
-    reconciliation: dict = {
-        "expected_contacts": len(tables.get("communications", [])),
-        "evidence_ref": "workpaper://batch-count",
-    }
     if test_id == "TCPA-02":
-        reconciliation["partition_timezone"] = partition_timezone
+        ctrl_rows = tables.get("control_totals") or []
+        valid_counts = [
+            row["expected_count"]
+            for row in ctrl_rows
+            if type(row.get("expected_count")) is int and row["expected_count"] >= 0
+        ]
+        reconciliation: dict = {
+            "partition_timezone": partition_timezone,
+        }
+        if supporting_complete and supporting_ref.strip() and valid_counts:
+            reconciliation["expected_contacts"] = sum(valid_counts)
+            reconciliation["evidence_ref"] = supporting_ref.strip()
         if window_from is not None and window_through is not None:
             reconciliation["extract_window"] = {
                 "from": window_from.isoformat(),
                 "through": window_through.isoformat(),
             }
+        if expected_sources:
+            reconciliation["expected_sources"] = [
+                s.strip() for s in expected_sources if str(s).strip()
+            ]
+    else:
+        reconciliation = {
+            "expected_contacts": len(tables.get("communications", [])),
+            "evidence_ref": "workpaper://batch-count",
+        }
 
     bundle = bundle_from_tables(tables, completeness, reconciliation)
     report = run_audit(bundle, test_ids=[test_id])
     return {"bundle": bundle, "report": report}
+
+
+def summarize_tcpa02_reconciliation(bundle: dict, report: dict) -> dict:
+    """Compute the 8-metric TCPA-02 population reconciliation summary."""
+    from collections import Counter
+    from regaudit.wave1 import instant, iso_date, zone
+
+    comms = bundle.get("communications") or []
+    ctrls = bundle.get("control_totals") or []
+    recon = bundle.get("reconciliation") or {}
+    tz = zone(recon.get("partition_timezone") or "UTC")
+
+    ctrl_by_key: dict[tuple[str, str, str, str], int] = {}
+    for row in ctrls:
+        exp = row.get("expected_count")
+        if type(exp) is not int or exp < 0:
+            continue
+        try:
+            day_str = iso_date(row.get("day"), "control_totals.day").isoformat()
+        except Exception:
+            continue
+        pkey = (
+            str(row.get("source_system") or "").strip(),
+            str(row.get("caller_id") or "").strip(),
+            day_str,
+            str(row.get("channel") or "").strip(),
+        )
+        if all(pkey):
+            ctrl_by_key[pkey] = exp
+
+    obs_by_key: Counter[tuple[str, str, str, str]] = Counter()
+    for c in comms:
+        try:
+            at = instant(c.get("occurred_at"))
+            day_str = at.astimezone(tz).date().isoformat()
+        except Exception:
+            continue
+        pkey = (
+            str(c.get("source_system") or "").strip(),
+            str(c.get("caller_id") or "").strip(),
+            day_str,
+            str(c.get("channel") or "").strip(),
+        )
+        if all(pkey):
+            obs_by_key[pkey] += 1
+
+    expected_total = sum(ctrl_by_key.values())
+    observed_against_controls = sum(obs_by_key.get(k, 0) for k in ctrl_by_key)
+    record_shortfall = max(0, expected_total - observed_against_controls)
+    records_without_controls = sum(
+        cnt for k, cnt in obs_by_key.items() if k not in ctrl_by_key
+    )
+    matching_groups = sum(
+        1 for k, exp in ctrl_by_key.items() if obs_by_key.get(k, 0) == exp
+    )
+    control_groups_total = len(ctrl_by_key)
+    matching_pct = (
+        round(100 * matching_groups / control_groups_total)
+        if control_groups_total
+        else 0
+    )
+
+    results = report.get("results") or []
+    duplicate_groups = sum(
+        1 for r in results if str(r.get("subject_id", "")).startswith("duplicate:")
+    )
+    summary = report.get("summary") or {}
+    pot_exc = summary.get("POTENTIAL_EXCEPTION", 0)
+    insuff = summary.get("INSUFFICIENT_DATA", 0)
+    review_req = summary.get("REVIEW_REQUIRED", 0)
+
+    if pot_exc > 0 or record_shortfall > 0 or control_groups_total == 0:
+        readiness = "Further evidence needed"
+    elif insuff > 0 or review_req > 0 or records_without_controls > 0 or duplicate_groups > 0:
+        readiness = "Ready with documented limitations"
+    else:
+        readiness = "Ready for testing"
+
+    return {
+        "uploaded_records": len(comms),
+        "expected_records": expected_total,
+        "observed_against_controls": observed_against_controls,
+        "record_shortfall": record_shortfall,
+        "records_without_controls": records_without_controls,
+        "duplicate_groups": duplicate_groups,
+        "control_groups_matching": matching_groups,
+        "control_groups_total": control_groups_total,
+        "control_groups_matching_pct": matching_pct,
+        "readiness": readiness,
+    }
 
 
 def run_procedure_single(test_id: str, payload: dict) -> dict:

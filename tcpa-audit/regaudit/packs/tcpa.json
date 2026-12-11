@@ -132,7 +132,7 @@
           "provision": "Audit methodology: approved extraction window bounded by pack supported dates"
         }
       },
-      "objective": "Confirm the population used for testing is complete and free of obvious cutoff or duplicate problems before other results are relied on.",
+      "objective": "Determine whether communication records are complete, accurate and reliable enough for subsequent TCPA testing.",
       "applicability": "All in-scope communication attempts, including failed attempts and vendor-originated attempts.",
       "required_data": [
         "communications",
@@ -140,21 +140,24 @@
         "completeness.control_totals"
       ],
       "steps": [
-        "Confirm the control totals are marked complete and that the extract period and timezone are documented. If not, stop and request the missing evidence.",
-        "Flag any communication that falls outside the approved extract period.",
-        "Flag duplicate records that share the same caller, recipient, channel, and time.",
-        "Compare extract counts with the control totals by source system, caller, day, and channel. Match, mismatch, and missing groups are reported for review."
+        "Identify all systems and vendors generating communications.",
+        "Reconcile uploaded records against independent source-system totals.",
+        "Identify missing records, duplicates and out-of-period communications.",
+        "Verify selected records against their original source.",
+        "Document discrepancies and determine whether the population is suitable for subsequent testing."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "Matching counts show only that the extract agrees with the supplied control totals. Trace samples back to the source system before concluding the population is complete.",
+      "limitation": "Matching counts show only that the extract agrees with the supplied control totals. Verify selected records against their original source and document a population reliance decision before relying on subsequent tests.",
       "source_ids": [
         "USC"
       ],
       "provision": "Audit methodology supporting the engagement; no standalone TCPA mandate claimed",
       "evidence_to_retain": [
-        "Approved applicability decision",
-        "Source extract and reconciliation references",
-        "Procedure output and reviewer disposition"
+        "Communication logs",
+        "Independent source-system control totals",
+        "Population extraction methodology or SQL queries",
+        "Relevant policies and procedures (if available)",
+        "Third-party communication reports (where applicable)"
       ],
       "method": "Analytics"
     },

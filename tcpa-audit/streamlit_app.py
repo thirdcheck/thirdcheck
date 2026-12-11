@@ -13,7 +13,7 @@ import streamlit as st
 
 from procedure_runner import (
     PROCEDURE_GUIDANCE, PROCEDURE_SPECS, auditor_method,
-    prepare_procedure_rows, run_procedure_batch,
+    prepare_procedure_rows, run_procedure_batch, summarize_tcpa02_reconciliation,
     sample_csv_downloads, subject_of,
 )
 from engagement_ui import (configure_storage, home_required, render_engagement_home,
@@ -243,11 +243,11 @@ def render_guidance_panel(test_id):
         st.info("You tailored this procedure. The analytical check still uses the original pack rules; review your changed criteria manually.")
 
 
-def record_run(proc_id, output, source):
+def record_run(proc_id, output, source, sample=False):
     """Hand a Santosh procedure result to the auditor review stage."""
     invalidate_test(proc_id, ss)
     ss.runs[proc_id] = {
-        **output, "sample": False, "source": source, "run_at": utc_now(),
+        **output, "sample": bool(sample), "source": source, "run_at": utc_now(),
         "engagement": deepcopy(ss.engagement),
         "procedure_notes": ss.test_notes.get(proc_id, ""),
         "procedure_snapshot": procedure_snapshot(proc_id),
@@ -280,20 +280,56 @@ def render_csv_procedure(proc_id):
     up_supp = None
     supp_complete = True
     supp_ref = "workpaper://batch-reconciliation"
+    expected_sources_list = []
+    ptz_batch, win_from_batch, win_through_batch = "UTC", None, None
+
+    if proc_id == "TCPA-02":
+        st.markdown("#### A. Confirm population scope")
+        scope_ans = (ss.get("scope_assessment") or {}).get("answers") or {}
+        eng_start = ss.engagement.get("start") or date(2026, 10, 1)
+        eng_end = ss.engagement.get("end") or date(2026, 10, 31)
+        s1, s2, s3 = st.columns(3)
+        s1.caption(f"**Audit period:** {eng_start} to {eng_end}")
+        s1.caption(f"**Business unit(s):** {', '.join(scope_ans.get('business_units') or []) or ss.engagement.get('organization', '—')}")
+        s2.caption(f"**Channels:** {', '.join(scope_ans.get('channels') or []) or 'Not set in TCPA-01'}")
+        s2.caption(f"**Third-party vendors:** {scope_ans.get('vendors_involved', 'Uncertain')}")
+        expected_sources_raw = s3.text_input(
+            "Expected source systems (optional, comma-separated)",
+            value="",
+            placeholder="e.g. dialer-east, sms-vendor-a",
+            key="tcpa02_expected_sources",
+        )
+        expected_sources_list = [s.strip() for s in expected_sources_raw.split(",") if s.strip()]
+        p1, p2, p3 = st.columns(3)
+        ptz_batch = p1.selectbox(
+            "Reporting / partition timezone",
+            ["America/Chicago", "America/New_York", "America/Los_Angeles", "UTC"],
+            key="proc_batch_ptz",
+        )
+        win_from_batch = p2.date_input("Extract window from", value=eng_start, key="proc_batch_wfrom")
+        win_through_batch = p3.date_input("Extract window through", value=eng_end, key="proc_batch_wthrough")
+        st.markdown("#### B. Upload evidence")
+        st.info(
+            "**Optional supporting documents (RAG to be implemented):** AI-assisted review of policies and procedures, "
+            "extraction SQL, data dictionaries, and vendor reports is planned for a future release."
+        )
+
     if supp_table:
         u1, u2 = st.columns([1.2, 1])
+        is_tcpa02 = proc_id == "TCPA-02"
         up_supp = u1.file_uploader(
-            f"Upload {spec['supporting_label']} (optional)",
+            f"Upload {spec['supporting_label']} ({'required for reconciliation' if is_tcpa02 else 'optional'})",
             type=["csv"], key=f"proc_supp_csv_{proc_id}",
         )
         with u2:
             supp_complete = st.checkbox(
-                f"Mark {supp_table.replace('_', ' ')} complete (reconciled)",
-                value=True, key=f"proc_supp_complete_{proc_id}",
+                f"Mark {supp_table.replace('_', ' ')} complete (independently reconciled)" if is_tcpa02 else f"Mark {supp_table.replace('_', ' ')} complete (reconciled)",
+                value=not is_tcpa02, key=f"proc_supp_complete_{proc_id}",
             )
             supp_ref = st.text_input(
-                "Completeness evidence reference",
-                value="workpaper://batch-reconciliation",
+                "Completeness / control total evidence reference",
+                value="" if is_tcpa02 else "workpaper://batch-reconciliation",
+                placeholder="e.g. dialer-control-totals-oct2026.pdf" if is_tcpa02 else "",
                 key=f"proc_supp_ref_{proc_id}",
             )
     extra_uploads = {}
@@ -342,16 +378,6 @@ def render_csv_procedure(proc_id):
                 ss.nav = "Audit Planning"
                 ss.planning_view = "scope"
                 rerun()
-    ptz_batch, win_from_batch, win_through_batch = "UTC", None, None
-    if proc_id == "TCPA-02":
-        p1, p2, p3 = st.columns(3)
-        ptz_batch = p1.selectbox(
-            "Partition timezone",
-            ["UTC", "America/New_York", "America/Chicago", "America/Los_Angeles"],
-            key="proc_batch_ptz",
-        )
-        win_from_batch = p2.date_input("Extract window from", value=date(2026, 1, 6), key="proc_batch_wfrom")
-        win_through_batch = p3.date_input("Extract window through", value=date(2026, 11, 24), key="proc_batch_wthrough")
     if not up_comm:
         return
     try:
@@ -464,6 +490,16 @@ def render_csv_procedure(proc_id):
         if prepared_supp:
             st.caption(f"Preview of mapped {supp_table.replace('_', ' ')} rows")
             st.dataframe(pd.DataFrame(prepared_supp).head(8), hide_index=True, width="stretch")
+    is_practice_upload = False
+    if proc_id == "TCPA-02":
+        packaged = is_packaged_example(up_comm.name, up_comm.getvalue())
+        is_practice_upload = st.checkbox(
+            "Label this run as a fictional / practice dataset (not real engagement evidence)",
+            value=packaged,
+            key="tcpa02_practice_flag",
+        )
+        if is_practice_upload:
+            st.caption("Practice datasets are clearly labeled in results and exported workpapers.")
     if st.button(
         f"Run {proc_id} on {len(comm_records)} row(s)",
         type="primary", disabled=not ready, key=f"proc_run_btn_{proc_id}",
@@ -475,8 +511,9 @@ def render_csv_procedure(proc_id):
                 apply_scope_to_all=apply_scope, scope_ref=scope_ref,
                 partition_timezone=ptz_batch, window_from=win_from_batch,
                 window_through=win_through_batch, extra_tables=prepared_extra,
+                expected_sources=expected_sources_list if proc_id == "TCPA-02" else None,
             )
-            record_run(proc_id, output, up_comm.name)
+            record_run(proc_id, output, up_comm.name, sample=is_practice_upload)
         except (ValueError, TypeError) as exc:
             st.error(f"Could not run {proc_id}: {exc}")
 
@@ -888,6 +925,32 @@ def render_result_review(test_id, run):
     if run["sample"]:
         st.info("FICTIONAL EXAMPLE · Results below are from sample evidence.")
     render_execution_context(test_id, run)
+    if test_id == "TCPA-02":
+        st.divider()
+        st.subheader("C. Reconciliation results")
+        metrics = summarize_tcpa02_reconciliation(run["bundle"], report)
+        r1 = st.columns(4)
+        r1[0].metric("Uploaded records", metrics["uploaded_records"])
+        r1[1].metric("Expected records (controls)", metrics["expected_records"])
+        r1[2].metric("Observed against controls", metrics["observed_against_controls"])
+        r1[3].metric("Record shortfall", metrics["record_shortfall"])
+        r2 = st.columns(4)
+        r2[0].metric("Records without control totals", metrics["records_without_controls"])
+        r2[1].metric("Potential duplicate groups", metrics["duplicate_groups"])
+        r2[2].metric(
+            "Control groups matching",
+            f"{metrics['control_groups_matching_pct']}% ({metrics['control_groups_matching']}/{metrics['control_groups_total']})",
+        )
+        badge = "🔴" if metrics["readiness"] == "Further evidence needed" else ("🟠" if metrics["readiness"] == "Ready with documented limitations" else "✅")
+        r2[3].metric("Population readiness", f"{badge} {metrics['readiness']}")
+        with st.expander("Source-to-extract & extract-to-source sample verification"):
+            st.caption(
+                "Matching counts cannot establish field-level accuracy. Trace a sample of uploaded records back to "
+                "their original source system and trace source records forward into this extract."
+            )
+            sample_rows = (run["bundle"].get("communications") or [])[:5]
+            if sample_rows:
+                st.dataframe(pd.DataFrame(sample_rows), hide_index=True, width="stretch")
     st.divider()
     st.subheader("Results by outcome")
     st.caption(f"{len(results):,} result records. Only outcomes that occurred in this run appear below; colors help scanning, while the labels explain the decision.")
@@ -952,13 +1015,34 @@ def review(test_id):
     st.caption("Record what you actually performed and what remains. This note is not an independent sign-off or proof of complete coverage.")
     previous = ss.conclusions.get(test_id, {})
     with st.form(f"conclusion_{test_id}"):
-        opts = ["Further work needed", "Potential finding", "No finding from work performed", "Out of scope"]
-        disposition = st.selectbox("Procedure conclusion", opts, index=opts.index(previous.get("disposition", opts[0])))
+        if test_id == "TCPA-02":
+            opts = ["Further evidence needed", "Ready with documented limitations", "Ready for testing"]
+            default_disp = previous.get("disposition") if previous.get("disposition") in opts else opts[0]
+            disposition = st.selectbox("Population reliance decision", opts, index=opts.index(default_disp))
+        else:
+            opts = ["Further work needed", "Potential finding", "No finding from work performed", "Out of scope"]
+            default_disp = previous.get("disposition") if previous.get("disposition") in opts else opts[0]
+            disposition = st.selectbox("Procedure conclusion", opts, index=opts.index(default_disp))
         reviewer = st.text_input("Reviewer", value=previous.get("reviewer", ss.engagement["reviewer"]))
         note = st.text_area("Work performed, rationale, and remaining steps", value=previous.get("note", ""), height=130)
         if st.form_submit_button("Save procedure review", type="primary"):
+            unresolved_tcpa02 = False
+            if test_id == "TCPA-02" and run:
+                summary = run["report"].get("summary") or {}
+                m = summarize_tcpa02_reconciliation(run["bundle"], run["report"])
+                unresolved_tcpa02 = (
+                    summary.get("POTENTIAL_EXCEPTION", 0) > 0
+                    or summary.get("INSUFFICIENT_DATA", 0) > 0
+                    or summary.get("REVIEW_REQUIRED", 0) > 0
+                    or m["record_shortfall"] > 0
+                )
             if not reviewer.strip() or not note.strip():
                 st.error("Enter a reviewer and explain the work performed, evidence, and any remaining steps.")
+            elif test_id == "TCPA-02" and disposition == "Ready for testing" and unresolved_tcpa02:
+                st.error(
+                    "Unresolved population discrepancies remain. Choose 'Ready with documented limitations' "
+                    "or 'Further evidence needed' and document the impact on subsequent testing."
+                )
             else:
                 ss.conclusions[test_id] = {"test_id": test_id, "disposition": disposition,
                                            "reviewer": reviewer.strip(), "note": note.strip(), "at": utc_now(),
@@ -992,6 +1076,12 @@ def render_test():
         on_change=change_test,
     )
     st.title(TESTS[test_id]["title"])
+    if test_id != "TCPA-02":
+        pop_conc = ss.conclusions.get("TCPA-02")
+        if pop_conc and pop_conc.get("disposition") in {"Ready with documented limitations", "Further evidence needed"}:
+            st.warning(
+                f"Inherited TCPA-02 population status: **{pop_conc['disposition']}** — {pop_conc.get('note', '')}"
+            )
     method = auditor_method(test_id) if test_id in PROCEDURE_GUIDANCE else (
         "Manual" if test_id in MANUAL else "Analytics"
     )
