@@ -38,7 +38,7 @@ From the repository directory, no installation is necessary:
 python3 -m regaudit catalog
 python3 -m regaudit catalog --implemented
 python3 -m regaudit show TCPA-04
-python3 -m regaudit run --input examples/tcpa-bank.json --output audit-output
+python3 -m regaudit run --input examples/archive/tcpa-bank.json --output audit-output
 python3 -m unittest discover -s tests -v
 ```
 
@@ -76,7 +76,7 @@ from pathlib import Path
 from regaudit import list_tests, run_audit
 
 tests = list_tests("tcpa", implemented_only=True)
-bundle = json.loads(Path("examples/tcpa-bank.json").read_text())
+bundle = json.loads(Path("examples/archive/tcpa-bank.json").read_text())
 report = run_audit(bundle)
 print(report["unique_contacts_with_potential_exceptions"])
 ```

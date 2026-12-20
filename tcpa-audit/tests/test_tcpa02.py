@@ -8,7 +8,9 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import run_procedure_batch, summarize_tcpa02_reconciliation
+import csv
+
+from procedure_runner import run_procedure_batch, sample_csv_downloads, summarize_tcpa02_reconciliation
 
 APP = str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
 
@@ -117,6 +119,46 @@ class Tcpa02Tests(unittest.TestCase):
         self.assertEqual(app.date_input(key="proc_batch_wthrough").value, date(2026, 10, 31))
         self.assertFalse(app.checkbox(key="proc_supp_complete_TCPA-02").value)
         self.assertTrue(any("RAG to be implemented" in x.value for x in app.info))
+
+    def test_attached_csv_survives_understand_and_execute_navigation(self):
+        root = Path(__file__).resolve().parents[1] / "examples"
+        population = (root / "tcpa-02-communications.csv").read_bytes()
+        controls = (root / "tcpa-02-control-totals.csv").read_bytes()
+        app = AppTest.from_file(APP, default_timeout=90)
+        app.session_state["engagement_started"] = True
+        app.session_state["engagement_saved"] = True
+        app.session_state["engagement"] = {
+            "name": "Oct Review", "organization": "Bank A", "reviewer": "Auditor 1",
+            "start": date(2026, 10, 1), "end": date(2026, 10, 31),
+        }
+        app.session_state["selected_tests"] = ["TCPA-02"]
+        app.session_state["active_test"] = "TCPA-02"
+        app.session_state["nav"] = "Fieldwork"
+        app.session_state["stage"] = "Execute Test"
+        app.session_state["procedure_uploads"] = {
+            "TCPA-02": {
+                "primary": {"name": "tcpa-02-communications.csv", "bytes": population},
+                "supporting": {"name": "tcpa-02-control-totals.csv", "bytes": controls},
+            }
+        }
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertTrue(any("tcpa-02-communications.csv" in x.value for x in app.caption))
+        self.assertTrue(any("1000 row(s) loaded" in x.value for x in app.caption))
+
+        app.button(key="step_Understand").click().run()
+        self.assertEqual(app.session_state["stage"], "Understand")
+        app.button(key="step_Execute Test").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["stage"], "Execute Test")
+        self.assertIn("TCPA-02", app.session_state["procedure_uploads"])
+        self.assertEqual(
+            app.session_state["procedure_uploads"]["TCPA-02"]["primary"]["name"],
+            "tcpa-02-communications.csv",
+        )
+        self.assertTrue(any("tcpa-02-communications.csv" in x.value for x in app.caption))
+        self.assertTrue(any("1000 row(s) loaded" in x.value for x in app.caption))
+        self.assertTrue(any("tcpa-02-control-totals.csv" in x.value for x in app.caption))
 
 
 if __name__ == "__main__":

@@ -56,7 +56,7 @@ class WorkflowTests(unittest.TestCase):
                 name = ("tcpa-13-upload-practice-1000.csv" if test_id == "TCPA-13"
                         else f"tcpa-{number}-large-{role['table'].replace('_', '-')}.csv")
                 key = f"{test_id}-{role['table']}"
-                app.session_state["library"][key] = {"name": name, "bytes": (ROOT / "examples" / name).read_bytes(), "source": "uploaded"}
+                app.session_state["library"][key] = {"name": name, "bytes": (ROOT / "examples" / "archive" / name).read_bytes(), "source": "uploaded"}
             app.run()
             for i, role in enumerate(evidence_roles(PROCEDURE_SPECS[test_id])):
                 app.selectbox(key=f"role_{test_id}_{i}").set_value(f"{test_id}-{role['table']}").run()
@@ -162,7 +162,7 @@ class WorkflowTests(unittest.TestCase):
         app = self.start()
         name = "tcpa-13-upload-practice-1000.csv"
         app.session_state["library"] = {"practice": {"name": name,
-            "bytes": (ROOT / "examples" / name).read_bytes(), "source": "uploaded", "fictional": True}}
+            "bytes": (ROOT / "examples" / "archive" / name).read_bytes(), "source": "uploaded", "fictional": True}}
         app.session_state["_recent_upload_TCPA-13"] = "practice"
         app.button(key="open_TCPA-13").click().run()
         self.click(app, "Continue to Execute Test →")
@@ -274,7 +274,7 @@ class WorkflowTests(unittest.TestCase):
         self.click(app, "Continue to Execute Test →")
         for role in evidence_roles(PROCEDURE_SPECS["TCPA-09"]):
             name = f"tcpa-09-large-{role['table'].replace('_', '-')}.csv"
-            app.session_state["library"][role["table"]] = {"name": name, "bytes": (ROOT / "examples" / name).read_bytes(), "source": "uploaded"}
+            app.session_state["library"][role["table"]] = {"name": name, "bytes": (ROOT / "examples" / "archive" / name).read_bytes(), "source": "uploaded"}
         app.run()
         for i, role in enumerate(evidence_roles(PROCEDURE_SPECS["TCPA-09"])):
             app.selectbox(key=f"role_TCPA-09_{i}").set_value(role["table"]).run()

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class AuditTests(unittest.TestCase):
     def setUp(self):
-        example = json.loads((ROOT / "examples/tcpa-bank.json").read_text())
+        example = json.loads((ROOT / "examples/archive/tcpa-bank.json").read_text())
         self.bundle = deepcopy(example)
         for table in ("communications", "consents", "dnc_checks"):
             self.bundle[table] = self.bundle[table][:1]
@@ -42,7 +42,7 @@ class AuditTests(unittest.TestCase):
         )
 
     def test_sample_expected_findings_and_gaps(self):
-        report = run_audit(json.loads((ROOT / "examples/tcpa-bank.json").read_text()))
+        report = run_audit(json.loads((ROOT / "examples/archive/tcpa-bank.json").read_text()))
         self.assertEqual(report["unique_contacts_with_potential_exceptions"], 5)
         self.assertEqual(
             report["summary"],
@@ -533,7 +533,7 @@ def _evidence(**tables):
 
 class Wave1Tests(unittest.TestCase):
     def test_absent_wave1_tables_add_no_sample_results(self):
-        bundle = json.loads((ROOT / "examples/tcpa-bank.json").read_text())
+        bundle = json.loads((ROOT / "examples/archive/tcpa-bank.json").read_text())
         report = run_audit(bundle)
         self.assertEqual(len(report["results"]), 43)
         for test_id in (

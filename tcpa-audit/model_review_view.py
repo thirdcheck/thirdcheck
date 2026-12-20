@@ -22,6 +22,7 @@ from procedure_runner import (
     subject_of,
 )
 from regaudit.workspace import read_table
+from upload_state import clear_upload, remember_upload
 from slm_demo import (
     SLM_CHANNELS,
     SLM_DISPOSITIONS,
@@ -31,6 +32,7 @@ from slm_demo import (
     build_slm_review_record,
     combined_population_fields,
     default_review_disposition,
+    extraction_batches,
     highlighted_html,
     revocation_intake_csv,
     run_evidence_analysis,
@@ -48,6 +50,8 @@ if "slm_reviews" not in st.session_state:
 def map_procedure_upload(uploaded, fields, key_prefix):
     headers, records = read_table(uploaded.getvalue(), uploaded.name)
     stamp = hashlib.sha256(uploaded.getvalue()).hexdigest()[:12]
+    st.markdown(f"**Map columns from `{uploaded.name}`**")
+    st.caption(f"{len(records)} row(s) loaded from `{uploaded.name}`.")
     mapping = {}
     cols = st.columns(2)
     for idx, (field_key, field_label, is_req) in enumerate(fields):
@@ -61,7 +65,43 @@ def map_procedure_upload(uploaded, fields, key_prefix):
             key=f"{key_prefix}_{stamp}_{field_key}",
         )
         mapping[field_key] = "" if choice == placeholder else choice
-    return prepare_procedure_rows(records, mapping, fields)
+    prepared = prepare_procedure_rows(records, mapping, fields)
+    if prepared:
+        st.markdown(f"**Preview mapped rows from `{uploaded.name}`**")
+        st.dataframe(pd.DataFrame(prepared).head(8), hide_index=True, width="stretch")
+    else:
+        st.caption(f"`{uploaded.name}` has headers but no data rows.")
+    return prepared
+
+
+def extraction_decision_rows(suggestions, population_rows):
+    return [
+        {
+            "row_number": item["row_number"],
+            "id": population_rows[item["row_number"] - 1].get("id"),
+            "suggested_label": item["label"],
+            "evidence_span": item.get("evidence_span") or "",
+            "valid": item["valid"],
+            "review_required": item["review_required"],
+            "decision": default_review_disposition(item),
+        }
+        for item in suggestions
+    ]
+
+
+def extraction_signature(filename, evidence_rows):
+    payload = json.dumps(
+        {
+            "filename": filename,
+            "rows": [
+                [row.get("row_number"), row.get("input_ref"), row.get("text")]
+                for row in evidence_rows
+            ],
+        },
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def render_combined_pipeline_results(task_id, pipeline):
@@ -171,21 +211,43 @@ def render_slm_review(task_id, on_scored=None):
 
     st.subheader(copy["step1"])
     st.caption(copy["step1_help"])
-    up_primary = st.file_uploader(
-        spec.get("primary_label", "Upload population CSV (required)"),
-        type=["csv"],
-        key=f"combined_primary_{task_id}",
+    up_primary = remember_upload(
+        st.session_state,
+        task_id,
+        "primary",
+        st.file_uploader(
+            spec.get("primary_label", "Upload population CSV (required)"),
+            type=["csv"],
+            key=f"combined_primary_{task_id}",
+        ),
     )
+    if up_primary and st.session_state.get(f"combined_primary_{task_id}") is None:
+        note, action = st.columns([5, 1])
+        note.caption(f"Attached population CSV: `{up_primary.name}`")
+        if action.button("Remove", key=f"combined_remove_primary_{task_id}"):
+            clear_upload(st.session_state, task_id, "primary")
+            st.rerun()
     up_supp = None
     supp_complete = True
     supp_ref = "workpaper://batch-reconciliation"
     if spec["supporting_table"]:
         s1, s2 = st.columns([1.2, 1])
-        up_supp = s1.file_uploader(
-            f"Upload {spec['supporting_label']} (optional)",
-            type=["csv"],
-            key=f"combined_supp_{task_id}",
+        up_supp = remember_upload(
+            st.session_state,
+            task_id,
+            "supporting",
+            s1.file_uploader(
+                f"Upload {spec['supporting_label']} (optional)",
+                type=["csv"],
+                key=f"combined_supp_{task_id}",
+            ),
         )
+        if up_supp and st.session_state.get(f"combined_supp_{task_id}") is None:
+            note, action = st.columns([5, 1])
+            note.caption(f"Attached {spec['supporting_label']}: `{up_supp.name}`")
+            if action.button("Remove", key=f"combined_remove_supp_{task_id}"):
+                clear_upload(st.session_state, task_id, "supporting")
+                st.rerun()
         with s2:
             supp_complete = st.checkbox(
                 f"Mark {spec['supporting_table'].replace('_', ' ')} complete (reconciled)",
@@ -208,7 +270,7 @@ def render_slm_review(task_id, on_scored=None):
                 st.warning("The uploaded CSV has headers but no data rows.")
             else:
                 stamp = hashlib.sha256(up_primary.getvalue()).hexdigest()[:12]
-                st.markdown("**Map columns**")
+                st.markdown(f"**Map columns from `{up_primary.name}`**")
                 st.caption(
                     f"{len(records)} row(s) from `{up_primary.name}`. Purpose/revocation "
                     "label columns are optional — Step 1 fills them after review."
@@ -256,6 +318,23 @@ def render_slm_review(task_id, on_scored=None):
                     prepared_population = prepare_procedure_rows(
                         records, mapping, field_specs
                     )
+                except ValueError as exc:
+                    map_error = str(exc)
+
+                if prepared_population is not None:
+                    preview = pd.DataFrame(prepared_population)
+                    if text_choice != text_options[0]:
+                        preview["message_text"] = [
+                            row.get(text_choice, "") for row in records
+                        ]
+                    st.markdown(f"**Preview mapped rows from `{up_primary.name}`**")
+                    st.dataframe(preview.head(8), hide_index=True, width="stretch")
+                if map_error:
+                    st.info(map_error)
+
+                try:
+                    if prepared_population is None:
+                        raise ValueError(map_error or "Map the required columns.")
                     if text_choice == text_options[0]:
                         raise ValueError(
                             "Map the message text column before extracting labels."
@@ -293,82 +372,175 @@ def render_slm_review(task_id, on_scored=None):
                             raw, raw if raw in SLM_CHANNELS else "sms"
                         )
                     prepared_evidence = evidence_records
-                    if up_supp:
+                except ValueError as exc:
+                    if not map_error:
+                        st.info(str(exc))
+                    map_error = str(exc)
+
+                if up_supp:
+                    try:
                         prepared_supp = map_procedure_upload(
                             up_supp,
                             spec["supporting_fields"],
                             f"combined_smap_{task_id}_{stamp}",
                         )
-                except ValueError as exc:
-                    map_error = str(exc)
+                    except (ValueError, UnicodeError) as exc:
+                        map_error = str(exc)
+                        st.info(f"Could not map `{up_supp.name}`: {exc}")
 
-                if map_error:
-                    st.info(map_error)
-                elif (
-                    prepared_population is not None
+                if (
+                    not map_error
+                    and prepared_population is not None
                     and prepared_evidence is not None
                 ):
-                    preview_cols = {
-                        "id": [row.get("id") for row in prepared_population],
-                        "channel": [
-                            row.get("channel") for row in prepared_population
-                        ],
-                        "text": [ev["text"][:80] for ev in prepared_evidence],
-                    }
-                    if task_id == "TCPA-03":
-                        preview_cols["technology"] = [
-                            row.get("technology") for row in prepared_population
-                        ]
-                    st.dataframe(
-                        pd.DataFrame(preview_cols).head(5),
-                        hide_index=True,
-                        width="stretch",
+                    signature = extraction_signature(up_primary.name, prepared_evidence)
+                    progress_store = st.session_state.setdefault("combined_extraction", {})
+                    saved = progress_store.get(task_id) or {}
+                    resumable = (
+                        saved.get("signature") == signature
+                        and 0 < len(saved.get("suggestions") or []) < len(prepared_evidence)
                     )
+                    if saved.get("signature") == signature and saved.get("error"):
+                        st.error(
+                            f"Label extraction failed: {saved['error']}. "
+                            f"Extracted labels for {len(saved.get('suggestions') or [])} of {len(prepared_evidence)} row(s) are kept in the table. "
+                            "Continue extraction to process the remaining rows."
+                        )
+                    if resumable:
+                        completed_count = len(saved["suggestions"])
+                        st.info(
+                            f"{completed_count} of {len(prepared_evidence)} row(s) already have extracted labels. "
+                            "Continuing starts with the next row."
+                        )
+                        button_label = (
+                            f"Continue label extraction for the remaining "
+                            f"{len(prepared_evidence) - completed_count} row(s)"
+                        )
+                    else:
+                        button_label = copy["extract_btn"].format(n=len(prepared_population))
+                    job = progress_store.get(task_id) or {}
+                    job_active = job.get("signature") == signature and job.get("running")
                     if st.button(
-                        copy["extract_btn"].format(n=len(prepared_population)),
+                        button_label,
                         type="primary",
-                        disabled=not slm_available(),
+                        disabled=not slm_available() or job_active,
                         key=f"combined_suggest_{task_id}",
                     ):
-                        progress = st.progress(0, text="Starting local SLM...")
-                        try:
-                            suggestions = score_slm_batch(
-                                task_id,
-                                prepared_evidence,
-                                on_progress=lambda done, total: progress.progress(
-                                    done / total,
-                                    text=f"Extracted {done} of {total} row(s)...",
+                        progress_store[task_id] = {
+                            "signature": signature,
+                            "filename": up_primary.name,
+                            "population_rows": prepared_population,
+                            "supporting_rows": prepared_supp,
+                            "supporting_complete": supp_complete,
+                            "supporting_ref": supp_ref,
+                            "evidence_rows": prepared_evidence,
+                            "suggestions": list(saved.get("suggestions") or []) if resumable else [],
+                            "running": True,
+                            "error": "",
+                        }
+                        st.rerun()
+
+                    job = progress_store.get(task_id) or {}
+                    if job.get("signature") == signature and job.get("running"):
+                        suggestions = list(job.get("suggestions") or [])
+                        evidence_rows = job.get("evidence_rows") or prepared_evidence
+                        population_rows = job.get("population_rows") or prepared_population
+                        total = len(evidence_rows)
+                        results_frame = pd.DataFrame(
+                            extraction_decision_rows(suggestions, population_rows)
+                        )
+                        st.markdown(
+                            f"**Extracted labels · {len(suggestions)} of {total} row(s)**"
+                        )
+                        table_slot = st.empty()
+                        if not results_frame.empty:
+                            table_slot.dataframe(results_frame, hide_index=True, width="stretch")
+                        remaining = evidence_rows[len(suggestions):]
+                        batch = extraction_batches(remaining)[0] if remaining else []
+                        batch_count = (total + 99) // 100
+                        batch_number = (len(suggestions) // 100) + 1
+                        progress = st.progress(
+                            len(suggestions) / total if total else 0,
+                            text=(
+                                f"Batch {batch_number} of {batch_count} · "
+                                f"extracted {len(suggestions)} of {total} row(s)..."
+                            ),
+                        )
+
+                        def keep_result(item):
+                            suggestions.append(item)
+                            job["suggestions"] = list(suggestions)
+                            progress_store[task_id] = job
+
+                        failure = None
+                        batch_start = len(suggestions)
+                        if batch:
+                            progress.progress(
+                                len(suggestions) / total if total else 0,
+                                text=(
+                                    f"Batch {batch_number} of {batch_count} · "
+                                    f"labeling row {batch[0]['row_number']} of {total}..."
                                 ),
                             )
-                            decisions = [
-                                {
-                                    "row_number": item["row_number"],
-                                    "id": prepared_population[
-                                        item["row_number"] - 1
-                                    ].get("id"),
-                                    "suggested_label": item["label"],
-                                    "evidence_span": item.get("evidence_span") or "",
-                                    "valid": item["valid"],
-                                    "review_required": item["review_required"],
-                                    "decision": default_review_disposition(item),
-                                }
-                                for item in suggestions
-                            ]
+                            try:
+                                score_slm_batch(
+                                    task_id,
+                                    batch,
+                                    on_result=keep_result,
+                                    on_progress=lambda done, _batch_total, offset=batch_start: progress.progress(
+                                        (offset + done) / total,
+                                        text=(
+                                            f"Batch {batch_number} of {batch_count} "
+                                            f"(rows {batch[0]['row_number']}–{batch[-1]['row_number']}) · "
+                                            f"extracted {offset + done} of {total} row(s)..."
+                                        ),
+                                    ),
+                                )
+                            except Exception as exc:
+                                failure = exc
+                            batch_rows = suggestions[batch_start:]
+                            if batch_rows:
+                                batch_frame = pd.DataFrame(
+                                    extraction_decision_rows(batch_rows, population_rows)
+                                )
+                                results_frame = pd.concat(
+                                    [results_frame, batch_frame], ignore_index=True
+                                )
+                                table_slot.dataframe(
+                                    results_frame, hide_index=True, width="stretch"
+                                )
+
+                        complete = failure is None and len(suggestions) == total
+                        job["suggestions"] = list(suggestions)
+                        job["running"] = failure is None and not complete
+                        job["error"] = "" if failure is None else str(failure)
+                        progress_store[task_id] = job
+                        if suggestions:
                             st.session_state.combined_pipeline[task_id] = {
-                                "filename": up_primary.name,
-                                "population_rows": prepared_population,
-                                "supporting_rows": prepared_supp,
-                                "supporting_complete": supp_complete,
-                                "supporting_ref": supp_ref,
-                                "suggestions": suggestions,
-                                "decisions": decisions,
+                                "filename": job.get("filename") or up_primary.name,
+                                "population_rows": population_rows,
+                                "supporting_rows": job.get("supporting_rows") or prepared_supp,
+                                "supporting_complete": job.get("supporting_complete", supp_complete),
+                                "supporting_ref": job.get("supporting_ref", supp_ref),
+                                "suggestions": list(suggestions),
+                                "decisions": extraction_decision_rows(
+                                    suggestions, population_rows
+                                ),
                                 "report": None,
+                                "extraction_complete": complete,
+                                "extraction_error": job["error"],
+                                "extraction_total": total,
                             }
-                            progress.empty()
+                        progress.empty()
+                        if complete:
+                            progress_store.pop(task_id, None)
                             st.rerun()
-                        except Exception as exc:
-                            progress.empty()
-                            st.error(f"Label extraction failed: {exc}")
+                        if failure is not None:
+                            job["running"] = False
+                            progress_store[task_id] = job
+                            st.rerun()
+                        elif job.get("running"):
+                            st.rerun()
 
     pipeline = st.session_state.combined_pipeline.get(task_id)
     if pipeline and pipeline.get("suggestions"):
@@ -420,9 +592,19 @@ def render_slm_review(task_id, on_scored=None):
         )
 
         st.subheader(copy["step2"])
+        extraction_complete = pipeline.get("extraction_complete", True)
+        if not extraction_complete:
+            total_rows = pipeline.get("extraction_total") or len(pipeline.get("population_rows") or [])
+            error = pipeline.get("extraction_error")
+            st.warning(
+                f"Label extraction is incomplete: {len(suggestions)} of {total_rows} row(s) have labels."
+                + (f" Label extraction failed: {error}." if error else "")
+                + " Continue extraction above before comparing the results."
+            )
         if st.button(
             copy["score_btn"],
             type="primary",
+            disabled=not extraction_complete,
             key=f"combined_run_{task_id}",
         ):
             try:

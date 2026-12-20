@@ -1,3 +1,7 @@
 id,caller_id,is_telemarketing,predictive_dialer,prerecorded,registered_purpose,registered_technology,evidence_ref
-CAMP-ALERT,BANK-A,false,false,false,servicing,live,camp://alert
-CAMP-PROMO,BANK-A,true,false,true,marketing,prerecorded,camp://promo
+CAMP-BALANCE,NCB-RETAIL-01,false,false,false,servicing,live,campaign-register://CAMP-BALANCE
+CAMP-FRAUD,NCB-RETAIL-01,false,false,false,servicing,live,campaign-register://CAMP-FRAUD
+CAMP-PAYMENT,NCB-RETAIL-01,false,false,false,servicing,live,campaign-register://CAMP-PAYMENT
+CAMP-PROMO,NCB-RETAIL-01,true,false,true,marketing,prerecorded,campaign-register://CAMP-PROMO
+CAMP-CARD,NCB-CARD-01,true,false,true,marketing,artificial_voice,campaign-register://CAMP-CARD
+CAMP-COLLECT,NCB-COLL-01,false,true,false,collections,live,campaign-register://CAMP-COLLECT

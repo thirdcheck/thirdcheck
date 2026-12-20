@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import html
+import time
 from datetime import datetime, timezone
 from io import StringIO
 from typing import Any
@@ -124,13 +125,28 @@ def slm_available() -> bool:
     return True
 
 
+def _evidence_model():
+    """Reuse the process model client and allow a slow row up to five minutes."""
+    import audit_llm.inference.local_model as local_model
+
+    if local_model._DEFAULT_MODEL is None:
+        local_model._DEFAULT_MODEL = local_model.LocalEvidenceModel(request_timeout=300.0)
+    else:
+        local_model._DEFAULT_MODEL.request_timeout = 300.0
+    return local_model._DEFAULT_MODEL
+
+
+def _timed_out(exc: BaseException) -> bool:
+    return isinstance(exc, TimeoutError) or "timed out" in str(exc).lower()
+
+
 def run_evidence_analysis(
     task_id: str, text: str, metadata: dict[str, Any]
 ) -> dict[str, Any]:
     """Call ``audit_llm.analyze_evidence`` and return a plain JSON-safe dict."""
     from audit_llm import analyze_evidence
 
-    result = analyze_evidence(task_id, text, metadata)
+    result = analyze_evidence(task_id, text, metadata, model=_evidence_model())
     out = result.output
     return {
         "schema_version": result.schema_version,
@@ -328,12 +344,25 @@ def prepare_slm_batch_rows(
     return prepared
 
 
+EXTRACTION_BATCH_SIZE = 100
+
+
+def extraction_batches(
+    rows: list[dict[str, Any]], batch_size: int = EXTRACTION_BATCH_SIZE
+) -> list[list[dict[str, Any]]]:
+    """Split extraction input into consecutive batches of at most ``batch_size`` rows."""
+    if batch_size < 1:
+        raise ValueError("Batch size must be at least 1.")
+    return [rows[start : start + batch_size] for start in range(0, len(rows), batch_size)]
+
+
 def score_slm_batch(
     task_id: str,
     rows: list[dict[str, Any]],
     *,
     analyzer: Any = None,
     on_progress: Any = None,
+    on_result: Any = None,
 ) -> list[dict[str, Any]]:
     """Run SLM inference row by row and always route empty/invalid rows to review."""
     fn = analyzer or run_evidence_analysis
@@ -362,26 +391,34 @@ def score_slm_batch(
                 "input_ref": row["input_ref"],
             }
         else:
-            item = fn(
-                task_id,
-                text,
-                {
-                    "channel": row["channel"],
-                    "direction": row["direction"],
-                    "context": row.get("context"),
-                    "input_ref": row["input_ref"],
-                },
-            )
-        results.append(
-            {
-                **item,
-                "row_number": row["row_number"],
+            metadata = {
                 "channel": row["channel"],
                 "direction": row["direction"],
-                "context": row.get("context") or "",
-                "text": text,
+                "context": row.get("context"),
+                "input_ref": row["input_ref"],
             }
-        )
+            item = None
+            for attempt in range(3):
+                try:
+                    item = fn(task_id, text, metadata)
+                    break
+                except Exception as exc:
+                    if not _timed_out(exc) or attempt == 2:
+                        raise
+                    time.sleep(2)
+            if item is None:
+                raise RuntimeError(f"No label was returned for row {row['row_number']}.")
+        result = {
+            **item,
+            "row_number": row["row_number"],
+            "channel": row["channel"],
+            "direction": row["direction"],
+            "context": row.get("context") or "",
+            "text": text,
+        }
+        results.append(result)
+        if on_result is not None:
+            on_result(result)
         if on_progress is not None:
             on_progress(idx, total)
     return results

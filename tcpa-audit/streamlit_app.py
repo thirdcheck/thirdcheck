@@ -20,6 +20,7 @@ from engagement_ui import (configure_storage, home_required, render_engagement_h
                            render_storage_sidebar, persist_engagement, render_save_status, rerun)
 from scoping import default_scope_assessment, procedure_phase, scope_decision_for
 from test_design_view import method_label, render_test_design
+from upload_state import clear_upload, remember_upload
 from regaudit import load_catalog
 from regaudit.planning import citations, potential_sources
 from regaudit.workspace import read_table, csv_bytes, review_record
@@ -105,7 +106,7 @@ DEFAULTS = {
     "active_test": "TCPA-24", "stage": "Understand", "library": {}, "prepared": {},
     "runs": {}, "conclusions": {}, "result_reviews": {}, "test_notes": {}, "manual_evidence": {},
     "custom_tests": {}, "test_overrides": {}, "test_versions": {}, "procedure_history": [],
-    "archived_work": [],
+    "archived_work": [], "procedure_uploads": {},
     "engagement": {"name": "TCPA audit", "organization": "", "reviewer": "",
                    "start": date(2026, 10, 1), "end": date(2026, 10, 31)},
     "scope_assessment": default_scope_assessment(),
@@ -257,6 +258,18 @@ def record_run(proc_id, output, source, sample=False):
     rerun()
 
 
+def _show_saved_upload(proc_id, slot, uploaded, label):
+    """Restore a saved CSV and let the auditor remove it."""
+    attached = remember_upload(ss, proc_id, slot, uploaded)
+    if attached and uploaded is None:
+        note, action = st.columns([5, 1])
+        note.caption(f"Attached {label}: `{attached.name}`")
+        if action.button("Remove", key=f"proc_remove_{proc_id}_{slot}"):
+            clear_upload(ss, proc_id, slot)
+            rerun()
+    return attached
+
+
 def render_csv_procedure(proc_id):
     """Upload, map, preview, and run. No single-item path."""
     spec = PROCEDURE_SPECS[proc_id]
@@ -276,6 +289,7 @@ def render_csv_procedure(proc_id):
         spec.get("primary_label", "Upload population CSV (required)"),
         type=["csv"], key=f"proc_comm_csv_{proc_id}",
     )
+    up_comm = _show_saved_upload(proc_id, "primary", up_comm, "population CSV")
     supp_table = spec.get("supporting_table")
     up_supp = None
     supp_complete = True
@@ -321,6 +335,7 @@ def render_csv_procedure(proc_id):
             f"Upload {spec['supporting_label']} ({'required for reconciliation' if is_tcpa02 else 'optional'})",
             type=["csv"], key=f"proc_supp_csv_{proc_id}",
         )
+        up_supp = _show_saved_upload(proc_id, "supporting", up_supp, spec["supporting_label"])
         with u2:
             supp_complete = st.checkbox(
                 f"Mark {supp_table.replace('_', ' ')} complete (independently reconciled)" if is_tcpa02 else f"Mark {supp_table.replace('_', ' ')} complete (reconciled)",
@@ -334,10 +349,15 @@ def render_csv_procedure(proc_id):
             )
     extra_uploads = {}
     for file_spec in spec.get("extra_files") or []:
-        extra_uploads[file_spec["table"]] = st.file_uploader(
-            f"Upload {file_spec['label']} (optional)",
-            type=["csv"],
-            key=f"proc_extra_{proc_id}_{file_spec['table']}",
+        extra_uploads[file_spec["table"]] = _show_saved_upload(
+            proc_id,
+            f"extra_{file_spec['table']}",
+            st.file_uploader(
+                f"Upload {file_spec['label']} (optional)",
+                type=["csv"],
+                key=f"proc_extra_{proc_id}_{file_spec['table']}",
+            ),
+            file_spec["label"],
         )
     apply_scope = False
     scope_ref = ""
@@ -389,7 +409,7 @@ def render_csv_procedure(proc_id):
         st.warning("The uploaded file has headers but no data rows.")
         return
     comm_stamp = hashlib.sha256(up_comm.getvalue()).hexdigest()[:12]
-    st.subheader("2. Map columns")
+    st.subheader(f"2. Map columns from `{up_comm.name}`")
     st.caption(
         f"{len(comm_records)} row(s) loaded from `{up_comm.name}`. Exact column matches are selected automatically."
     )
@@ -410,6 +430,11 @@ def render_csv_procedure(proc_id):
         prepared_comm = prepare_procedure_rows(comm_records, comm_mapping, spec["primary_fields"])
     except ValueError as exc:
         comm_map_error = str(exc)
+    if comm_map_error:
+        st.info(comm_map_error)
+    elif prepared_comm is not None:
+        st.markdown(f"**Preview mapped rows from `{up_comm.name}`**")
+        st.dataframe(pd.DataFrame(prepared_comm).head(8), hide_index=True, width="stretch")
     prepared_supp = []
     supp_map_error = None
     if supp_table and up_supp:
@@ -417,10 +442,13 @@ def render_csv_procedure(proc_id):
             supp_headers, supp_records = read_table(up_supp.getvalue(), up_supp.name)
         except (ValueError, UnicodeError) as exc:
             supp_map_error = str(exc)
+            st.info(f"Could not read `{up_supp.name}`: {supp_map_error}")
         else:
             supp_stamp = hashlib.sha256(up_supp.getvalue()).hexdigest()[:12]
-            st.markdown(f"**Map {supp_table.replace('_', ' ')} columns**")
-            st.caption(f"{len(supp_records)} supporting row(s) loaded from `{up_supp.name}`.")
+            st.markdown(f"**Map columns from `{up_supp.name}`**")
+            st.caption(
+                f"{len(supp_records)} {supp_table.replace('_', ' ')} row(s) loaded from `{up_supp.name}`."
+            )
             supp_mapping = {}
             scols = st.columns(2)
             for idx, (field_key, field_label, is_req) in enumerate(spec["supporting_fields"]):
@@ -436,15 +464,25 @@ def render_csv_procedure(proc_id):
                 prepared_supp = prepare_procedure_rows(supp_records, supp_mapping, spec["supporting_fields"])
             except ValueError as exc:
                 supp_map_error = str(exc)
+            if supp_map_error:
+                st.info(supp_map_error)
+            elif prepared_supp:
+                st.markdown(f"**Preview mapped rows from `{up_supp.name}`**")
+                st.dataframe(pd.DataFrame(prepared_supp).head(8), hide_index=True, width="stretch")
+            elif not supp_records:
+                st.caption(f"`{up_supp.name}` has headers but no data rows.")
     prepared_extra = {}
     extra_error = None
     for file_spec in spec.get("extra_files") or []:
         uploaded = extra_uploads.get(file_spec["table"])
         if not uploaded or extra_error:
             continue
-        st.markdown(f"**Map {file_spec['table'].replace('_', ' ')} columns**")
+        st.markdown(f"**Map columns from `{uploaded.name}`**")
         try:
             extra_headers, extra_records = read_table(uploaded.getvalue(), uploaded.name)
+            st.caption(
+                f"{len(extra_records)} {file_spec['label']} row(s) loaded from `{uploaded.name}`."
+            )
             extra_stamp = hashlib.sha256(uploaded.getvalue()).hexdigest()[:12]
             extra_mapping = {}
             ecols = st.columns(2)
@@ -460,14 +498,18 @@ def render_csv_procedure(proc_id):
             prepared_extra[file_spec["table"]] = prepare_procedure_rows(
                 extra_records, extra_mapping, file_spec["fields"],
             )
+            if prepared_extra[file_spec["table"]]:
+                st.markdown(f"**Preview mapped rows from `{uploaded.name}`**")
+                st.dataframe(
+                    pd.DataFrame(prepared_extra[file_spec["table"]]).head(8),
+                    hide_index=True,
+                    width="stretch",
+                )
+            else:
+                st.caption(f"`{uploaded.name}` has headers but no data rows.")
         except (ValueError, UnicodeError) as exc:
             extra_error = str(exc)
-    if comm_map_error:
-        st.info(comm_map_error)
-    if supp_map_error:
-        st.info(supp_map_error)
-    if extra_error:
-        st.info(extra_error)
+            st.info(extra_error)
     ready = prepared_comm is not None and not comm_map_error and not supp_map_error and not extra_error
     if ready:
         if spec.get("unit") == "communication" and apply_scope:
@@ -485,11 +527,6 @@ def render_csv_procedure(proc_id):
                     f"(not overwritten by engagement scope). Inherited TCPA-01 scope (`{scope_ref}`) applies only "
                     f"to the {row_blank} row(s) with no row-level decision."
                 )
-        st.subheader("3. Preview mapped rows")
-        st.dataframe(pd.DataFrame(prepared_comm).head(8), hide_index=True, width="stretch")
-        if prepared_supp:
-            st.caption(f"Preview of mapped {supp_table.replace('_', ' ')} rows")
-            st.dataframe(pd.DataFrame(prepared_supp).head(8), hide_index=True, width="stretch")
     is_practice_upload = False
     if proc_id == "TCPA-02":
         packaged = is_packaged_example(up_comm.name, up_comm.getvalue())
@@ -679,9 +716,12 @@ def choose_table(test_id, role, index, single=False):
             st.warning("We could not identify: " + ", ".join(missing_labels) + ". Tell us where to find it below.")
         st.caption("Sample rows from your original file. Check that dates, identifiers and other values look right.")
         st.dataframe(pd.DataFrame(rows).head(8), hide_index=True, width="stretch")
-        with st.expander("Something looks wrong? Correct how we read this file",
+        with st.expander(f"Something looks wrong? Correct how we read `{item['name']}`",
                          expanded=auto_matched != len(required_fields)):
-            st.write("For each item the test needs, choose the column in your file that contains it. For example, your 'Call Date' column may contain the contact time.")
+            st.write(
+                f"For each item the test needs, choose the column in `{item['name']}` that contains it. "
+                "For example, your 'Call Date' column may contain the contact time."
+            )
             mapping = {}
             a, b = st.columns(2)
             for n, (key, label, required) in enumerate(fields):
@@ -729,12 +769,22 @@ def evidence(test_id):
         with st.expander("Practice with fictional data · Download CSV files", expanded=False):
             st.write("Download these fictional files, then upload them below. Practice and organization data use the same check.")
             number = test_id.split("-")[1]
+            missing_practice = []
             for role in evidence_roles(PROCEDURE_SPECS[test_id]):
                 name = ("tcpa-13-upload-practice-1000.csv" if test_id == "TCPA-13"
                         else f"tcpa-{number}-large-{role['table'].replace('_', '-')}.csv")
-                st.download_button(f"Download {human(role['table']).lower()} CSV", (ROOT / "examples" / name).read_bytes(),
-                                   name, "text/csv", key=f"practice_download_{test_id}_{role['table']}")
-            st.caption("Fictional records for interface testing only. They do not establish source completeness.")
+                path = ROOT / "examples" / name
+                if not path.is_file():
+                    path = ROOT / "examples" / "archive" / name
+                if path.is_file():
+                    st.download_button(f"Download {human(role['table']).lower()} CSV", path.read_bytes(),
+                                       name, "text/csv", key=f"practice_download_{test_id}_{role['table']}")
+                else:
+                    missing_practice.append(name)
+            if missing_practice:
+                st.info("Practice files for this test are being replaced. Upload your own evidence to continue.")
+            else:
+                st.caption("Fictional records for interface testing only. They do not establish source completeness.")
     else:
         st.caption("Upload your audit evidence to run this test.")
     spec = PROCEDURE_SPECS[test_id]
@@ -919,84 +969,473 @@ def render_execution_context(test_id, run):
         st.caption("The automated comparison covers part of this procedure. " + test["limitation"])
 
 
-def render_result_review(test_id, run):
+def result_disposition(result):
+    """Explain the automated outcome from the rule result. No model is required."""
+    label = LABELS.get(result["status"], result["status"])
+    return f"{label}: {result['reason']}"
+
+
+def tcpa02_related_rows(result, bundle):
+    """Return the full population rows and control-total row behind one TCPA-02 result."""
+    from regaudit.temporal import instant, zone
+
+    comms = bundle.get("communications") or []
+    controls = bundle.get("control_totals") or []
+    subject = str(result.get("subject_id") or "")
+    tz = zone((bundle.get("reconciliation") or {}).get("partition_timezone") or "UTC")
+
+    def by_ids(ids):
+        wanted = {item.strip() for item in ids if item.strip()}
+        return [row for row in comms if str(row.get("id")) in wanted]
+
+    if subject.startswith(("cutoff:", "data_quality:", "unpartitioned:")):
+        return by_ids([subject.split(":", 1)[1]]), []
+    if subject.startswith("duplicate:"):
+        return by_ids(str(result.get("contact_id") or "").split(",")), []
+    if subject.startswith("missing_source:"):
+        return [], []
+    parts = subject.split("|")
+    if len(parts) != 4:
+        return [], []
+    source, caller, day, channel = parts
+    rows = []
+    for row in comms:
+        try:
+            local_day = instant(row.get("occurred_at")).astimezone(tz).date().isoformat()
+        except Exception:
+            continue
+        if (
+            str(row.get("source_system") or "").strip() == source
+            and str(row.get("caller_id") or "").strip() == caller
+            and local_day == day
+            and str(row.get("channel") or "").strip() == channel
+        ):
+            rows.append(row)
+    matched_controls = [
+        row for row in controls
+        if str(row.get("source_system") or "").strip() == source
+        and str(row.get("caller_id") or "").strip() == caller
+        and str(row.get("day") or "").strip() == day
+        and str(row.get("channel") or "").strip() == channel
+    ]
+    return rows, matched_controls
+
+
+POPULATION_COLUMNS = {
+    "id": "Record ID",
+    "source_system": "Source system",
+    "caller_id": "Caller",
+    "recipient_id": "Recipient",
+    "channel": "Channel",
+    "purpose": "Purpose",
+    "attempt_result": "Attempt result",
+    "occurred_at": "Time (UTC)",
+    "evidence_ref": "Evidence reference",
+}
+CONTROL_COLUMNS = {
+    "id": "Control ID",
+    "source_system": "Source system",
+    "caller_id": "Caller",
+    "day": "Day",
+    "channel": "Channel",
+    "expected_count": "Expected count",
+    "evidence_ref": "Evidence reference",
+}
+
+
+def readable_rows(rows, columns):
+    frame = pd.DataFrame(rows)
+    keep = [column for column in columns if column in frame.columns]
+    if not keep:
+        return frame
+    return frame[keep].rename(columns=columns)
+
+
+def tcpa02_issue_label(result):
+    subject = str(result.get("subject_id") or "")
+    reason = str(result.get("reason") or "")
+    if subject.startswith("cutoff:"):
+        return f"Record outside the audit period: {subject.split(':', 1)[1]}"
+    if subject.startswith("data_quality:"):
+        return f"Missing evidence reference: {subject.split(':', 1)[1]}"
+    if subject.startswith("duplicate:"):
+        return f"Duplicate records: {result.get('contact_id') or subject}"
+    if subject.startswith("missing_source:"):
+        return f"Expected source missing: {subject.split(':', 1)[1]}"
+    if "Missing partition" in reason:
+        return f"Population missing for {subject.replace('|', ' · ')}"
+    if "no control total" in reason:
+        return f"No control total for {subject.replace('|', ' · ')}"
+    if "mismatch" in reason.lower():
+        return f"Count mismatch for {subject.replace('|', ' · ')}"
+    return subject.replace("|", " · ")
+
+
+def render_tcpa02_review(run):
+    report = run["report"]
+    bundle = run.get("bundle") or {}
+    metrics = summarize_tcpa02_reconciliation(bundle, report)
+    readiness = metrics["readiness"]
+    if readiness == "Further evidence needed":
+        st.error(f"**Population readiness: {readiness}.** Resolve the differences below before relying on this population.")
+    elif readiness == "Ready with documented limitations":
+        st.warning(f"**Population readiness: {readiness}.**")
+    else:
+        st.success(f"**Population readiness: {readiness}.**")
+
+    st.markdown("**Count comparison**")
+    comparison = pd.DataFrame([
+        {"Item": "Records in the population file", "Count": str(metrics["uploaded_records"])},
+        {"Item": "Records expected by the control totals", "Count": str(metrics["expected_records"])},
+        {"Item": "Population records that have a matching control total", "Count": str(metrics["observed_against_controls"])},
+        {"Item": "Records missing from the population compared with control totals", "Count": str(metrics["record_shortfall"])},
+        {"Item": "Population records with no control total", "Count": str(metrics["records_without_controls"])},
+        {"Item": "Groups of duplicate records", "Count": str(metrics["duplicate_groups"])},
+        {
+            "Item": "Daily control groups whose counts match",
+            "Count": f"{metrics['control_groups_matching']} of {metrics['control_groups_total']}",
+        },
+    ])
+    st.dataframe(comparison, hide_index=True, width="stretch")
+
+    attention = [
+        result for result in report["results"]
+        if result["status"] in {"POTENTIAL_EXCEPTION", "INSUFFICIENT_DATA", "REVIEW_REQUIRED"}
+    ]
+    st.markdown("**Items that need attention**")
+    if not attention:
+        st.success("No population differences need attention.")
+        return
+    st.dataframe(
+        pd.DataFrame([
+            {
+                "Item": tcpa02_issue_label(result),
+                "Outcome": LABELS.get(result["status"], result["status"]),
+                "Disposition": result["reason"],
+            }
+            for result in attention
+        ]),
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption("The disposition states why the reconciliation rule flagged the item. These explanations come from the uploaded counts and records.")
+
+    for result in attention:
+        population_rows, control_rows = tcpa02_related_rows(result, bundle)
+        with st.expander(tcpa02_issue_label(result), expanded=result["status"] == "POTENTIAL_EXCEPTION"):
+            st.write(f"**Disposition:** {result['reason']}")
+            if control_rows:
+                st.caption("Control total")
+                st.dataframe(readable_rows(control_rows, CONTROL_COLUMNS), hide_index=True, width="stretch")
+            if population_rows:
+                st.caption(f"Population records included in this item: {len(population_rows)}")
+                st.dataframe(readable_rows(population_rows, POPULATION_COLUMNS), hide_index=True, width="stretch")
+            elif str(result.get("subject_id", "")).startswith("missing_source:"):
+                st.info("This expected source does not appear in the population file or the control totals.")
+            elif control_rows:
+                st.info("The control total expects records, but none are present in the population file for this day.")
+
+    st.markdown("**Record an auditor decision**")
+    choices = list(range(len(attention)))
+    index = st.selectbox(
+        "Item",
+        choices,
+        format_func=lambda n: f"{tcpa02_issue_label(attention[n])} · {LABELS[attention[n]['status']]}",
+        key="result_TCPA-02",
+    )
+    result = attention[index]
+    row_key = f"{result.get('subject_type', '')}:{subject_of(result)}"
+    previous = ss.result_reviews.get("TCPA-02", {}).get(row_key, {})
+    with st.form(f"result_review_TCPA-02_{row_key}"):
+        options = ["Open", "Confirmed exception", "Explained / no finding", "More evidence needed"]
+        decision = st.selectbox("Your decision", options, index=options.index(previous.get("disposition", "Open")))
+        reviewer = st.text_input("Reviewer name", value=previous.get("reviewer", ss.engagement["reviewer"]))
+        note = st.text_area("Reason and supporting evidence", value=previous.get("note", ""))
+        if st.form_submit_button("Save result review"):
+            try:
+                record = review_record("TCPA-02", subject_of(result), decision, reviewer, note)
+                ss.result_reviews.setdefault("TCPA-02", {})[row_key] = record
+                ss.conclusions.pop("TCPA-02", None)
+                st.success("Result review saved. Revisit the procedure conclusion if needed.")
+            except ValueError as exc:
+                st.error(str(exc))
+
+
+HIDDEN_RESULT_FIELDS = {"applicability", "charged_to_recipient", "is_advertisement"}
+
+
+def friendly_column(name):
+    labels = {
+        "id": "Record ID",
+        "source_system": "Source system",
+        "caller_id": "Caller",
+        "recipient_id": "Recipient",
+        "channel": "Channel",
+        "purpose": "Recorded purpose",
+        "occurred_at": "Time (UTC)",
+        "evidence_ref": "Evidence reference",
+        "purpose_label": "Extracted label",
+        "purpose_review_status": "Extracted label review",
+        "registered_purpose": "Registered purpose",
+        "registered_technology": "Registered technology",
+        "message_text": "Message text",
+        "technology": "Technology",
+        "campaign_id": "Campaign ID",
+    }
+    if name in labels:
+        return labels[name]
+    text = str(name).replace("_", " ").strip()
+    return text[:1].upper() + text[1:] if text else str(name)
+
+
+def readable_source_rows(rows):
+    cleaned = []
+    for row in rows:
+        item = {}
+        for key, value in row.items():
+            if key in HIDDEN_RESULT_FIELDS or str(key).endswith("_decision"):
+                continue
+            if str(key).endswith("_evidence_ref") and key != "evidence_ref":
+                continue
+            if isinstance(value, (dict, list)):
+                continue
+            if value is None or value == "":
+                continue
+            if key == "purpose_label":
+                value = extracted_label_title(value)
+            item[friendly_column(key)] = value
+        cleaned.append(item)
+    return pd.DataFrame(cleaned)
+
+
+def related_source_rows(result, bundle):
+    """Find uploaded rows that belong to one result, grouped by source table."""
+    identifiers = set()
+    for value in (result.get("subject_id"), result.get("contact_id")):
+        for part in str(value or "").split(","):
+            part = part.strip()
+            if part:
+                identifiers.add(part)
+    references = {str(ref).strip() for ref in result.get("evidence_refs") or [] if str(ref).strip()}
+    grouped = []
+    for table, rows in bundle.items():
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+            continue
+        matched = []
+        for row in rows:
+            row_id = str(row.get("id") or "").strip()
+            row_ref = str(row.get("evidence_ref") or "").strip()
+            linked_values = {
+                str(row.get(field) or "").strip()
+                for field in ("vendor_id", "event_id", "account_token", "campaign_id")
+            }
+            linked_values.discard("")
+            subject_parts = {
+                part.strip()
+                for item in identifiers
+                for part in item.split("|")
+                if part.strip()
+            }
+            if row_id and row_id in identifiers:
+                matched.append(row)
+            elif row_ref and row_ref in references:
+                matched.append(row)
+            elif linked_values & subject_parts:
+                matched.append(row)
+        if matched:
+            unique = []
+            seen = set()
+            for row in matched:
+                marker = id(row)
+                if marker not in seen:
+                    seen.add(marker)
+                    unique.append(row)
+            grouped.append((table, unique))
+    return grouped
+
+
+EXTRACTED_LABEL_TITLES = {
+    "MARKETING": "Marketing",
+    "ACCOUNT_SERVICING": "Account servicing",
+    "FRAUD_SECURITY": "Fraud / security",
+    "INFORMATIONAL": "Informational",
+    "MIXED": "Mixed content",
+    "AMBIGUOUS": "Ambiguous",
+    "INSUFFICIENT_CONTEXT": "Insufficient context",
+}
+
+
+def extracted_label_title(label):
+    text = str(label or "").strip()
+    return EXTRACTED_LABEL_TITLES.get(text.upper(), text.replace("_", " ").title())
+
+
+def tcpa03_rows(result, bundle):
+    communication = None
+    campaign = None
+    for table, rows in related_source_rows(result, bundle):
+        if table == "communications" and rows and communication is None:
+            communication = rows[0]
+        if table == "campaigns" and rows and campaign is None:
+            campaign = rows[0]
+    return communication, campaign
+
+
+def tcpa03_extraction(communication):
+    if not communication:
+        return None
+    ref = str(communication.get("evidence_ref") or "")
+    record_id = str(communication.get("id") or "")
+    for review in ss.get("slm_reviews") or []:
+        if review.get("tcpa_test_id") != "TCPA-03":
+            continue
+        if review.get("input_ref") in {ref, record_id}:
+            return review
+    return None
+
+
+def tcpa03_disposition(result, bundle):
+    communication, campaign = tcpa03_rows(result, bundle)
+    if not communication:
+        return result["reason"]
+    label = str(communication.get("purpose_label") or "").strip()
+    recorded = str(communication.get("purpose") or "").strip() or "blank"
+    registered = str((campaign or {}).get("registered_purpose") or "").strip()
+    campaign_id = str((campaign or {}).get("id") or communication.get("campaign_id") or "").strip()
+    parts = []
+    if label:
+        parts.append(f"Extracted label is {extracted_label_title(label)}.")
+    if registered and recorded and registered != recorded:
+        parts.append(
+            f"The communication is recorded as {recorded}, and campaign {campaign_id} is registered as {registered}."
+        )
+    elif label.upper() in {"MARKETING", "MIXED"} and recorded.lower() in {"servicing", "service", "informational"}:
+        registered_text = registered or recorded
+        parts.append(
+            f"The communication is recorded as {recorded}, and campaign {campaign_id} is registered as {registered_text}."
+        )
+    technology = str(communication.get("technology") or "").strip()
+    registered_technology = str((campaign or {}).get("registered_technology") or "").strip()
+    if technology and registered_technology and technology != registered_technology:
+        parts.append(
+            f"Recorded technology is {technology}, and campaign {campaign_id} is registered as {registered_technology}."
+        )
+    if result["status"] != "POTENTIAL_EXCEPTION" or not parts:
+        if label and result["status"] != "NO_EXCEPTION":
+            return f"Extracted label is {extracted_label_title(label)}. {result['reason']}"
+        return result["reason"]
+    return " ".join(parts)
+
+
+def render_generic_review(test_id, run):
     report = run["report"]
     results = report["results"]
+    bundle = run.get("bundle") or {}
+    st.subheader("Results")
+    counts = []
+    for status in ("NO_EXCEPTION", "POTENTIAL_EXCEPTION", "INSUFFICIENT_DATA", "REVIEW_REQUIRED", "NOT_APPLICABLE"):
+        count = report["summary"].get(status, 0)
+        if count:
+            counts.append({"Outcome": LABELS[status], "Results": str(count)})
+    if counts:
+        st.dataframe(pd.DataFrame(counts), hide_index=True, width="stretch")
+
+    focus = st.radio("Show results", ["Needs attention", "All results"], horizontal=True, key=f"focus_{test_id}")
+    displayed = [
+        result for result in results
+        if focus == "All results" or result["status"] in {"POTENTIAL_EXCEPTION", "INSUFFICIENT_DATA", "REVIEW_REQUIRED"}
+    ]
+    if not displayed:
+        st.success("No results need attention. Choose All results to see the records that passed.")
+    else:
+        st.dataframe(
+            pd.DataFrame([
+                {
+                    "Item": subject_of(result),
+                    "Outcome": LABELS.get(result["status"], result["status"]),
+                    "Disposition": tcpa03_disposition(result, bundle) if test_id == "TCPA-03" else result["reason"],
+                }
+                for result in displayed
+            ]),
+            hide_index=True,
+            width="stretch",
+        )
+        st.caption(
+            "The disposition states the extracted label and why the test rule assigned that outcome."
+            if test_id == "TCPA-03"
+            else "The disposition states why the test rule assigned that outcome."
+        )
+
+        attention = [
+            result for result in displayed
+            if result["status"] in {"POTENTIAL_EXCEPTION", "INSUFFICIENT_DATA", "REVIEW_REQUIRED"}
+        ]
+        if attention:
+            st.markdown("**Source rows for items that need attention**")
+        for result in attention:
+            with st.expander(
+                f"{subject_of(result)} · {LABELS.get(result['status'], result['status'])}",
+                expanded=result["status"] == "POTENTIAL_EXCEPTION",
+            ):
+                disposition = tcpa03_disposition(result, bundle) if test_id == "TCPA-03" else result["reason"]
+                st.write(f"**Disposition:** {disposition}")
+                if test_id == "TCPA-03":
+                    communication, _campaign = tcpa03_rows(result, bundle)
+                    extraction = tcpa03_extraction(communication)
+                    label = str((communication or {}).get("purpose_label") or "").strip()
+                    if label:
+                        st.write(f"**Extracted label:** {extracted_label_title(label)}")
+                    message = str((extraction or {}).get("analysis", {}).get("text") or "").strip()
+                    span = str((extraction or {}).get("analysis", {}).get("evidence_span") or "").strip()
+                    if message:
+                        st.write(f"**Message text:** {message}")
+                    if span:
+                        st.write(f"**Text used for the extracted label:** {span}")
+                groups = related_source_rows(result, bundle)
+                if not groups:
+                    st.info("No uploaded source row could be matched to this result.")
+                for table, rows in groups:
+                    st.caption(f"{friendly_column(table)}: {len(rows)} row(s)")
+                    st.dataframe(readable_source_rows(rows), hide_index=True, width="stretch")
+                refs = [ref for ref in result.get("evidence_refs") or [] if ref]
+                if refs:
+                    st.caption("Evidence references: " + ", ".join(refs))
+
+        st.markdown("**Record an auditor decision**")
+        index = st.selectbox(
+            "Item",
+            range(len(displayed)),
+            format_func=lambda n: f"{subject_of(displayed[n])} · {LABELS.get(displayed[n]['status'], displayed[n]['status'])}",
+            key=f"result_{test_id}",
+        )
+        result = displayed[index]
+        row_key = f"{result.get('subject_type', '')}:{subject_of(result)}"
+        previous = ss.result_reviews.get(test_id, {}).get(row_key, {})
+        with st.form(f"result_review_{test_id}_{row_key}"):
+            options = ["Open", "Confirmed exception", "Explained / no finding", "More evidence needed"]
+            disposition = st.selectbox("Your decision", options, index=options.index(previous.get("disposition", "Open")))
+            reviewer = st.text_input("Reviewer name", value=previous.get("reviewer", ss.engagement["reviewer"]))
+            note = st.text_area("Reason and supporting evidence", value=previous.get("note", ""))
+            if st.form_submit_button("Save result review"):
+                try:
+                    record = review_record(test_id, subject_of(result), disposition, reviewer, note)
+                    ss.result_reviews.setdefault(test_id, {})[row_key] = record
+                    ss.conclusions.pop(test_id, None)
+                    st.success("Result review saved. Revisit the procedure conclusion if needed.")
+                except ValueError as exc:
+                    st.error(str(exc))
+
+
+def render_result_review(test_id, run):
     if run["sample"]:
         st.info("FICTIONAL EXAMPLE · Results below are from sample evidence.")
     render_execution_context(test_id, run)
-    if test_id == "TCPA-02":
-        st.divider()
-        st.subheader("C. Reconciliation results")
-        metrics = summarize_tcpa02_reconciliation(run["bundle"], report)
-        r1 = st.columns(4)
-        r1[0].metric("Uploaded records", metrics["uploaded_records"])
-        r1[1].metric("Expected records (controls)", metrics["expected_records"])
-        r1[2].metric("Observed against controls", metrics["observed_against_controls"])
-        r1[3].metric("Record shortfall", metrics["record_shortfall"])
-        r2 = st.columns(4)
-        r2[0].metric("Records without control totals", metrics["records_without_controls"])
-        r2[1].metric("Potential duplicate groups", metrics["duplicate_groups"])
-        r2[2].metric(
-            "Control groups matching",
-            f"{metrics['control_groups_matching_pct']}% ({metrics['control_groups_matching']}/{metrics['control_groups_total']})",
-        )
-        badge = "🔴" if metrics["readiness"] == "Further evidence needed" else ("🟠" if metrics["readiness"] == "Ready with documented limitations" else "✅")
-        r2[3].metric("Population readiness", f"{badge} {metrics['readiness']}")
-        with st.expander("Source-to-extract & extract-to-source sample verification"):
-            st.caption(
-                "Matching counts cannot establish field-level accuracy. Trace a sample of uploaded records back to "
-                "their original source system and trace source records forward into this extract."
-            )
-            sample_rows = (run["bundle"].get("communications") or [])[:5]
-            if sample_rows:
-                st.dataframe(pd.DataFrame(sample_rows), hide_index=True, width="stretch")
     st.divider()
-    st.subheader("Results by outcome")
-    st.caption(f"{len(results):,} result records. Only outcomes that occurred in this run appear below; colors help scanning, while the labels explain the decision.")
-    cards = []
-    for status in ("NO_EXCEPTION", "POTENTIAL_EXCEPTION", "INSUFFICIENT_DATA", "REVIEW_REQUIRED", "NOT_APPLICABLE"):
-        count = report["summary"].get(status, 0)
-        if not count:
-            continue
-        background, foreground, icon = RESULT_STYLE[status]
-        cards.append(f'<div class="result-card" style="background:{background};color:{foreground};border-color:{foreground}55">'
-                     f'<span>{icon} {html.escape(LABELS[status])}</span><strong>{count:,}</strong>'
-                     f'<small>{html.escape(RESULT_MEANING[status])}</small></div>')
-    st.markdown('<div class="result-grid">' + "".join(cards) + '</div>', unsafe_allow_html=True)
-    focus = st.radio("Show results", ["Needs attention", "All results"], horizontal=True, key=f"focus_{test_id}")
-    displayed = [r for r in results if focus == "All results" or r["status"] in {"POTENTIAL_EXCEPTION", "INSUFFICIENT_DATA", "REVIEW_REQUIRED"}]
-    if not displayed:
-        st.success("No results in this filter. Use All results to inspect the check's evidence and reasoning.")
-    else:
-        st.dataframe(pd.DataFrame([{"Subject": subject_of(r), "Assessment": f"{RESULT_STYLE[r['status']][2]} {LABELS[r['status']]}", "Explanation": r["reason"]} for r in displayed]), hide_index=True, width="stretch")
-        index = st.selectbox("Inspect a result", range(len(displayed)), format_func=lambda n: f"{subject_of(displayed[n])} · {LABELS[displayed[n]['status']]}", key=f"result_{test_id}")
-        result = displayed[index]
-        with st.container(border=True):
-            st.markdown(f"**{RESULT_STYLE[result['status']][2]} {LABELS[result['status']]}**")
-            st.write(result["reason"])
-            st.caption(RESULT_MEANING[result["status"]])
-            st.caption("Recorded evidence references; the check does not retrieve or authenticate these artifacts.")
-            for reference in result.get("evidence_refs", []):
-                st.text(reference)
-            row_key = f"{result.get('subject_type', '')}:{subject_of(result)}"
-            previous = ss.result_reviews.get(test_id, {}).get(row_key, {})
-            with st.form(f"result_review_{test_id}_{row_key}"):
-                options = ["Open", "Confirmed exception", "Explained / no finding", "More evidence needed"]
-                disposition = st.selectbox("Your decision", options, index=options.index(previous.get("disposition", "Open")))
-                reviewer = st.text_input("Reviewer name", value=previous.get("reviewer", ss.engagement["reviewer"]))
-                note = st.text_area("Reason and supporting evidence", value=previous.get("note", ""))
-                if st.form_submit_button("Save result review"):
-                    try:
-                        record = review_record(test_id, subject_of(result), disposition, reviewer, note)
-                        ss.result_reviews.setdefault(test_id, {})[row_key] = record
-                        ss.conclusions.pop(test_id, None)
-                        st.success("Result review saved. Revisit the procedure conclusion if needed.")
-                    except ValueError as exc:
-                        st.error(str(exc))
-    with st.expander("Inspect the saved inputs and technical report"):
-        st.json(report)
-        st.json(run["bundle"])
+    if test_id == "TCPA-02":
+        st.subheader("Reconciliation results")
+        render_tcpa02_review(run)
+        return
+    render_generic_review(test_id, run)
 
 
 def review(test_id):
@@ -1090,9 +1529,14 @@ def render_test():
         f"{'Auditor-led review' if test_id in MANUAL else 'Analytical check with auditor review'}"
     )
     stages = ["Understand", "Execute Test", "Review"]
+    stage_labels = {
+        "Understand": "Test Overview",
+        "Execute Test": "Execute Test",
+        "Review": "Review Results",
+    }
     cols = st.columns(3)
     for n, (col, stage) in enumerate(zip(cols, stages), 1):
-        col.button(f"{n}. {stage}", key=f"step_{stage}", type="primary" if ss.stage == stage else "secondary",
+        col.button(f"{n}. {stage_labels[stage]}", key=f"step_{stage}", type="primary" if ss.stage == stage else "secondary",
                    width="stretch", on_click=go, args=(stage,))
     st.divider()
     {"Understand": understand, "Execute Test": execute_test, "Review": review}[ss.stage](test_id)

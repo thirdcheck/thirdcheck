@@ -2462,8 +2462,8 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
     """Return [(button_label, filename, csv_bytes), ...] for a procedure's Bulk CSV tab."""
     file_map = {
         "TCPA-02": [
-            ("Download sample communications CSV", "tcpa-02-communications.csv"),
-            ("Download sample control totals CSV", "tcpa-02-control-totals.csv"),
+            ("Download practice population CSV", "tcpa-02-communications.csv"),
+            ("Download practice control totals CSV", "tcpa-02-control-totals.csv"),
         ],
         "TCPA-04": [
             ("Download sample communications CSV", "tcpa-04-communications.csv"),
@@ -2543,8 +2543,8 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
             ("Download sample complaints CSV", "tcpa-20-complaints.csv"),
         ],
         "TCPA-03": [
-            ("Download sample communications CSV", "tcpa-03-communications.csv"),
-            ("Download sample campaigns CSV", "tcpa-03-campaigns.csv"),
+            ("Download practice communications CSV", "tcpa-03-communications.csv"),
+            ("Download practice campaign register CSV", "tcpa-03-campaigns.csv"),
         ],
         "TCPA-05": [
             ("Download sample consents CSV", "tcpa-05-consents.csv"),
@@ -2581,6 +2581,8 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
         loaded = []
         for label, fname in file_map[test_id]:
             path = EXAMPLES_DIR / fname
+            if not path.exists():
+                path = EXAMPLES_DIR / "archive" / fname
             if path.exists():
                 loaded.append((label, fname, path.read_bytes()))
         if len(loaded) == len(file_map[test_id]):
