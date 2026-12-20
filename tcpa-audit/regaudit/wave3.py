@@ -7,7 +7,7 @@ classifications, place test calls, or decide what a recipient heard.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 
@@ -144,7 +144,6 @@ def abandonment(test, context, first, last, params):
 
     results = []
     connect_limit = timedelta(seconds=max_connect)
-    anchor = date(2026, 1, 1)
     for campaign_id, group in sorted(grouped.items()):
         campaign = by_id.get(campaign_id)
         if campaign is None:
@@ -231,9 +230,10 @@ def abandonment(test, context, first, last, params):
             continue
 
         buckets = defaultdict(list)
+        period_start = min(greet.date() for _event, _abandoned, greet in live)
         for event, abandoned, greet in live:
-            index = (greet.date() - anchor).days // period_days
-            start = anchor + timedelta(days=index * period_days)
+            index = (greet.date() - period_start).days // period_days
+            start = period_start + timedelta(days=index * period_days)
             buckets[start].append((event, abandoned))
 
         for start, items in sorted(buckets.items()):
@@ -260,8 +260,9 @@ def abandonment(test, context, first, last, params):
                         subject,
                         "POTENTIAL_EXCEPTION",
                         (
-                            f"{rate_text} {len(no_fallback)} abandoned call(s) in "
-                            f"{start.isoformat()} to {end.isoformat()} have no fallback message."
+                            f"{len(no_fallback)} abandoned call(s) in "
+                            f"{start.isoformat()} to {end.isoformat()} have no fallback message. "
+                            f"{rate_text}"
                         ),
                         _refs(campaign, *no_fallback),
                     )
@@ -413,7 +414,7 @@ def dial_timing(test, context, first, last, params):
     return results
 
 
-def _suppression_starts_within(suppressions, caller_id, recipient_id, at, deadline):
+def _party_suppressions(suppressions, caller_id, recipient_id):
     matched = []
     for row in suppressions:
         if row.get("caller_id") != caller_id or row.get("recipient_id") != recipient_id:
@@ -422,9 +423,30 @@ def _suppression_starts_within(suppressions, caller_id, recipient_id, at, deadli
             start, _end = interval(row)
         except EvidenceIssue:
             continue
-        if at <= start <= deadline:
-            matched.append(row)
+        matched.append((start, row))
     return matched
+
+
+def _suppression_starts_within(suppressions, caller_id, recipient_id, at, deadline):
+    return [
+        row
+        for start, row in _party_suppressions(suppressions, caller_id, recipient_id)
+        if at <= start <= deadline
+    ]
+
+
+def _later_suppressions(suppressions, caller_id, recipient_id, deadline):
+    later = [
+        (start, row)
+        for start, row in _party_suppressions(suppressions, caller_id, recipient_id)
+        if start > deadline
+    ]
+    later.sort(key=lambda item: item[0])
+    return later
+
+
+def _seconds_text(seconds):
+    return str(int(seconds)) if seconds == int(seconds) else f"{seconds:.3f}"
 
 
 def ivr_opt_out(test, context, first, last, params):
@@ -481,17 +503,28 @@ def ivr_opt_out(test, context, first, last, params):
             )
             continue
         campaign = by_campaign.get(event.get("campaign_id"))
+        deadline = at + timedelta(seconds=delay)
         matched = _suppression_starts_within(
             suppressions,
             caller_id,
             recipient_id,
             at,
-            at + timedelta(seconds=delay),
+            deadline,
+        )
+        later = [] if matched else _later_suppressions(
+            suppressions, caller_id, recipient_id, deadline
         )
         ended = _parse_instant(event.get("call_ended_at"))
         slow = ended is None or (ended - at) > timedelta(seconds=termination)
         problems = []
-        if not matched:
+        if not matched and later:
+            start, _row = later[0]
+            elapsed = (start - at).total_seconds()
+            problems.append(
+                f"Suppression started {_seconds_text(elapsed)} seconds after the keypress, "
+                f"later than the {delay}-second limit."
+            )
+        elif not matched:
             problems.append(
                 f"No suppression for this caller and recipient starts within {delay} seconds of the keypress."
             )
@@ -522,7 +555,7 @@ def ivr_opt_out(test, context, first, last, params):
                     "POTENTIAL_EXCEPTION",
                     " ".join(problems)
                     + " These second limits are engagement parameters, not a statutory grace period.",
-                    _refs(event, campaign, *matched),
+                    _refs(event, campaign, *(matched or [row for _start, row in later])),
                 )
             )
         elif review_gap:

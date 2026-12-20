@@ -1,0 +1,2 @@
+id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,evidence_ref
+SUP-25-0001,NCB-RETAIL-01,NCB-R-25-0001,voice;sms,marketing,2026-10-01T00:00:00Z,,optout://SUP-25-0001

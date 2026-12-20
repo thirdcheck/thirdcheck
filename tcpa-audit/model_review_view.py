@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -45,6 +46,22 @@ if "combined_pipeline" not in st.session_state:
     st.session_state.combined_pipeline = {}
 if "slm_reviews" not in st.session_state:
     st.session_state.slm_reviews = []
+
+EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
+
+
+def is_packaged_example(uploaded):
+    if not uploaded:
+        return False
+    name = Path(uploaded.name).name
+    if name != uploaded.name or not name.startswith("tcpa-"):
+        return False
+    digest = hashlib.sha256(uploaded.getvalue()).digest()
+    for folder in (EXAMPLES_DIR, EXAMPLES_DIR / "archive"):
+        path = folder / name
+        if path.is_file() and hashlib.sha256(path.read_bytes()).digest() == digest:
+            return True
+    return False
 
 
 def map_procedure_upload(uploaded, fields, key_prefix):
@@ -231,13 +248,12 @@ def render_slm_review(task_id, on_scored=None):
     supp_complete = True
     supp_ref = "workpaper://batch-reconciliation"
     if spec["supporting_table"]:
-        s1, s2 = st.columns([1.2, 1])
         up_supp = remember_upload(
             st.session_state,
             task_id,
             "supporting",
-            s1.file_uploader(
-                f"Upload {spec['supporting_label']} (optional)",
+            st.file_uploader(
+                f"Upload {spec['supporting_label']} ({'required' if task_id == 'TCPA-07' else 'optional'})",
                 type=["csv"],
                 key=f"combined_supp_{task_id}",
             ),
@@ -248,17 +264,25 @@ def render_slm_review(task_id, on_scored=None):
             if action.button("Remove", key=f"combined_remove_supp_{task_id}"):
                 clear_upload(st.session_state, task_id, "supporting")
                 st.rerun()
-        with s2:
-            supp_complete = st.checkbox(
-                f"Mark {spec['supporting_table'].replace('_', ' ')} complete (reconciled)",
-                value=True,
-                key=f"combined_supp_complete_{task_id}",
-            )
-            supp_ref = st.text_input(
-                "Completeness evidence reference",
-                value="workpaper://batch-reconciliation",
-                key=f"combined_supp_ref_{task_id}",
-            )
+        if up_supp:
+            supp_complete = True
+            supp_ref = f"upload://{up_supp.name}"
+        elif task_id == "TCPA-07":
+            supp_complete = False
+            supp_ref = ""
+        if task_id == "TCPA-07" and not up_supp:
+            st.info("Upload the revocation cases CSV before extracting labels.")
+
+    packaged = is_packaged_example(up_primary) and (not up_supp or is_packaged_example(up_supp))
+    practice_run = False
+    if up_primary:
+        practice_run = st.checkbox(
+            "Label this run as a fictional / practice dataset (not real engagement evidence)",
+            value=packaged,
+            key=f"combined_practice_{task_id}",
+        )
+        if practice_run:
+            st.caption("Practice datasets are clearly labeled in results and exported workpapers.")
 
     if up_primary:
         try:
@@ -420,10 +444,11 @@ def render_slm_review(task_id, on_scored=None):
                         button_label = copy["extract_btn"].format(n=len(prepared_population))
                     job = progress_store.get(task_id) or {}
                     job_active = job.get("signature") == signature and job.get("running")
+                    extract_blocked = task_id == "TCPA-07" and not up_supp
                     if st.button(
                         button_label,
                         type="primary",
-                        disabled=not slm_available() or job_active,
+                        disabled=not slm_available() or job_active or extract_blocked,
                         key=f"combined_suggest_{task_id}",
                     ):
                         progress_store[task_id] = {
@@ -432,8 +457,9 @@ def render_slm_review(task_id, on_scored=None):
                             "population_rows": prepared_population,
                             "supporting_rows": prepared_supp,
                             "supporting_complete": supp_complete,
-                            "supporting_ref": supp_ref,
-                            "evidence_rows": prepared_evidence,
+                                "supporting_ref": supp_ref,
+                                "sample": practice_run,
+                                "evidence_rows": prepared_evidence,
                             "suggestions": list(saved.get("suggestions") or []) if resumable else [],
                             "running": True,
                             "error": "",
@@ -601,10 +627,13 @@ def render_slm_review(task_id, on_scored=None):
                 + (f" Label extraction failed: {error}." if error else "")
                 + " Continue extraction above before comparing the results."
             )
+        compare_blocked = (not extraction_complete) or (
+            task_id == "TCPA-07" and not up_supp
+        )
         if st.button(
             copy["score_btn"],
             type="primary",
-            disabled=not extraction_complete,
+            disabled=compare_blocked,
             key=f"combined_run_{task_id}",
         ):
             try:
@@ -627,6 +656,7 @@ def render_slm_review(task_id, on_scored=None):
                 pipeline["labeled_rows"] = labeled_rows
                 pipeline["report"] = output["report"]
                 pipeline["bundle"] = output["bundle"]
+                pipeline["sample"] = practice_run
                 st.session_state.combined_pipeline[task_id] = pipeline
                 st.session_state.proc_batch_results[task_id] = {
                     "filename": pipeline["filename"],

@@ -259,13 +259,23 @@ PROCEDURE_GUIDANCE = {
             "completeness.communications_lookahead",
         ],
         "deterministic_steps": [
-            "Confirm coverage of later communications is complete. If not, request the missing evidence.",
-            "Flag an exempt message to the same caller and recipient after the opt-out was received.",
-            "Flag a queued message scheduled after the opt-out and not cancelled in time.",
-            "Request acknowledgement evidence for each listed vendor that has none.",
+            "Flag an exempt message sent to the same caller and recipient after the opt-out.",
+            "Flag a queued message scheduled after the opt-out and not cancelled before it was due.",
+            "If later-message coverage is incomplete, or a listed vendor has no acknowledgement, mark the row as missing evidence.",
         ],
         "reviewer_boundary": (
-            "Exercising each channel and confirming which messages rely on the exemption. Do not substitute the general processing deadline."
+            "Confirming which messages rely on the exemption. The 10-business-day revocation limit does not apply."
+        ),
+        "additional_info": (
+            "TCPA-19 reviews opt-outs from financial-institution exempt messages. "
+            "It checks whether a later exempt message or a still-queued alert went out after the opt-out.\n\n"
+            "The queue is the bank's list of exempt alerts already scheduled to send later. "
+            "A blank cancel time means that alert was still lined up after the opt-out.\n\n"
+            "When the fields are filled, the check tests:\n"
+            "- an exempt message to the same caller and recipient after the opt-out\n"
+            "- a queued message scheduled after the opt-out and not cancelled before its send time\n"
+            "- a listed vendor with no acknowledgement row\n"
+            "- later-message coverage that is not marked complete"
         ),
     },
     "TCPA-14": {
@@ -294,12 +304,12 @@ PROCEDURE_GUIDANCE = {
             "campaigns.prerecorded and opt_out_review_status",
         ],
         "deterministic_steps": [
-            "Flag an opt-out keypress with no matching suppression started within the approved delay.",
-            "Flag a call that did not end within the approved termination window.",
-            "When timing otherwise passes, send prerecorded campaigns whose opt-out review is not approved for further review.",
+            "Flag an opt-out if no suppression starts within 60 seconds.",
+            "Flag a call that does not end within 5 seconds.",
+            "If both times pass and the campaign opt-out review is not approved, send the row for review.",
         ],
         "reviewer_boundary": (
-            "Placing functional test calls on live and voicemail paths. The 5-second and 60-second values are engagement parameters, not a statutory grace period."
+            "Listening to the message and placing a test call. The 5-second and 60-second limits are settings for this engagement."
         ),
     },
     "TCPA-21": {
@@ -311,12 +321,25 @@ PROCEDURE_GUIDANCE = {
             "answer_events (answer_type, greeting_end_at, agent_connect_at, fallback_message_played)",
         ],
         "deterministic_steps": [
-            "Treat a live answer with no agent connection within two seconds of the greeting as abandoned.",
-            "Compute the abandonment rate from live answers only. Flag a rate above three percent. Exactly three percent is not an exception.",
-            "Flag an abandoned call with no fallback message, even when the rate is within three percent.",
-            "Request missing greeting or classification times. Note rates within half a point of three percent for the reviewer.",
+            "Flag a live answer with no agent connection within two seconds of the greeting.",
+            "Flag a campaign period whose abandonment rate is above three percent. Exactly three percent is not an exception.",
+            "Flag an abandoned call that has no fallback message.",
+            "Request missing greeting or answer-type times. Note a rate within half a point of three percent for the reviewer.",
         ],
         "reviewer_boundary": "Validating live-answer classification and the campaign boundary. The near-threshold note is not an exception.",
+        "additional_info": (
+            "TCPA-21 reviews predictive telemarketing campaigns. "
+            "It recomputes the abandonment rate from live answers only, by campaign and 30-day period.\n\n"
+            "A call is abandoned when a person answers and no live agent connects within two seconds of the greeting. "
+            "The 3% rule limits how often that can happen.\n\n"
+            "When a call is abandoned, the rule still requires a fallback message: a short prerecorded identification and opt-out message. "
+            "It has to say the call was for telemarketing, name the business, give a callback number, and offer a way to opt out.\n\n"
+            "A campaign can stay at or under 3% and still be flagged if an abandoned call has no fallback message. "
+            "In this practice file, CAMP-NCB-21-FALL abandoned 3 of 150 live answers, which is 2.00%. "
+            "Those three calls have no fallback message, so the campaign is a potential exception.\n\n"
+            "A blank greeting time or answer type is missing evidence. "
+            "A rate within half a point of 3% is noted for the reviewer and is not itself an exception."
+        ),
     },
     "TCPA-22": {
         "provision": "47 CFR 64.1200(a)(5)-(6)",
@@ -366,6 +389,18 @@ PROCEDURE_GUIDANCE = {
             "Request missing gate evidence. Clear messages that pass every mechanical gate; judgment on whether the exemption applies remains with the reviewer.",
         ],
         "reviewer_boundary": "Whether the exemption actually applies. The number-source list changes on November 25, 2026, which is outside this pack.",
+        "additional_info": (
+            "TCPA-17 reviews messages the bank already sent and marked as claiming the financial-institution exemption. "
+            "It checks the recorded evidence for each of those messages.\n\n"
+            "A blank required field, such as number source, event, charge flag, purpose label, or send time, is missing evidence. "
+            "That is the presence part.\n\n"
+            "When the fields are filled, the check also tests the values:\n"
+            "- the linked event exists, belongs to the same account, and happened before the send\n"
+            "- the event type is fraud alert, identity theft, data breach, or money transfer\n"
+            "- the number source is customer_provided\n"
+            "- the customer was not charged\n"
+            "- the approved purpose is not marketing or mixed"
+        ),
     },
     "TCPA-18": {
         "provision": "47 CFR 64.1200(a)(9)(iii)(F)",
@@ -452,7 +487,7 @@ PROCEDURE_GUIDANCE = {
     },
     "TCPA-25": {
         "provision": "47 CFR 64.1200(d)(3)",
-        "objective": "Keep vendor-originated communications inside the inventory and confirm suppression acknowledgements are not late.",
+        "objective": "Check that each vendor is on the inventory and that suppression acknowledgements arrived by the time the suppression took effect.",
         "applicability": "Vendors named on communications, the vendor inventory, or suppression propagation.",
         "required_data": [
             "vendor_inventory (vendor_id, in_scope)",
@@ -462,10 +497,29 @@ PROCEDURE_GUIDANCE = {
         ],
         "deterministic_steps": [
             "Flag a vendor on a communication who is missing from the inventory.",
-            "Send in-scope vendors with no communications in the export for review.",
-            "Flag a suppression acknowledgement received after the suppression became effective. An acknowledgement at the effective time is timely.",
+            "Flag a vendor that acknowledged a suppression after it took effect. An acknowledgement at the effective time is on time.",
+            "Send an in-scope vendor with no communications for review. Request a missing in-scope flag or duplicate inventory rows.",
         ],
-        "reviewer_boundary": "Challenging vendor report exclusions and reperforming the control.",
+        "reviewer_boundary": "Challenging vendor report exclusions and reperforming the control. A missing acknowledgement row is left for the auditor to follow up.",
+        "additional_info": (
+            "TCPA-25 reviews vendors that place calls or send messages for the bank. "
+            "Each result is one vendor.\n\n"
+            "The check asks three things: whether the vendor is on the inventory, "
+            "whether an in-scope vendor appears in the communication export, and "
+            "whether each suppression acknowledgement arrived by the time the suppression took effect.\n\n"
+            "Suppression propagation is the record that a vendor received a do-not-contact suppression. "
+            "The acknowledgement time is compared with valid from, the approved time contact should already have stopped. "
+            "An acknowledgement at that exact time is on time. One second later is late. "
+            "This check has no extra grace period.\n\n"
+            "TCPA-08 measures the 10-business-day processing window from when the bank received the opt-out "
+            "until each required system was updated. TCPA-25 starts once the suppression is already supposed to be in force.\n\n"
+            "In this practice file, SUP-25-0001 takes effect at 2026-10-01T00:00:00Z. "
+            "Four vendors acknowledged at that instant. VEND-NCB-LATE acknowledged one second later, "
+            "at 2026-10-01T00:00:01Z, so that vendor is a potential exception.\n\n"
+            "This comparison flags an acknowledgement that arrived after the effective time. "
+            "A missing acknowledgement row is left for the auditor to follow up. "
+            "Vendor report exclusions stay with the auditor."
+        ),
     },
     "TCPA-26": {
         "provision": "Audit methodology",
@@ -485,18 +539,31 @@ PROCEDURE_GUIDANCE = {
     },
     "TCPA-27": {
         "provision": "47 CFR 64.1200(d)(6)",
-        "objective": "Confirm each cited artifact still matches its recorded hash and was not deleted before its retention period ended.",
+        "objective": "Confirm each artifact still matches its recorded hash and was kept for the required retention period.",
         "applicability": "Rows on the artifact index, plus evidence references cited by other results in the same run.",
         "required_data": [
             "artifact_index (evidence_ref, record_type, recorded_sha256, observed_sha256, created_at, deleted_at)",
             "retention_schedule (record_type, min_retention_days)",
         ],
         "deterministic_steps": [
-            "Flag a hash mismatch, or deletion before the minimum retention period ended. Deletion on the deadline date is not an exception.",
-            "Request index evidence for any cited artifact that is missing from the index.",
-            "Send record types with no retention schedule for review. Request missing hashes.",
+            "Flag an artifact whose recorded hash and observed hash differ.",
+            "Flag an artifact deleted before its retention period ended. Deletion on the deadline date is on time.",
+            "Request a missing hash, or index evidence for a cited artifact that is missing from the index. Send a record type with no retention schedule for review.",
         ],
-        "reviewer_boundary": "Access-control testing and which retention obligation applies. The engine does not read the file path.",
+        "reviewer_boundary": "Access-control testing and which retention obligation applies. This check compares the two supplied hashes and does not open the file.",
+        "additional_info": (
+            "TCPA-27 reviews the evidence files cited in the audit. Each result is one artifact.\n\n"
+            "A hash is a fingerprint of a file's contents. The recorded hash is the fingerprint saved when the artifact was first indexed. "
+            "The observed hash is the fingerprint of the file as it exists now. "
+            "If the two hashes match, the contents are unchanged. If they differ, the file changed after it was recorded.\n\n"
+            "This check compares those two supplied hashes. It does not open the file itself.\n\n"
+            "In this practice file, NCB-27-1121 has a recorded hash starting 1412b6c5 and an observed hash starting 0657a420. "
+            "Those fingerprints differ, so the artifact is a potential exception.\n\n"
+            "A blank recorded or observed hash is missing evidence. The check cannot treat a missing hash as a match.\n\n"
+            "The same check also flags an artifact deleted before its retention period ended. "
+            "In this practice file, consent, recording, suppression, and complaint records must be kept 365 days. "
+            "Deletion on the deadline date is on time."
+        ),
     },
     "TCPA-01": {
         "provision": "47 USC 227; 47 CFR 64.1200(a), (c), (e), (f)",
@@ -2466,115 +2533,115 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
             ("Download practice control totals CSV", "tcpa-02-control-totals.csv"),
         ],
         "TCPA-04": [
-            ("Download sample communications CSV", "tcpa-04-communications.csv"),
-            ("Download sample consents CSV", "tcpa-04-consents.csv"),
+            ("Download practice communications CSV", "tcpa-04-communications.csv"),
+            ("Download practice consents CSV", "tcpa-04-consents.csv"),
         ],
         "TCPA-09": [
-            ("Download sample communications CSV", "tcpa-09-communications.csv"),
-            ("Download sample suppressions CSV", "tcpa-09-suppressions.csv"),
+            ("Download practice communications CSV", "tcpa-09-communications.csv"),
+            ("Download practice suppressions CSV", "tcpa-09-suppressions.csv"),
         ],
         "TCPA-10": [
-            ("Download sample communications CSV", "tcpa-10-communications.csv"),
-            ("Download sample DNC checks CSV", "tcpa-10-dnc-checks.csv"),
+            ("Download practice communications CSV", "tcpa-10-communications.csv"),
+            ("Download practice DNC checks CSV", "tcpa-10-dnc-checks.csv"),
         ],
         "TCPA-11": [
-            ("Download sample communications CSV", "tcpa-11-communications.csv"),
-            ("Download sample DNC checks CSV", "tcpa-11-dnc-checks.csv"),
+            ("Download practice communications CSV", "tcpa-11-communications.csv"),
+            ("Download practice DNC checks CSV", "tcpa-11-dnc-checks.csv"),
         ],
         "TCPA-13": [
-            ("Download sample TCPA-13 CSV", "tcpa-13-communications.csv"),
+            ("Download practice TCPA-13 CSV", "tcpa-13-communications.csv"),
         ],
         "TCPA-07": [
-            ("Download sample inbound messages CSV", "tcpa-07-inbound-messages.csv"),
-            ("Download sample revocation cases CSV", "tcpa-07-revocations.csv"),
+            ("Download practice inbound messages CSV", "tcpa-07-inbound-messages.csv"),
+            ("Download practice revocation cases CSV", "tcpa-07-revocations.csv"),
         ],
         "TCPA-08": [
-            ("Download sample revocations CSV", "tcpa-08-revocations.csv"),
-            ("Download sample suppression updates CSV", "tcpa-08-suppression-updates.csv"),
-            ("Download sample destination systems CSV", "tcpa-08-destination-systems.csv"),
-            ("Download sample calendar CSV", "tcpa-08-calendar.csv"),
+            ("Download practice revocations CSV", "tcpa-08-revocations.csv"),
+            ("Download practice suppression updates CSV", "tcpa-08-suppression-updates.csv"),
+            ("Download practice destination systems CSV", "tcpa-08-destination-systems.csv"),
+            ("Download practice calendar CSV", "tcpa-08-calendar.csv"),
         ],
         "TCPA-12": [
-            ("Download sample internal DNC history CSV", "tcpa-12-internal-dnc-history.csv"),
-            ("Download sample affiliate mapping CSV", "tcpa-12-affiliate-mapping.csv"),
-            ("Download sample suppressions CSV", "tcpa-12-suppressions.csv"),
-            ("Download sample migration logs CSV", "tcpa-12-migration-logs.csv"),
+            ("Download practice internal DNC history CSV", "tcpa-12-internal-dnc-history.csv"),
+            ("Download practice affiliate mapping CSV", "tcpa-12-affiliate-mapping.csv"),
+            ("Download practice suppressions CSV", "tcpa-12-suppressions.csv"),
+            ("Download practice migration logs CSV", "tcpa-12-migration-logs.csv"),
         ],
         "TCPA-19": [
-            ("Download sample opt-out events CSV", "tcpa-19-opt-out-events.csv"),
-            ("Download sample vendor acknowledgements CSV", "tcpa-19-vendor-acknowledgments.csv"),
-            ("Download sample communications CSV", "tcpa-19-communications.csv"),
-            ("Download sample notification queue CSV", "tcpa-19-notification-queue.csv"),
+            ("Download practice opt-out events CSV", "tcpa-19-opt-out-events.csv"),
+            ("Download practice vendor acknowledgements CSV", "tcpa-19-vendor-acknowledgments.csv"),
+            ("Download practice communications CSV", "tcpa-19-communications.csv"),
+            ("Download practice notification queue CSV", "tcpa-19-notification-queue.csv"),
         ],
         "TCPA-14": [
-            ("Download sample communications CSV", "tcpa-14-communications.csv"),
-            ("Download sample callback numbers CSV", "tcpa-14-callback-numbers.csv"),
-            ("Download sample message variants CSV", "tcpa-14-message-variants.csv"),
+            ("Download practice communications CSV", "tcpa-14-communications.csv"),
+            ("Download practice callback numbers CSV", "tcpa-14-callback-numbers.csv"),
+            ("Download practice message variants CSV", "tcpa-14-message-variants.csv"),
         ],
         "TCPA-15": [
-            ("Download sample IVR events CSV", "tcpa-15-ivr-events.csv"),
-            ("Download sample campaigns CSV", "tcpa-15-campaigns.csv"),
-            ("Download sample suppressions CSV", "tcpa-15-suppressions.csv"),
+            ("Download practice IVR events CSV", "tcpa-15-ivr-events.csv"),
+            ("Download practice campaigns CSV", "tcpa-15-campaigns.csv"),
+            ("Download practice suppressions CSV", "tcpa-15-suppressions.csv"),
         ],
         "TCPA-21": [
-            ("Download sample answer events CSV", "tcpa-21-answer-events.csv"),
-            ("Download sample campaigns CSV", "tcpa-21-campaigns.csv"),
+            ("Download practice answer events CSV", "tcpa-21-answer-events.csv"),
+            ("Download practice campaigns CSV", "tcpa-21-campaigns.csv"),
         ],
         "TCPA-22": [
-            ("Download sample dial events CSV", "tcpa-22-dial-events.csv"),
-            ("Download sample business line groups CSV", "tcpa-22-business-line-groups.csv"),
+            ("Download practice dial events CSV", "tcpa-22-dial-events.csv"),
+            ("Download practice business line groups CSV", "tcpa-22-business-line-groups.csv"),
         ],
         "TCPA-16": [
-            ("Download sample communications CSV", "tcpa-16-communications.csv"),
-            ("Download sample exemption register CSV", "tcpa-16-exemption-register.csv"),
-            ("Download sample campaigns CSV", "tcpa-16-campaigns.csv"),
+            ("Download practice communications CSV", "tcpa-16-communications.csv"),
+            ("Download practice exemption register CSV", "tcpa-16-exemption-register.csv"),
+            ("Download practice campaigns CSV", "tcpa-16-campaigns.csv"),
         ],
         "TCPA-17": [
-            ("Download sample communications CSV", "tcpa-17-communications.csv"),
-            ("Download sample qualifying events CSV", "tcpa-17-event-records.csv"),
+            ("Download practice communications CSV", "tcpa-17-communications.csv"),
+            ("Download practice qualifying events CSV", "tcpa-17-event-records.csv"),
         ],
         "TCPA-18": [
-            ("Download sample communications CSV", "tcpa-18-communications.csv"),
+            ("Download practice communications CSV", "tcpa-18-communications.csv"),
         ],
         "TCPA-20": [
-            ("Download sample communications CSV", "tcpa-20-communications.csv"),
-            ("Download sample RND queries CSV", "tcpa-20-rnd-queries.csv"),
-            ("Download sample consents CSV", "tcpa-20-consents.csv"),
-            ("Download sample complaints CSV", "tcpa-20-complaints.csv"),
+            ("Download practice communications CSV", "tcpa-20-communications.csv"),
+            ("Download practice RND queries CSV", "tcpa-20-rnd-queries.csv"),
+            ("Download practice consents CSV", "tcpa-20-consents.csv"),
+            ("Download practice complaints CSV", "tcpa-20-complaints.csv"),
         ],
         "TCPA-03": [
             ("Download practice communications CSV", "tcpa-03-communications.csv"),
             ("Download practice campaign register CSV", "tcpa-03-campaigns.csv"),
         ],
         "TCPA-05": [
-            ("Download sample consents CSV", "tcpa-05-consents.csv"),
-            ("Download sample form versions CSV", "tcpa-05-form-versions.csv"),
-            ("Download sample signature logs CSV", "tcpa-05-signature-logs.csv"),
+            ("Download practice consents CSV", "tcpa-05-consents.csv"),
+            ("Download practice form versions CSV", "tcpa-05-form-versions.csv"),
+            ("Download practice signature logs CSV", "tcpa-05-signature-logs.csv"),
         ],
         "TCPA-06": [
-            ("Download sample consents CSV", "tcpa-06-consents.csv"),
-            ("Download sample lead batches CSV", "tcpa-06-lead-batches.csv"),
-            ("Download sample consent chain CSV", "tcpa-06-consent-chain.csv"),
-            ("Download sample affiliate mapping CSV", "tcpa-06-affiliate-mapping.csv"),
+            ("Download practice consents CSV", "tcpa-06-consents.csv"),
+            ("Download practice lead batches CSV", "tcpa-06-lead-batches.csv"),
+            ("Download practice consent chain CSV", "tcpa-06-consent-chain.csv"),
+            ("Download practice affiliate mapping CSV", "tcpa-06-affiliate-mapping.csv"),
         ],
         "TCPA-23": [
-            ("Download sample communications CSV", "tcpa-23-communications.csv"),
-            ("Download sample consents CSV", "tcpa-23-consents.csv"),
-            ("Download sample suppressions CSV", "tcpa-23-suppressions.csv"),
+            ("Download practice communications CSV", "tcpa-23-communications.csv"),
+            ("Download practice consents CSV", "tcpa-23-consents.csv"),
+            ("Download practice suppressions CSV", "tcpa-23-suppressions.csv"),
         ],
         "TCPA-25": [
-            ("Download sample communications CSV", "tcpa-25-communications.csv"),
-            ("Download sample vendor inventory CSV", "tcpa-25-vendor-inventory.csv"),
-            ("Download sample suppressions CSV", "tcpa-25-suppressions.csv"),
-            ("Download sample propagation CSV", "tcpa-25-suppression-propagation.csv"),
+            ("Download practice communications CSV", "tcpa-25-communications.csv"),
+            ("Download practice vendor inventory CSV", "tcpa-25-vendor-inventory.csv"),
+            ("Download practice suppressions CSV", "tcpa-25-suppressions.csv"),
+            ("Download practice propagation CSV", "tcpa-25-suppression-propagation.csv"),
         ],
         "TCPA-26": [
-            ("Download sample complaints CSV", "tcpa-26-complaints.csv"),
-            ("Download sample communications CSV", "tcpa-26-communications.csv"),
+            ("Download practice complaints CSV", "tcpa-26-complaints.csv"),
+            ("Download practice communications CSV", "tcpa-26-communications.csv"),
         ],
         "TCPA-27": [
-            ("Download sample artifact index CSV", "tcpa-27-artifact-index.csv"),
-            ("Download sample retention schedule CSV", "tcpa-27-retention-schedule.csv"),
+            ("Download practice artifact index CSV", "tcpa-27-artifact-index.csv"),
+            ("Download practice retention schedule CSV", "tcpa-27-retention-schedule.csv"),
         ],
     }
     if test_id in file_map:
@@ -2649,12 +2716,12 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
         ]
         return [
             (
-                "Download sample communications CSV",
+                "Download practice communications CSV",
                 "sample-tcpa-02-communications.csv",
                 csv_bytes(comms, list(comms[0])),
             ),
             (
-                "Download sample control totals CSV",
+                "Download practice control totals CSV",
                 "sample-tcpa-02-control-totals.csv",
                 csv_bytes(ctrls, list(ctrls[0])),
             ),
@@ -2703,12 +2770,12 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
         ]
         return [
             (
-                "Download sample communications CSV",
+                "Download practice communications CSV",
                 "sample-tcpa-04-communications.csv",
                 csv_bytes(comms, list(comms[0])),
             ),
             (
-                "Download sample consents CSV",
+                "Download practice consents CSV",
                 "sample-tcpa-04-consents.csv",
                 csv_bytes(consents, list(consents[0])),
             ),
@@ -2753,12 +2820,12 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
         ]
         return [
             (
-                "Download sample communications CSV",
+                "Download practice communications CSV",
                 "sample-tcpa-09-communications.csv",
                 csv_bytes(comms, list(comms[0])),
             ),
             (
-                "Download sample suppressions CSV",
+                "Download practice suppressions CSV",
                 "sample-tcpa-09-suppressions.csv",
                 csv_bytes(supps, list(supps[0])),
             ),
@@ -2813,12 +2880,12 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
         ]
         return [
             (
-                "Download sample communications CSV",
+                "Download practice communications CSV",
                 f"sample-{test_id.lower()}-communications.csv",
                 csv_bytes(comms, list(comms[0])),
             ),
             (
-                "Download sample DNC checks CSV",
+                "Download practice DNC checks CSV",
                 f"sample-{test_id.lower()}-dnc-checks.csv",
                 csv_bytes(dnc, list(dnc[0])),
             ),
@@ -2855,7 +2922,7 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
     ]
     return [
         (
-            "Download sample TCPA-13 CSV",
+            "Download practice TCPA-13 CSV",
             "sample-tcpa-13-communications.csv",
             csv_bytes(comms, list(comms[0])),
         )

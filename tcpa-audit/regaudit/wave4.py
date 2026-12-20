@@ -731,7 +731,7 @@ def vendor_coverage(test, context, first, last, params):
                     "vendor",
                     vendor_id,
                     "POTENTIAL_EXCEPTION",
-                    "Vendor appears on a communication or propagation row and is not in the inventory.",
+                    f"{vendor_id} appears on a communication or suppression acknowledgement and is missing from the vendor inventory.",
                     refs,
                 )
             )
@@ -742,7 +742,7 @@ def vendor_coverage(test, context, first, last, params):
                     "vendor",
                     vendor_id,
                     "REVIEW_REQUIRED",
-                    "Vendor inventory has more than one row for this vendor.",
+                    f"The vendor inventory has more than one row for {vendor_id}.",
                     refs,
                 )
             )
@@ -754,12 +754,13 @@ def vendor_coverage(test, context, first, last, params):
                     "vendor",
                     vendor_id,
                     "INSUFFICIENT_DATA",
-                    "Vendor in_scope flag is missing.",
+                    f"The inventory row for {vendor_id} has no in-scope flag.",
                     refs,
                 )
             )
             continue
         late = []
+        on_time = []
         missing_time = False
         for item in propagation_for.get(vendor_id, []):
             suppression = suppressions.get(_text(item, "suppression_id"))
@@ -772,15 +773,29 @@ def vendor_coverage(test, context, first, last, params):
             except EvidenceIssue:
                 missing_time = True
                 continue
+            detail = (
+                _text(suppression, "id"),
+                str(item.get("acknowledged_at") or "").strip(),
+                str(suppression.get("valid_from") or "").strip(),
+            )
             if acknowledged > start:
-                late.append(_text(suppression, "id"))
+                late.append(detail)
+            else:
+                on_time.append(detail)
         if late:
+            parts = []
+            for suppression_id, acknowledged_at, valid_from in late:
+                parts.append(
+                    f"{vendor_id} acknowledged suppression {suppression_id} at {acknowledged_at}. "
+                    f"The suppression took effect at {valid_from}. "
+                    "The acknowledgement is after the effective time."
+                )
             results.append(
                 _result(
                     "vendor",
                     vendor_id,
                     "POTENTIAL_EXCEPTION",
-                    "Suppression propagation was acknowledged after valid_from for " + ", ".join(late) + ".",
+                    " ".join(parts),
                     refs,
                 )
             )
@@ -791,7 +806,7 @@ def vendor_coverage(test, context, first, last, params):
                     "vendor",
                     vendor_id,
                     "INSUFFICIENT_DATA",
-                    "A propagation row is missing its suppression or acknowledgement time.",
+                    f"A suppression acknowledgement for {vendor_id} is missing its suppression or acknowledgement time.",
                     refs,
                 )
             )
@@ -802,7 +817,7 @@ def vendor_coverage(test, context, first, last, params):
                     "vendor",
                     vendor_id,
                     "REVIEW_REQUIRED",
-                    "In-scope vendor has no communications in the supplied export.",
+                    f"{vendor_id} is in scope and has no communications in the supplied export.",
                     refs,
                 )
             )
@@ -813,17 +828,29 @@ def vendor_coverage(test, context, first, last, params):
                     "vendor",
                     vendor_id,
                     "NOT_APPLICABLE",
-                    "Vendor is marked out of scope and has no communications in the export.",
+                    f"{vendor_id} is marked out of scope and has no communications in the export.",
                     refs,
                 )
             )
             continue
+        if on_time:
+            suppression_id, acknowledged_at, valid_from = on_time[0]
+            reason = (
+                f"{vendor_id} is in the inventory. It acknowledged suppression {suppression_id} "
+                f"at {acknowledged_at}. The suppression took effect at {valid_from}, "
+                "so the acknowledgement is on time."
+            )
+        else:
+            reason = (
+                f"{vendor_id} is in the inventory and has communications in the export. "
+                "No late suppression acknowledgement is on file for this vendor."
+            )
         results.append(
             _result(
                 "vendor",
                 vendor_id,
                 "NO_EXCEPTION",
-                "Vendor is in the inventory and the supplied propagation is not after valid_from. This does not test vendor report exclusions.",
+                reason,
                 refs,
             )
         )
@@ -961,7 +988,7 @@ def evidence_integrity(test, context, first, last, params):
                     "artifact",
                     subject,
                     "INSUFFICIENT_DATA",
-                    "Recorded or observed hash is missing. A missing hash cannot be treated as a match.",
+                    f"{subject} is missing a recorded or observed hash.",
                     _refs(artifact),
                 )
             )
@@ -970,7 +997,7 @@ def evidence_integrity(test, context, first, last, params):
         policy = schedule.get(record_type)
         problems = []
         if recorded != observed:
-            problems.append("recorded hash does not match the observed hash")
+            problems.append("the recorded hash differs from the observed hash")
         days = None if policy is None else policy.get("min_retention_days")
         created = _as_date(artifact.get("created_at"))
         deleted = _as_date(artifact.get("deleted_at")) if _text(artifact, "deleted_at") else None
@@ -1010,14 +1037,23 @@ def evidence_integrity(test, context, first, last, params):
                 )
                 continue
             if deleted < _deadline(created, days):
-                problems.append("artifact was deleted before the retention period ended")
+                problems.append("the artifact was deleted before the retention period ended")
         if problems:
+            if problems == ["the recorded hash differs from the observed hash"]:
+                reason = (
+                    f"{subject} has a recorded hash that differs from the observed hash. "
+                    "The file contents changed after the artifact was recorded."
+                )
+            elif problems == ["the artifact was deleted before the retention period ended"]:
+                reason = f"{subject} was deleted before the retention period ended."
+            else:
+                reason = f"{subject}: " + "; ".join(problems) + "."
             results.append(
                 _result(
                     "artifact",
                     subject,
                     "POTENTIAL_EXCEPTION",
-                    "Evidence integrity failed: " + "; ".join(problems) + ".",
+                    reason,
                     _refs(artifact, policy),
                 )
             )
@@ -1027,7 +1063,7 @@ def evidence_integrity(test, context, first, last, params):
                 "artifact",
                 subject,
                 "NO_EXCEPTION",
-                "Hash matches and the artifact was not deleted before its retention date. Access control stays with the reviewer.",
+                f"{subject} hashes match, and the artifact was kept for the required retention period.",
                 _refs(artifact, policy),
             )
         )

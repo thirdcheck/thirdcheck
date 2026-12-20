@@ -645,9 +645,9 @@
         "test_call_evidence"
       ],
       "steps": [
-        "Flag an opt-out keypress with no matching suppression started within the approved delay.",
-        "Flag a call that did not end within the approved termination window.",
-        "When timing otherwise passes, send prerecorded campaigns whose opt-out review is not approved for further review."
+        "Flag an opt-out if no suppression starts within 60 seconds.",
+        "Flag a call that does not end within 5 seconds.",
+        "If both times pass and the campaign opt-out review is not approved, send the row for review."
       ],
       "full_population_feasibility": "Population screening plus review",
       "limitation": "The engine traces an opt-out keypress to a suppression that starts within the configured delay and a call end within the configured window. It does not place test calls. The 5-second and 60-second values are engagement parameters, not a statutory grace period.",
@@ -845,13 +845,12 @@
         "communications"
       ],
       "steps": [
-        "Confirm coverage of later communications is complete. If not, request the missing evidence.",
-        "Flag an exempt message to the same caller and recipient after the opt-out was received.",
-        "Flag a queued message scheduled after the opt-out and not cancelled in time.",
-        "Request acknowledgement evidence for each listed vendor that has none."
+        "Flag an exempt message sent to the same caller and recipient after the opt-out.",
+        "Flag a queued message scheduled after the opt-out and not cancelled before it was due.",
+        "If later-message coverage is incomplete, or a listed vendor has no acknowledgement, mark the row as missing evidence."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "Do not substitute the general outer processing limit for this exemption condition.",
+      "limitation": "This check uses the opt-out time, later exempt messages, the notification queue, and vendor acknowledgements. The 10-business-day revocation limit does not apply. Confirming which messages rely on the exemption stays with the auditor.",
       "source_ids": [
         "CFR"
       ],
@@ -952,13 +951,13 @@
         "recordings"
       ],
       "steps": [
-        "Treat a live answer with no agent connection within two seconds of the greeting as abandoned.",
-        "Compute the abandonment rate from live answers only. Flag a rate above three percent. Exactly three percent is not an exception.",
-        "Flag an abandoned call with no fallback message, even when the rate is within three percent.",
-        "Request missing greeting or classification times. Note rates within half a point of three percent for the reviewer."
+        "Flag a live answer with no agent connection within two seconds of the greeting.",
+        "Flag a campaign period whose abandonment rate is above three percent. Exactly three percent is not an exception.",
+        "Flag an abandoned call that has no fallback message.",
+        "Request missing greeting or answer-type times. Note a rate within half a point of three percent for the reviewer."
       ],
       "full_population_feasibility": "Full population candidate",
-      "limitation": "The engine recomputes the live-answer abandonment rate by campaign period and flags abandoned calls with no fallback message. It does not validate live-answer classification. A rate within 0.5 points of 3% is called out and is not itself an exception.",
+      "limitation": "This check uses live answers, greeting and agent-connect times, and whether a fallback message played. A rate at or under three percent can still be a potential exception if an abandoned call has no fallback message. Validating live-answer classification stays with the auditor.",
       "source_ids": [
         "CFR"
       ],
@@ -1094,7 +1093,7 @@
       "automation": "hybrid",
       "implementation": "implemented",
       "executor": "vendor_coverage",
-      "objective": "Verify that outsourced communications remain covered by the bank\u2019s audit evidence.",
+      "objective": "Check that each vendor is on the inventory and that suppression acknowledgements arrived by the time the suppression took effect.",
       "applicability": "Dialers, servicers, lead providers and subservice organizations.",
       "required_data": [
         "vendor_inventory",
@@ -1105,11 +1104,11 @@
       ],
       "steps": [
         "Flag a vendor on a communication who is missing from the inventory.",
-        "Send in-scope vendors with no communications in the export for review.",
-        "Flag a suppression acknowledgement received after the suppression became effective. An acknowledgement at the effective time is timely."
+        "Flag a vendor that acknowledged a suppression after it took effect. An acknowledgement at the effective time is on time.",
+        "Send an in-scope vendor with no communications for review. Request a missing in-scope flag or duplicate inventory rows."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "The check compares vendor IDs with the inventory and flags suppression acknowledgements after valid_from. It does not test vendor report exclusions.",
+      "limitation": "This check compares vendor IDs with the inventory and compares each acknowledgement time with the suppression effective time. A missing acknowledgement row is left for the auditor to follow up. Vendor report exclusions stay with the auditor.",
       "source_ids": [
         "CFR"
       ],
@@ -1199,7 +1198,7 @@
       "automation": "hybrid",
       "implementation": "implemented",
       "executor": "evidence_integrity",
-      "objective": "Ensure reviewers can reproduce conclusions and recover supporting records.",
+      "objective": "Confirm each artifact still matches its recorded hash and was kept for the required retention period.",
       "applicability": "Consent, suppression, communications and audit workpapers.",
       "required_data": [
         "retention_schedule",
@@ -1208,12 +1207,12 @@
         "artifact_hashes"
       ],
       "steps": [
-        "Flag a hash mismatch, or deletion before the minimum retention period ended. Deletion on the deadline date is not an exception.",
-        "Request index evidence for any cited artifact that is missing from the index.",
-        "Send record types with no retention schedule for review. Request missing hashes."
+        "Flag an artifact whose recorded hash and observed hash differ.",
+        "Flag an artifact deleted before its retention period ended. Deletion on the deadline date is on time.",
+        "Request a missing hash, or index evidence for a cited artifact that is missing from the index. Send a record type with no retention schedule for review."
       ],
       "full_population_feasibility": "Population screening plus review",
-      "limitation": "The check compares recorded and observed hashes and deletion dates with the retention schedule. It does not test access control. The workspace adapter supplies observed_sha256; this engine does not read files.",
+      "limitation": "This check compares the recorded hash with the observed hash and compares deletion dates with the retention schedule. Access control stays with the auditor. The check does not open the file.",
       "source_ids": [
         "CFR"
       ],

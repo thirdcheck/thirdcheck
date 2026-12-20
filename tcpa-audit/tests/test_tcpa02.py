@@ -117,7 +117,8 @@ class Tcpa02Tests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.date_input(key="proc_batch_wfrom").value, date(2026, 10, 1))
         self.assertEqual(app.date_input(key="proc_batch_wthrough").value, date(2026, 10, 31))
-        self.assertFalse(app.checkbox(key="proc_supp_complete_TCPA-02").value)
+        self.assertFalse(any(c.key == "proc_supp_complete_TCPA-02" for c in app.checkbox))
+        self.assertFalse(any(t.key == "proc_supp_ref_TCPA-02" for t in app.text_input))
         self.assertTrue(any("RAG to be implemented" in x.value for x in app.info))
 
     def test_attached_csv_survives_understand_and_execute_navigation(self):

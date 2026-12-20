@@ -831,7 +831,17 @@ def fi_opt_out(test, context, first, last, params):
             status = "POTENTIAL_EXCEPTION"
         elif missing_ack:
             status = "INSUFFICIENT_DATA"
-            reason = "No vendor acknowledgement for: " + ", ".join(missing_ack) + "."
+            listed = ", ".join(missing_ack)
+            if len(missing_ack) == 1:
+                reason = (
+                    f"No vendor acknowledgement for opt-out {opt_out_id}. "
+                    f"Vendor {listed} has no acknowledgement row."
+                )
+            else:
+                reason = (
+                    f"No vendor acknowledgement for opt-out {opt_out_id}. "
+                    f"Vendors with no acknowledgement row: {listed}."
+                )
         else:
             status = "NO_EXCEPTION"
             reason = (

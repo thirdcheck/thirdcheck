@@ -933,14 +933,18 @@ class Wave1Tests(unittest.TestCase):
                 "communications_lookahead": {"complete": True, "evidence_ref": "ref://look"},
             },
         )
-        by_id = {
-            row["subject_id"]: row["status"]
+        results = {
+            row["subject_id"]: row
             for row in run_audit(bundle, test_ids=["TCPA-19"])["results"]
         }
-        self.assertEqual(by_id["OO-OK"], "NO_EXCEPTION")
-        self.assertEqual(by_id["OO-LATE"], "POTENTIAL_EXCEPTION")
-        self.assertEqual(by_id["OO-QUEUE"], "POTENTIAL_EXCEPTION")
-        self.assertEqual(by_id["OO-ACK"], "INSUFFICIENT_DATA")
+        self.assertEqual(results["OO-OK"]["status"], "NO_EXCEPTION")
+        self.assertEqual(results["OO-LATE"]["status"], "POTENTIAL_EXCEPTION")
+        self.assertEqual(results["OO-QUEUE"]["status"], "POTENTIAL_EXCEPTION")
+        self.assertEqual(results["OO-ACK"]["status"], "INSUFFICIENT_DATA")
+        self.assertEqual(
+            results["OO-ACK"]["reason"],
+            "No vendor acknowledgement for opt-out OO-ACK. Vendor VEND-9 has no acknowledgement row.",
+        )
 
         missing_look = _evidence(
             opt_out_events=[opt_out("OO-LOOK", "CUST-1", [])],
@@ -1055,11 +1059,36 @@ class Wave3Tests(unittest.TestCase):
         fallback = self._one(results, "CAMP-FALL")
         self.assertEqual(fallback["status"], "POTENTIAL_EXCEPTION")
         self.assertIn("fallback", fallback["reason"])
+        self.assertTrue(fallback["reason"].startswith("1 abandoned call(s)"))
         self.assertNotIn("within 0.5", fallback["reason"])
+        self.assertEqual(exact["subject_id"], "CAMP-EXACT2|2026-10-15")
+        self.assertIn("Period 2026-10-15 to 2026-11-13", exact["reason"])
         missing = self._one(results, "CAMP-MISS")
         self.assertEqual(missing["status"], "INSUFFICIENT_DATA")
         self.assertEqual(self._one(results, "CAMP-NA")["status"], "NOT_APPLICABLE")
         self.assertEqual(self._one(results, "CAMP-MACHINE")["status"], "NO_EXCEPTION")
+
+    def test_abandonment_uses_successive_campaign_periods(self):
+        events = [
+            _answer("EARLY", "CAMP-SPAN", "2026-10-01T12:00:00Z", "2026-10-01T12:00:01Z", True),
+            _answer("LATE", "CAMP-SPAN", "2026-10-31T12:00:00Z", "2026-10-31T12:00:05Z", True),
+        ]
+        bundle = _evidence(
+            answer_events=events,
+            campaigns=[_campaign("CAMP-SPAN")],
+            completeness={
+                "answer_events": {"complete": True, "evidence_ref": "ref://answers"},
+                "campaigns": {"complete": True, "evidence_ref": "ref://campaigns"},
+            },
+        )
+        results = run_audit(bundle, test_ids=["TCPA-21"])["results"]
+        subjects = sorted(row["subject_id"] for row in results)
+        self.assertEqual(subjects, ["CAMP-SPAN|2026-10-01", "CAMP-SPAN|2026-10-31"])
+        early = self._one(results, "CAMP-SPAN|2026-10-01")
+        late = self._one(results, "CAMP-SPAN|2026-10-31")
+        self.assertEqual(early["status"], "NO_EXCEPTION")
+        self.assertEqual(late["status"], "POTENTIAL_EXCEPTION")
+        self.assertIn("1 of 1", late["reason"])
 
     def test_dial_timing_duration_and_overlap(self):
         events = [
@@ -1211,15 +1240,18 @@ class Wave3Tests(unittest.TestCase):
             },
         )
         by_id = {
-            row["subject_id"]: row["status"]
+            row["subject_id"]: row
             for row in run_audit(bundle, test_ids=["TCPA-15"])["results"]
         }
-        self.assertEqual(by_id["IVR-OK"], "NO_EXCEPTION")
-        self.assertEqual(by_id["IVR-LATE"], "POTENTIAL_EXCEPTION")
-        self.assertEqual(by_id["IVR-NONE"], "POTENTIAL_EXCEPTION")
-        self.assertEqual(by_id["IVR-SLOW"], "POTENTIAL_EXCEPTION")
-        self.assertEqual(by_id["IVR-REVIEW"], "REVIEW_REQUIRED")
-        self.assertEqual(by_id["IVR-OLD"], "POTENTIAL_EXCEPTION")
+        self.assertEqual(by_id["IVR-OK"]["status"], "NO_EXCEPTION")
+        self.assertEqual(by_id["IVR-LATE"]["status"], "POTENTIAL_EXCEPTION")
+        self.assertIn("later than the 60-second limit", by_id["IVR-LATE"]["reason"])
+        self.assertIn("sup://S-LATE", by_id["IVR-LATE"]["evidence_refs"])
+        self.assertEqual(by_id["IVR-NONE"]["status"], "POTENTIAL_EXCEPTION")
+        self.assertIn("No suppression for this caller and recipient", by_id["IVR-NONE"]["reason"])
+        self.assertEqual(by_id["IVR-SLOW"]["status"], "POTENTIAL_EXCEPTION")
+        self.assertEqual(by_id["IVR-REVIEW"]["status"], "REVIEW_REQUIRED")
+        self.assertEqual(by_id["IVR-OLD"]["status"], "POTENTIAL_EXCEPTION")
 
     def test_caller_identity_registration_window(self):
         contacts = [

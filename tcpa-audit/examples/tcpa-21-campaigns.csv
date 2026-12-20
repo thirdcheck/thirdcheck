@@ -1,0 +1,8 @@
+id,caller_id,is_telemarketing,predictive_dialer,prerecorded,opt_out_review_status,evidence_ref
+CAMP-NCB-21-OK,NCB-RETAIL-01,true,true,false,approved,camp://CAMP-NCB-21-OK
+CAMP-NCB-21-AT,NCB-RETAIL-01,true,true,false,approved,camp://CAMP-NCB-21-AT
+CAMP-NCB-21-HI,NCB-RETAIL-01,true,true,false,approved,camp://CAMP-NCB-21-HI
+CAMP-NCB-21-FALL,NCB-RETAIL-01,true,true,false,approved,camp://CAMP-NCB-21-FALL
+CAMP-NCB-21-MISS,NCB-RETAIL-01,true,true,false,approved,camp://CAMP-NCB-21-MISS
+CAMP-NCB-21-NA,NCB-RETAIL-01,true,false,false,approved,camp://CAMP-NCB-21-NA
+CAMP-NCB-21-MACH,NCB-RETAIL-01,true,true,false,approved,camp://CAMP-NCB-21-MACH
