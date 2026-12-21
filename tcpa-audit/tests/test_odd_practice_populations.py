@@ -217,6 +217,34 @@ class OddPracticePopulationTests(unittest.TestCase):
             self.assertEqual(run["report"]["summary"], EXPECTED[test_id], test_id)
             self.assertEqual(run["source"], upload_slots(test_id)["primary"]["name"], test_id)
 
+    def test_purpose_review_groups_and_progress(self):
+        key = "TCPA-03"
+        app = AppTest.from_file(APP, default_timeout=60)
+        state = app.session_state
+        state["engagement_saved"] = True
+        state["selected_tests"] = [key]
+        state["active_test"] = key
+        state["nav"] = "Fieldwork"
+        state["stage"] = "Review"
+        state["runs"] = {key: {**run_practice(key), "sample": True, "source": "practice"}}
+        app.run()
+        self.assertFalse(app.exception)
+        def shown():
+            return next(frame.value for frame in app.dataframe if "Item" in frame.value.columns)
+        self.assertEqual(len(shown()), 56)
+        self.assertIn("944", app.button(key="filter_TCPA-03_NO_EXCEPTION").label)
+        for status, count in (("POTENTIAL_EXCEPTION", 38), ("INSUFFICIENT_DATA", 11), ("REVIEW_REQUIRED", 7)):
+            app.button(key=f"filter_TCPA-03_{status}").click().run()
+            self.assertEqual(len(shown()), count)
+            self.assertEqual(shown()["Outcome"].nunique(), 1)
+        for decision, expected in (("More evidence needed", 0), ("Explained / no finding", 1)):
+            next(x for x in app.selectbox if x.label == "Your decision").set_value(decision)
+            next(x for x in app.text_input if x.label == "Reviewer name").set_value("Demo reviewer")
+            next(x for x in app.text_area if x.label == "Reason and supporting evidence").set_value("Reviewed practice record")
+            next(b for b in app.button if b.label == "Save result review").click().run()
+            self.assertFalse(app.exception)
+            self.assertIn(f"{expected} of 56 items reviewed", app.get("progress")[0].proto.text)
+
     def test_slm_execute_pages_load_odd_practice_uploads(self):
         for test_id, expected_rows in (("TCPA-03", 1000), ("TCPA-07", 1200)):
             app = AppTest.from_file(APP, default_timeout=90)
@@ -237,7 +265,7 @@ class OddPracticePopulationTests(unittest.TestCase):
             app.run()
             self.assertFalse(app.exception, test_id)
             captions = " ".join(item.value for item in app.caption)
-            self.assertIn(f"{expected_rows} row(s)", captions, test_id)
+            self.assertIn(f"{expected_rows:,} records", captions, test_id)
 
 
 if __name__ == "__main__":

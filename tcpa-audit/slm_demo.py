@@ -14,6 +14,7 @@ from typing import Any
 
 SLM_TESTS = ("TCPA-07", "TCPA-03")
 SLM_DISPOSITIONS = (
+    "Awaiting review",
     "Accepted suggestion",
     "Rejected / overridden",
     "Needs further evidence",
@@ -498,7 +499,7 @@ def default_review_disposition(suggestion: dict[str, Any]) -> str:
         return "Needs further evidence"
     if suggestion.get("label") in {"AMBIGUOUS", "INSUFFICIENT_CONTEXT", "INVALID"}:
         return "Needs further evidence"
-    return "Accepted suggestion"
+    return "Awaiting review"
 
 
 def apply_review_decisions(
@@ -524,7 +525,7 @@ def apply_review_decisions(
         suggestion = by_row.get(index)
         if suggestion is None:
             raise ValueError(f"Missing SLM suggestion for row {index}.")
-        disposition = decision_by_row.get(index) or default_review_disposition(suggestion)
+        disposition = decision_by_row.get(index) or "Awaiting review"
         stamped = dict(row)
         stamped.update(engine_label_from_suggestion(task_id, suggestion, disposition))
         labeled.append(stamped)

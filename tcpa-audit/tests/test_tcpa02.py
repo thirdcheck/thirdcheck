@@ -119,7 +119,7 @@ class Tcpa02Tests(unittest.TestCase):
         self.assertEqual(app.date_input(key="proc_batch_wthrough").value, date(2026, 10, 31))
         self.assertFalse(any(c.key == "proc_supp_complete_TCPA-02" for c in app.checkbox))
         self.assertFalse(any(t.key == "proc_supp_ref_TCPA-02" for t in app.text_input))
-        self.assertTrue(any("RAG to be implemented" in x.value for x in app.info))
+        self.assertTrue(any("independent totals" in x.value for x in app.caption))
 
     def test_attached_csv_survives_understand_and_execute_navigation(self):
         root = Path(__file__).resolve().parents[1] / "examples"
@@ -145,7 +145,7 @@ class Tcpa02Tests(unittest.TestCase):
         app.run()
         self.assertFalse(app.exception)
         self.assertTrue(any("tcpa-02-communications.csv" in x.value for x in app.caption))
-        self.assertTrue(any("1000 row(s) loaded" in x.value for x in app.caption))
+        self.assertTrue(any("1,000 records" in x.value for x in app.caption))
 
         app.button(key="step_Understand").click().run()
         self.assertEqual(app.session_state["stage"], "Understand")
@@ -158,7 +158,7 @@ class Tcpa02Tests(unittest.TestCase):
             "tcpa-02-communications.csv",
         )
         self.assertTrue(any("tcpa-02-communications.csv" in x.value for x in app.caption))
-        self.assertTrue(any("1000 row(s) loaded" in x.value for x in app.caption))
+        self.assertTrue(any("1,000 records" in x.value for x in app.caption))
         self.assertTrue(any("tcpa-02-control-totals.csv" in x.value for x in app.caption))
 
 

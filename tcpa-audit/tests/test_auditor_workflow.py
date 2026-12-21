@@ -188,14 +188,14 @@ class WorkflowTests(unittest.TestCase):
 
     def test_custom_test_can_be_added_and_opened_without_an_executor(self):
         app = self.start()
-        self.click(app, "Scope & Test Selection")
+        self.click(app, "Select & Edit Tests")
         self.click(app, "＋ Add a custom test")
         next(x for x in app.text_input if x.label == "New test title").set_value("Review vendor escalation")
         next(x for x in app.text_area if x.label == "New test objective").set_value("Check documented escalation responsibility.")
         next(x for x in app.text_area if x.label == "New test steps · one per line").set_value("Read the procedure.\nIdentify the escalation owner.")
         self.click(app, "Add test to audit plan")
         self.assertIn("AUDIT-001", app.session_state["selected_tests"])
-        self.click(app, "Continue to Audit Plan →")
+        self.click(app, "Confirm & Create Audit Plan →")
         app.button(key="open_AUDIT-001").click().run()
         self.assert_clean(app)
         self.assertEqual(app.title[0].value, "Review vendor escalation")
@@ -213,9 +213,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(app.session_state["test_versions"]["TCPA-09"], 2)
         self.assertNotIn("TCPA-09", app.session_state["runs"])
         self.assertEqual(len(app.session_state["archived_work"]), 1)
-        self.click(app, "Continue to Audit Plan →")
+        self.click(app, "Confirm & Create Audit Plan →")
         app.button(key="open_TCPA-09").click().run()
         self.assert_clean(app)
+        self.assertTrue(any("Interview the process owner." in x.value for x in app.markdown))
         self.assertTrue(any("original pack rules" in x.value for x in app.info))
 
     def test_guided_setup_validates_and_then_shows_all_suggested_tests(self):
@@ -228,25 +229,42 @@ class WorkflowTests(unittest.TestCase):
         self.click(app, "Continue to audit period →")
         self.assertEqual(app.session_state["engagement_step"], 2)
         self.click(app, "Continue to audit owner →")
-        self.click(app, "Save engagement & select tests →")
+        self.click(app, "Save engagement & determine scope →")
         self.assertTrue(app.error)
         next(t for t in app.text_input if t.label == "Lead auditor / reviewer").set_value("Reviewer A")
-        self.click(app, "Save engagement & select tests →")
+        self.click(app, "Save engagement & determine scope →")
         self.assertTrue(app.session_state["engagement_saved"])
         self.assertEqual(app.session_state["planning_view"], "scope")
+        self.assertFalse(any(c.label == "Include" for c in app.checkbox))
+        self.click(app, "Select & Edit Tests")
         self.assertEqual(len([c for c in app.checkbox if c.label == "Include"]), 28)
         self.assertEqual(app.session_state["selected_tests"], [])
         app.checkbox(key="include_TCPA-09").check().run()
         self.assertEqual(app.session_state["selected_tests"], ["TCPA-09"])
-        self.click(app, "Continue to Audit Plan →")
+        self.click(app, "Confirm & Create Audit Plan →")
         self.assertTrue(any(b.key == "open_TCPA-09" for b in app.button))
+
+    def test_full_year_planning_preserves_dates_outside_rule_coverage(self):
+        from datetime import date
+        app = self.fresh()
+        next(t for t in app.text_input if t.label == "Organization / business unit").set_value("Example Bank")
+        self.click(app, "Continue to audit period →")
+        app.date_input[0].set_value(date(2026, 1, 1))
+        app.date_input[1].set_value(date(2026, 12, 31))
+        self.click(app, "Continue to audit owner →")
+        self.assertEqual(app.session_state["engagement_step"], 3)
+        next(t for t in app.text_input if t.label == "Lead auditor / reviewer").set_value("Reviewer")
+        self.click(app, "Save engagement & determine scope →")
+        self.assertEqual(app.session_state["engagement"]["start"], date(2026, 1, 1))
+        self.assertEqual(app.session_state["engagement"]["end"], date(2026, 12, 31))
+        self.assertTrue(any("Review activity outside" in item.value for item in app.info))
 
     def test_back_navigation_preserves_engagement_draft_and_bad_dates_block(self):
         from datetime import date
         app = self.fresh()
         next(t for t in app.text_input if t.label == "Organization / business unit").set_value("Fictional Unit")
         self.click(app, "Continue to audit period →")
-        app.date_input[1].set_value(date(2026, 12, 1))
+        app.date_input[1].set_value(date(2026, 9, 30))
         self.click(app, "Continue to audit owner →")
         self.assertEqual(app.session_state["engagement_step"], 2)
         self.assertTrue(app.error)
@@ -256,15 +274,15 @@ class WorkflowTests(unittest.TestCase):
     def test_catalog_filters_and_progress_survive_editing_engagement(self):
         app = self.start()
         app.session_state["conclusions"] = {"TCPA-24": {"note": "Evidence review recorded"}}
-        self.click(app, "Scope & Test Selection")
+        self.click(app, "Select & Edit Tests")
         app.text_input(key="catalog_search").set_value("revocation intake").run()
         self.assertEqual(len([c for c in app.checkbox if c.label == "Include"]), 1)
-        self.click(app, "Continue to Audit Plan →")
+        self.click(app, "Confirm & Create Audit Plan →")
         self.assertEqual(app.metric[2].value, "1")
         self.click(app, "Edit details")
         self.assertEqual(app.session_state["planning_view"], "engagement")
         self.assertIn("TCPA-24", app.session_state["conclusions"])
-        self.click(app, "Continue to Scope & Test Selection →")
+        self.click(app, "Continue to Determine Audit Scope →")
         self.assertIn("TCPA-24", app.session_state["conclusions"])
 
     def test_fresh_browser_can_resume_uploaded_evidence_and_last_test(self):
@@ -298,9 +316,9 @@ class WorkflowTests(unittest.TestCase):
     def test_custom_test_button_only_appears_during_test_selection(self):
         app = self.start()
         self.assertFalse(any(b.label == "＋ Add a custom test" for b in app.button))
-        self.click(app, "Scope & Test Selection")
+        self.click(app, "Select & Edit Tests")
         self.assertTrue(any(b.label == "＋ Add a custom test" for b in app.button))
-        self.click(app, "Continue to Audit Plan →")
+        self.click(app, "Confirm & Create Audit Plan →")
         self.assertFalse(any(b.label == "＋ Add a custom test" for b in app.button))
 
 

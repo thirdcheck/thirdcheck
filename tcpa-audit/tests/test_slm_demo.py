@@ -182,6 +182,9 @@ class SlmHelperTests(unittest.TestCase):
         self.assertEqual(labeled_07[0]["revocation_scope"], "marketing_only")
         self.assertEqual(labeled_07[1]["revocation_review_status"], "pending")
 
+        self.assertEqual(slm_demo.default_review_disposition(purpose_suggestion), "Awaiting review")
+        unreviewed = slm_demo.apply_review_decisions("TCPA-03", population[2:], [purpose_suggestion], [])
+        self.assertEqual(unreviewed[0]["purpose_review_status"], "pending")
         labeled_03 = slm_demo.apply_review_decisions(
             "TCPA-03",
             population[2:],

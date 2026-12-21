@@ -32,6 +32,38 @@ class ScopingTests(unittest.TestCase):
             os.environ["REGAUDIT_DATA_DIR"] = self._old_dir
         self._tmp.cleanup()
 
+    def test_filtered_bulk_selection_and_scope_reset(self):
+        app = AppTest.from_file(APP, default_timeout=60)
+        app.session_state["engagement_saved"] = True
+        app.session_state["planning_view"] = "scope"
+        app.run()
+        app.button(key="tcpa01_load_demo").click().run()
+        before = set(app.session_state["selected_tests"])
+        app.selectbox(key="scope_status_filter").set_value("Exclude").run()
+        self.assertEqual([c.key for c in app.checkbox if c.label == "Include"], ["include_TCPA-23"])
+        app.button(key="bulk_True").click().run()
+        self.assertEqual(set(app.session_state["selected_tests"]), before | {"TCPA-23"})
+        app.selectbox(key="scope_status_filter").set_value("All").run()
+        app.text_input(key="catalog_search").set_value("TCPA-23").run()
+        app.button(key="bulk_False").click().run()
+        self.assertFalse(app.checkbox(key="include_TCPA-23").value)
+        self.assertEqual(set(app.session_state["selected_tests"]), before)
+        app.button(key="tcpa01_confirm_btn").click().run()
+        app.button(key="plan_open_tcpa01").click().run()
+        self.assertTrue(app.multiselect[0].value)
+        app.button(key="clear_scope").click().run()
+        self.assertFalse(app.exception)
+        self.assertTrue(all(not field.value for field in app.multiselect))
+        self.assertTrue(all(not field.value for field in app.text_input))
+        scope = app.session_state["scope_assessment"]
+        self.assertFalse(scope["approved"])
+        self.assertFalse(scope["recommendations"])
+        self.assertEqual(len(scope["history"]), 1)
+        self.assertEqual(set(app.session_state["selected_tests"]), before)
+        app.multiselect[0].set_value(["Credit Cards"])
+        app.button(key="clear_scope").click().run()
+        self.assertFalse(app.multiselect[0].value)
+
     def test_default_questionnaire_starts_blank_and_blocks_empty_submission(self):
         blank = default_scope_assessment()["answers"]
         self.assertEqual(blank["business_units"], [])
@@ -125,13 +157,14 @@ class ScopingTests(unittest.TestCase):
         self.assertEqual(app.session_state["conclusions"]["TCPA-01"]["disposition"], "Scope approved")
         self.assertTrue(scope_decision_for(scope, "TCPA-13")["can_inherit"])
 
-        # Revert to draft -> archives TCPA-01 conclusion
-        app.session_state["planning_view"] = "scope"
+        # Navigation alone must not create another scope approval.
+        app.session_state["planning_view"] = "tests"
         app.run()
-        app.button(key="tcpa01_draft_btn").click().run()
-        self.assertFalse(app.session_state["scope_assessment"]["approved"])
-        self.assertNotIn("TCPA-01", app.session_state["conclusions"])
-        self.assertTrue(any(a["test_id"] == "TCPA-01" for a in app.session_state["archived_work"]))
+        self.assertFalse(any(b.key == "tcpa01_draft_btn" for b in app.button))
+        self.assertEqual(app.button(key="tcpa01_confirm_btn").label, "Update Audit Plan →")
+        app.button(key="tcpa01_confirm_btn").click().run()
+        self.assertEqual(app.session_state["scope_assessment"]["version"], 1)
+        self.assertEqual(app.session_state["planning_view"], "plan")
 
     def test_changing_organization_invalidates_prior_scope_approval(self):
         app = AppTest.from_file(APP, default_timeout=90)
@@ -160,7 +193,7 @@ class ScopingTests(unittest.TestCase):
             "organization": "Bank B",
         }
         app.run()
-        next(b for b in app.button if b.label == "Save engagement & select tests →").click().run()
+        next(b for b in app.button if b.label == "Save engagement & determine scope →").click().run()
         self.assertFalse(app.session_state["scope_assessment"]["approved"])
         self.assertNotIn("TCPA-01", app.session_state["conclusions"])
         self.assertEqual(len(app.session_state["scope_assessment"]["history"]), 1)
@@ -217,8 +250,8 @@ class ScopingTests(unittest.TestCase):
         self.assertEqual(app.session_state["scope_assessment"]["version"], 1)
         self.assertEqual(app.session_state["scope_assessment"]["scope_ref"], "scope://tcpa-01/v1")
 
-        # Return to Scope & Test Selection and include previously excluded TCPA-23
-        app.session_state["planning_view"] = "scope"
+        # Include previously excluded TCPA-23
+        app.session_state["planning_view"] = "tests"
         app.run()
         app.checkbox(key="include_TCPA-23").check().run()
         scope = app.session_state["scope_assessment"]

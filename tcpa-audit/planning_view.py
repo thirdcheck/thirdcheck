@@ -2,17 +2,14 @@
 
 import html
 from copy import deepcopy
-from datetime import date
 
-import pandas as pd
 import streamlit as st
-from engagement_ui import rerun
+from engagement_ui import persist_engagement, rerun
 from scoping import (
     BUSINESS_UNIT_OPTIONS,
     CHANNEL_OPTIONS,
     PHASE_ORDER,
     PURPOSE_OPTIONS,
-    STATUS_OPTIONS,
     TECHNOLOGY_OPTIONS,
     TRI_STATE_OPTIONS,
     default_scope_assessment,
@@ -43,7 +40,7 @@ STYLE = """<style>
 .test-tag {font-size:.72rem;font-weight:700;color:#216b73;letter-spacing:.06em;text-transform:uppercase;}
 .engagement-summary {border:1px solid #dde6eb;border-radius:12px;background:#fff;padding:17px 20px;margin:0 0 16px;}
 .engagement-summary p {margin:4px 0;font-size:.87rem;color:#536a78;}
-@media(max-width:700px) {.planning-steps{gap:6px}.planning-step{padding:10px}.planning-step small{font-size:.72rem}.planning-banner{padding:18px}}
+@media(max-width:700px) {.planning-steps{gap:6px;display:grid;grid-template-columns:1fr 1fr}.planning-step{padding:10px}.planning-step small{font-size:.72rem}.planning-banner{padding:18px}}
 </style>"""
 
 
@@ -59,13 +56,10 @@ def _defaults(ss):
     for key, value in values.items():
         if key not in ss:
             ss[key] = value
-    # Normalize legacy "tests" view into the consolidated Step 2 ("scope")
-    if ss.planning_view == "tests":
-        ss.planning_view = "scope"
 
 
 def _change_view(ss, view):
-    ss.planning_view = "scope" if view == "tests" else view
+    ss.planning_view = view
     ss.planning_action = "browse"
 
 
@@ -76,10 +70,36 @@ def _edit_engagement(ss):
 
 
 def _editor(ss, action, key=None):
-    ss.planning_view = "scope"
+    ss.planning_view = "tests"
     ss.planning_action = action
     if key:
         ss.editor_test = key
+
+
+STATUS_LABELS = {"Include": "Included", "Review needed": "Review needed", "Exclude": "Excluded"}
+
+
+def _set_visible_tests(ss, keys, checked, archive_work):
+    changed = [key for key in keys if (key in ss.selected_tests) != checked]
+    for key in changed:
+        ss[f"include_{key}"] = checked
+        _toggle_test(ss, key, archive_work)
+    action = "Selected" if checked else "Deselected"
+    ss.notice = f"{action} {len(changed)} visible test(s). {len(ss.selected_tests)} in the plan."
+
+
+def _reset_scope(ss, archive_work):
+    _invalidate_scope(ss, archive_work, "Scope questionnaire reset")
+    prior = ss.scope_assessment
+    ss.scope_assessment = {
+        **default_scope_assessment(),
+        "version": prior.get("version", 0),
+        "plan_created": prior.get("plan_created", False),
+        "history": prior.get("history", []),
+    }
+    # A new form identity also clears edits the browser has not submitted.
+    ss.scope_form_version = ss.get("scope_form_version", 0) + 1
+    ss.notice = "Scope cleared. Your current plan stays in place until you generate new recommendations."
 
 
 def _toggle_test(ss, key, archive_work=None):
@@ -102,14 +122,15 @@ def _toggle_test(ss, key, archive_work=None):
             scope = ss.get("scope_assessment")
         overrides = dict(scope.get("manual_overrides") or {})
         rec = dict(scope["recommendations"][key])
-        existing_reason = (overrides.get(key) or {}).get("reason", "")
-        action = "Include" if checked else "Exclude"
-        overrides[key] = {"action": action, "reason": existing_reason}
-        rec["status"] = action
-        if existing_reason:
-            rec["reason"] = f"Auditor override: {existing_reason}"
-        elif "Auditor override" not in rec.get("reason", ""):
-            rec["reason"] = f"Auditor override ({action.lower()}d manually). {rec.get('reason', '')}".strip()
+        original = recommend_tests(scope["answers"])[key]
+        if checked == (original["status"] != "Exclude"):
+            rec = original
+            overrides.pop(key, None)
+        else:
+            action = "Include" if checked else "Exclude"
+            overrides[key] = {"action": action, "reason": ""}
+            rec["status"] = action
+            rec["reason"] = f"Auditor override ({STATUS_LABELS[action].lower()} manually). {original['reason']}"
         recs = dict(scope["recommendations"])
         recs[key] = rec
         ss.scope_assessment = {**scope, "recommendations": recs, "manual_overrides": overrides}
@@ -165,9 +186,9 @@ def render_planning(ss, tests, pack, manual, sources, save_procedure, archive_wo
     st.markdown(STYLE, unsafe_allow_html=True)
     st.markdown('<div class="eyebrow">AUDIT PLANNING</div>', unsafe_allow_html=True)
     st.title("Build your audit plan.")
-    st.write("Set the engagement context, complete TCPA-01 scoping to recommend procedures, and finalize your audit plan.")
+    st.write("Describe the audit, review recommended tests and choose what to include in fieldwork.")
     setup = ss.planning_view == "engagement"
-    order = {"engagement": 1, "scope": 2, "plan": 3}
+    order = {"engagement": 1, "scope": 2, "tests": 3, "plan": 4}
     current = order.get(ss.planning_view, 1)
 
     def _cls(idx):
@@ -177,10 +198,11 @@ def render_planning(ss, tests, pack, manual, sources, save_procedure, archive_wo
         f'<div class="planning-steps">'
         f'<div class="planning-step {_cls(1)}"><strong>1 · Engagement Details</strong>'
         '<small>Audit name, business unit, period, reviewer</small></div>'
-        f'<div class="planning-step {_cls(2)}"><strong>2 · Scope &amp; Test Selection</strong>'
-        '<small>TCPA-01 questionnaire, recommendations &amp; overrides</small></div>'
-        f'<div class="planning-step {_cls(3)}"><strong>3 · Audit Plan</strong>'
-        '<small>Finalized phased work program</small></div></div>',
+        f'<div class="planning-step {_cls(2)}"><strong>2 · Determine Audit Scope</strong>'
+        '<small>Describe the bank’s activities</small></div>'
+        f'<div class="planning-step {_cls(3)}"><strong>3 · Select &amp; Edit Tests</strong><small>Review recommendations and add tests</small></div>'
+        f'<div class="planning-step {_cls(4)}"><strong>4 · Audit Plan</strong>'
+        '<small>Review your plan and begin fieldwork</small></div></div>',
         unsafe_allow_html=True,
     )
     if setup:
@@ -230,11 +252,6 @@ def _setup(ss, archive_work):
                         ss.engagement_step = 2
                         rerun()
         elif step == 2:
-            st.markdown(
-                '<div class="setup-note">Choose the dates of the activity you will audit. The current source pack covers '
-                '<b>January 6–November 24, 2026</b>. Later activity needs a reviewed pack update.</div>',
-                unsafe_allow_html=True,
-            )
             with st.form("setup_period"):
                 start = st.date_input("Period from", value=draft["start"])
                 end = st.date_input("Period through", value=draft["end"])
@@ -242,8 +259,6 @@ def _setup(ss, archive_work):
                 if st.form_submit_button("Continue to audit owner →", type="primary"):
                     if start > end:
                         st.error("The end of the period must be on or after its start.")
-                    elif start < date(2026, 1, 6) or end > date(2026, 11, 24):
-                        st.error("This pack supports activity from January 6 through November 24, 2026. Choose covered dates or obtain an updated pack.")
                     else:
                         ss.engagement_draft.update(start=start, end=end)
                         ss.engagement_step = 3
@@ -263,7 +278,7 @@ def _setup(ss, archive_work):
                     st.caption(draft["focus"])
                 if ss.engagement_saved:
                     st.caption("Changed engagement details move existing test work and prior scope confirmation to history for a fresh review; evidence files are retained.")
-                if st.form_submit_button("Save engagement & select tests →", type="primary"):
+                if st.form_submit_button("Save engagement & determine scope →", type="primary"):
                     if not reviewer.strip():
                         st.error("Enter the lead auditor or reviewer before continuing.")
                     else:
@@ -280,7 +295,7 @@ def _setup(ss, archive_work):
                         rerun()
             st.button("← Back to audit period", on_click=_step, args=(ss, 2))
     if ss.engagement_saved:
-        st.button("Continue to Scope & Test Selection →", on_click=_change_view, args=(ss, "scope"))
+        st.button("Continue to Determine Audit Scope →", on_click=_change_view, args=(ss, "scope"))
 
 
 def _render_scope_section(ss, tests, archive_work):
@@ -294,12 +309,13 @@ def _render_scope_section(ss, tests, archive_work):
         recs = recommend_tests(demo)
         _invalidate_scope(ss, archive_work, reason="Loaded sample bank demo scope")
         ss.scope_assessment = {
-            **scope,
+            **ss.scope_assessment,
             "answers": demo,
             "recommendations": recs,
             "approved": False,
         }
-        ss.notice = "Sample bank demo scope loaded. Review the recommendations below and confirm when ready."
+        _select_recommendations(ss)
+        ss.notice = "Sample scope loaded. Review the proposed tests before confirming."
         rerun()
 
     with st.container(border=True):
@@ -322,9 +338,11 @@ def _render_scope_section(ss, tests, archive_work):
             "Subsequent communication checks can inherit this scope for blank rows while preserving explicit row-level decisions."
         )
     elif scope.get("recommendations"):
-        st.info("Draft recommendations generated. Review and adjust below, then click **Confirm scope & create audit plan**.")
+        st.info("Use Recommend applicable tests to update your selection after editing the answers.")
 
-    with st.form("tcpa01_scoping_form"):
+    st.button("Clear all scope answers", key="clear_scope", on_click=_reset_scope, args=(ss, archive_work),
+              help="Clear answers, notes, recommendations and overrides. Any confirmed scope moves to history. Your test selections stay until you generate new recommendations.")
+    with st.form(f"tcpa01_scoping_form_{ss.get('scope_form_version', 0)}"):
         c1, c2 = st.columns(2)
         with c1:
             business_units = st.multiselect(
@@ -405,197 +423,96 @@ def _render_scope_section(ss, tests, archive_work):
                 "recommendations": recs,
                 "approved": False,
             }
-            ss.notice = "Recommended audit program generated. Review the summary and table below, then confirm scope."
+            _select_recommendations(ss)
+            ss.notice = "Recommended audit program generated. Review the suggested tests, then confirm scope."
             rerun()
 
-    recs = scope.get("recommendations") or {}
-    if not recs:
-        st.caption("Complete the required fields above (or click **Load sample bank scope (demo)**) and click **Recommend applicable tests**.")
+
+    if scope.get("recommendations"):
+        st.button("Review existing recommendations →", on_click=_change_view, args=(ss, "tests"))
+    st.caption("You can also select tests manually from Select & Edit Tests.")
+
+
+def _select_recommendations(ss):
+    scope = ss.scope_assessment
+    recs = scope["recommendations"]
+    for key, override in scope.get("manual_overrides", {}).items():
+        if key in recs:
+            recs[key]["status"] = override["action"]
+            recs[key]["reason"] = "Auditor override: " + (override.get("reason") or "Manual selection")
+    custom = [k for k in ss.selected_tests if k in ss.custom_tests]
+    ss.selected_tests = [k for k, r in recs.items() if k != "TCPA-01" and r["status"] != "Exclude"] + custom
+    ss.planning_view = "tests"
+
+
+def _confirm_program(ss):
+    scope = ss.scope_assessment
+    recs = scope["recommendations"]
+    chosen = [key for key in ss.selected_tests if key != "TCPA-01"]
+    count = len(chosen)
+    review = sum(recs.get(key, {}).get("status") == "Review needed" for key in chosen)
+    updating = bool(scope.get("version") or scope.get("plan_created"))
+    with st.container(border=True):
+        st.subheader("Your audit plan")
+        st.markdown(f"**{count} {'test' if count == 1 else 'tests'} selected** · {review} requiring scope review"
+                    if recs else f"**{count} {'test' if count == 1 else 'tests'} selected** · Manual selection")
+        if not count:
+            st.info("Select at least one test to create your audit plan.")
+        if persist_engagement() and not ss.get("save_error"):
+            st.caption("✓ Changes saved automatically")
+        back, confirm = st.columns(2)
+        back.button("← Back to Audit Scope", on_click=_change_view, args=(ss, "scope"), width="stretch")
+        clicked = confirm.button("Update Audit Plan →" if updating else "Confirm & Create Audit Plan →",
+                                 type="primary", width="stretch", disabled=not count,
+                                 key="tcpa01_confirm_btn")
+    if not clicked:
         return
-
-    # Summary immediately after generating recommendations
-    st.markdown("### Recommended audit program")
-    include_review = st.checkbox(
-        "Include 'Review needed' procedures in the Audit Plan so uncertain scope stays visible for follow-up",
-        value=True,
-        key="tcpa01_include_review",
-    )
-
-    ordered_ids = [tid for tid in tests if tid in recs]
-    all_inc = sum(1 for tid in ordered_ids if recs[tid]["status"] == "Include")
-    all_rev = sum(1 for tid in ordered_ids if recs[tid]["status"] == "Review needed")
-    all_exc = sum(1 for tid in ordered_ids if recs[tid]["status"] == "Exclude")
-    subsequent_count = sum(
-        1
-        for tid in ordered_ids
-        if tid != "TCPA-01"
-        and (recs[tid]["status"] == "Include" or (include_review and recs[tid]["status"] == "Review needed"))
-    )
-
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Included", all_inc)
-    m2.metric("Review needed", all_rev)
-    m3.metric("Excluded", all_exc)
-    m4.metric("Subsequent procedures selected", subsequent_count)
-
-    status_filter = st.radio(
-        "Filter recommendations by status",
-        ["All", "Include", "Review needed", "Exclude"],
-        horizontal=True,
-        key="tcpa01_status_filter",
-    )
-    visible_ids = [
-        tid for tid in ordered_ids
-        if status_filter == "All" or recs[tid]["status"] == status_filter
-    ]
-
-    if not visible_ids:
-        st.info(f"No procedures currently have status **{status_filter}**.")
-        edited_records = []
-    else:
-        rows = [
-            {
-                "Phase": recs[tid]["phase"],
-                "Test ID": tid,
-                "Procedure": tests[tid]["title"],
-                "Status": recs[tid]["status"],
-                "Reason": recs[tid]["reason"],
-            }
-            for tid in visible_ids
-        ]
-        edited_df = st.data_editor(
-            pd.DataFrame(rows),
-            hide_index=True,
-            width="stretch",
-            disabled=["Phase", "Test ID", "Procedure"],
-            column_config={
-                "Status": st.column_config.SelectboxColumn(
-                    "Recommended status",
-                    options=list(STATUS_OPTIONS),
-                    required=True,
-                ),
-                "Reason": st.column_config.TextColumn("Reason", width="large"),
-            },
-            key=f"tcpa01_rec_editor_{status_filter}",
-        )
-        edited_records = edited_df.to_dict("records")
-
-    b1, b2 = st.columns([1.5, 1])
-    confirm_clicked = b1.button(
-        "Confirm scope & create audit plan",
-        type="primary",
-        width="stretch",
-        key="tcpa01_confirm_btn",
-    )
-    draft_clicked = b2.button(
-        "Save as draft (unconfirmed)",
-        width="stretch",
-        key="tcpa01_draft_btn",
-    )
-
-    if confirm_clicked or draft_clicked:
-        # Merge any edits from the visible filtered rows back into the full recommendations map
+    if recs and not scope.get("approved"):
+        missing = validate_scope_answers(scope["answers"])
+        if missing:
+            st.error("Complete the required scope fields first: " + ", ".join(missing))
+            return
         merged_recs = deepcopy(recs)
-        for r in edited_records:
-            tid = r["Test ID"]
-            merged_recs[tid] = {
-                "test_id": tid,
-                "phase": r["Phase"],
-                "status": r["Status"],
-                "reason": r["Reason"],
-            }
-
-        if confirm_clicked:
-            missing = validate_scope_answers(scope.get("answers") or {})
-            if missing:
-                st.error("Complete the required scoping fields before confirming scope: " + ", ".join(missing) + ".")
-                return
-
-        manual_overrides = dict(scope.get("manual_overrides") or {})
-        for tid, ov in manual_overrides.items():
-            if tid in merged_recs:
-                merged_recs[tid]["status"] = ov.get("action", merged_recs[tid]["status"])
-                if ov.get("reason"):
-                    merged_recs[tid]["reason"] = f"Auditor override: {ov['reason']}"
-
-        chosen = [
-            tid
-            for tid in ordered_ids
-            if tid != "TCPA-01"
-            and (merged_recs[tid]["status"] == "Include" or (include_review and merged_recs[tid]["status"] == "Review needed"))
-        ]
-        for tid, ov in manual_overrides.items():
-            if tid == "TCPA-01":
-                continue
-            if ov.get("action") == "Include" and tid not in chosen:
-                chosen.append(tid)
-            elif ov.get("action") == "Exclude" and tid in chosen:
-                chosen.remove(tid)
-        for existing in ss.selected_tests:
-            if existing in ss.custom_tests and existing not in chosen:
-                chosen.append(existing)
-        ss.selected_tests = chosen
-        if chosen and ss.active_test not in chosen:
-            ss.active_test = chosen[0]
-
-        if confirm_clicked:
-            prev_version = int(scope.get("version") or 0)
-            new_version = prev_version + 1
-            scope_ref = f"scope://tcpa-01/v{new_version}"
-            confirmed_at = utc_now()
-            confirmed_by = ss.engagement.get("reviewer") or "Audit Planning"
-            history = list(scope.get("history") or [])
-            if scope.get("approved") and prev_version > 0:
-                history.append({
-                    "version": prev_version,
-                    "scope_ref": scope.get("scope_ref", ""),
-                    "confirmed_at": scope.get("confirmed_at", ""),
-                    "confirmed_by": scope.get("confirmed_by", ""),
-                    "answers": deepcopy(scope.get("answers", {})),
-                    "superseded_at": confirmed_at,
-                })
-            ss.scope_assessment = {
-                **scope,
-                "recommendations": merged_recs,
-                "approved": True,
-                "version": new_version,
-                "scope_ref": scope_ref,
-                "confirmed_at": confirmed_at,
-                "confirmed_by": confirmed_by,
-                "history": history,
-            }
-            doc = (scope.get("answers") or {}).get("supporting_doc", "").strip()
-            inc_total = sum(1 for v in merged_recs.values() if v["status"] == "Include")
-            rev_total = sum(1 for v in merged_recs.values() if v["status"] == "Review needed")
-            exc_total = sum(1 for v in merged_recs.values() if v["status"] == "Exclude")
-            ss.conclusions["TCPA-01"] = {
-                "test_id": "TCPA-01",
-                "disposition": "Scope approved",
-                "reviewer": confirmed_by,
-                "note": (
-                    f"Confirmed TCPA-01 scope ({scope_ref}) in Audit Planning. "
-                    f"Included: {inc_total}, Review needed: {rev_total}, Excluded: {exc_total}."
-                    + (f" Supporting documentation: {doc}." if doc else "")
-                ),
-                "at": confirmed_at,
-                "evidence": doc or scope_ref,
-                "procedure_notes": (scope.get("answers") or {}).get("exclusions_notes", ""),
-                "sample": False,
-            }
-            ss.notice = f"Scope confirmed ({scope_ref}) and {len(chosen)} subsequent procedures added to your Audit Plan."
-            ss.planning_view = "plan"
-            rerun()
-        else:
-            # Reverting or saving as draft archives any previous TCPA-01 conclusion
-            _invalidate_scope(ss, archive_work, reason="Scope saved as draft (unconfirmed)")
-            ss.scope_assessment = {
-                **ss.scope_assessment,
-                "recommendations": merged_recs,
-                "approved": False,
-            }
-            ss.notice = f"Draft scope saved ({len(chosen)} procedures selected). Confirm scope when ready for engagement-level scope inheritance."
-            ss.planning_view = "plan"
-            rerun()
+        prev_version = int(scope.get("version") or 0)
+        new_version = prev_version + 1
+        scope_ref = f"scope://tcpa-01/v{new_version}"
+        confirmed_at = utc_now()
+        confirmed_by = ss.engagement.get("reviewer") or "Audit Planning"
+        history = list(scope.get("history") or [])
+        ss.scope_assessment = {
+            **scope,
+            "recommendations": merged_recs,
+            "approved": True,
+            "version": new_version,
+            "scope_ref": scope_ref,
+            "confirmed_at": confirmed_at,
+            "confirmed_by": confirmed_by,
+            "history": history,
+        }
+        doc = (scope.get("answers") or {}).get("supporting_doc", "").strip()
+        inc_total = sum(1 for v in merged_recs.values() if v["status"] == "Include")
+        rev_total = sum(1 for v in merged_recs.values() if v["status"] == "Review needed")
+        exc_total = sum(1 for v in merged_recs.values() if v["status"] == "Exclude")
+        ss.conclusions["TCPA-01"] = {
+            "test_id": "TCPA-01",
+            "disposition": "Scope approved",
+            "reviewer": confirmed_by,
+            "note": (
+                f"Confirmed TCPA-01 scope ({scope_ref}) in Audit Planning. "
+                f"Included: {inc_total}, Review needed: {rev_total}, Excluded: {exc_total}."
+                + (f" Supporting documentation: {doc}." if doc else "")
+            ),
+            "at": confirmed_at,
+            "evidence": doc or scope_ref,
+            "procedure_notes": (scope.get("answers") or {}).get("exclusions_notes", ""),
+            "sample": False,
+        }
+    if ss.active_test not in chosen:
+        ss.active_test = chosen[0]
+    ss.scope_assessment["plan_created"] = True
+    ss.notice = "Audit plan updated." if updating else "Audit plan created."
+    ss.planning_view = "plan"
+    rerun()
 
 
 def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navigate, test_status):
@@ -612,9 +529,10 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
 
     fieldwork_count = sum(1 for k in ss.selected_tests if k != "TCPA-01")
     scope_badge = " ✓" if (ss.get("scope_assessment") or {}).get("approved") else ""
-    back, forward = st.columns(2)
+    back, select, forward = st.columns(3)
+    select.button("Select & Edit Tests", on_click=_change_view, args=(ss, "tests"), width="stretch", type="primary" if ss.planning_view == "tests" else "secondary")
     back.button(
-        f"Scope & Test Selection{scope_badge}",
+        f"Determine Audit Scope{scope_badge}",
         on_click=_change_view,
         args=(ss, "scope"),
         width="stretch",
@@ -636,12 +554,26 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
 
     if ss.planning_view == "scope":
         _render_scope_section(ss, tests, archive_work)
-        st.divider()
-        st.subheader("Procedure library, edits & custom tests")
+        return
+    if ss.planning_view == "tests":
+        st.subheader("Select & Edit Tests")
+        status_filter = "All"
+        if recs:
+            st.caption("Tests marked Review needed start selected. Resolve uncertain scope before relying on results. Changing an approved selection requires a new confirmation.")
+            cols = st.columns(3)
+            for col, status in zip(cols, ("Include", "Review needed", "Exclude")):
+                col.metric(STATUS_LABELS[status], sum(r["status"] == status for k, r in recs.items() if k != "TCPA-01"))
+        else:
+            st.info("Choose tests manually or use Determine Audit Scope for recommendations.")
         st.write("Fine-tune individual procedures, edit suggested test steps, or add a custom test to your plan.")
-        st.caption(f"{fieldwork_count} subsequent procedures in your plan · Selections save automatically.")
         st.button("＋ Add a custom test", on_click=_editor, args=(ss, "add"), type="primary")
-        a, b = st.columns([2, 1])
+        if recs:
+            a, b, c = st.columns([2, 1, 1])
+            status_filter = c.selectbox("Show recommendations", ["All", *STATUS_LABELS],
+                                        format_func=lambda value: STATUS_LABELS.get(value, "All tests"),
+                                        key="scope_status_filter")
+        else:
+            a, b = st.columns([2, 1])
         search = a.text_input("Find a test", placeholder="Search consent, opt-outs, vendors…", key="catalog_search")
         areas = sorted({test.get("area", "custom") for test in tests.values()})
         area = b.selectbox(
@@ -651,19 +583,29 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
         )
         filtered = [
             key for key, test in tests.items()
-            if (not search or search.lower() in f"{key} {test['title']} {test['objective']}".lower())
+            if key != "TCPA-01" and (status_filter == "All" or recs.get(key, {}).get("status") == status_filter)
+            and (not search or search.lower() in f"{key} {test['title']} {test['objective']}".lower())
             and (area == "All topics" or test.get("area") == area)
         ]
-        st.caption(f"Showing {len(filtered)} of {len(tests)} procedures · Inclusion is an auditor scoping decision, not a compliance conclusion.")
+        st.caption(f"Showing {len(filtered)} of {len(tests) - 1} fieldwork tests · Inclusion is an auditor scoping decision, not a compliance conclusion.")
         if not filtered:
             st.info("No matching procedures. Try another topic or search term, or add a custom test.")
+        if filtered:
+            count = sum(key in ss.selected_tests for key in filtered)
+            summary, select_all, clear_all = st.columns([2, 1, 1])
+            summary.markdown(f"**{count} of {len(filtered)} shown tests selected**")
+            summary.caption("These buttons affect only the tests shown by your filters.")
+            for col, label, checked in ((select_all, "Select all", True), (clear_all, "Deselect all", False)):
+                col.button(label, key=f"bulk_{checked}", width="stretch",
+                           disabled=count == (len(filtered) if checked else 0),
+                           on_click=_set_visible_tests, args=(ss, tuple(filtered), checked, archive_work))
         overrides_map = (ss.get("scope_assessment") or {}).get("manual_overrides") or {}
         for key in filtered:
             test = tests[key]
             phase = procedure_phase(key)
             rec = recs.get(key)
             ov = overrides_map.get(key)
-            rec_text = f" · TCPA-01: {rec['status']} ({rec['reason']})" if rec else ""
+            rec_text = f" · TCPA-01: {STATUS_LABELS[rec['status']]} ({rec['reason']})" if rec else ""
             with st.container(border=True):
                 content, actions = st.columns([4, 1.2])
                 with content:
@@ -682,18 +624,19 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                             args=(ss, key),
                         )
                 with actions:
-                    if key == "TCPA-01":
-                        st.caption("Performed above")
-                    else:
-                        st.checkbox("Include", value=key in ss.selected_tests, key=f"include_{key}",
-                                    on_change=_toggle_test, args=(ss, key, archive_work))
+                    if f"include_{key}" not in ss:
+                        ss[f"include_{key}"] = key in ss.selected_tests
+                    st.checkbox("Include", key=f"include_{key}",
+                                on_change=_toggle_test, args=(ss, key, archive_work))
                     st.button("Edit test", key=f"edit_{key}", on_click=_editor, args=(ss, "edit", key), width="stretch")
                 with st.expander("View test design & evidence"):
                     render_test_design(test)
-        st.button("Continue to Audit Plan →", on_click=_change_view, args=(ss, "plan"), type="primary")
+        _confirm_program(ss)
 
     if ss.planning_view == "plan":
         st.subheader("Audit Plan")
+        if recs and not ss.scope_assessment.get("approved"):
+            st.warning("Draft plan · Scope has not been confirmed. Return to Select & Edit Tests to confirm it.")
         fieldwork_keys = [k for k in ss.selected_tests if k != "TCPA-01"]
         a, b, c = st.columns(3)
         a.metric("Tests selected", len(fieldwork_keys))
@@ -722,7 +665,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                 for key in phase_keys:
                     test = tests[key]
                     rec = recs.get(key)
-                    rec_badge = f" · Scope: {rec['status']}" if rec else ""
+                    rec_badge = f" · Scope: {STATUS_LABELS[rec['status']]}" if rec else ""
                     with st.container(border=True):
                         left, right = st.columns([4, 1.2])
                         left.markdown(f"**{key} · {test['title']}**")
@@ -742,7 +685,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
 
 def _procedure_form(ss, tests, manual, sources, save_procedure):
     adding = ss.planning_action == "add"
-    st.button("← Back to Scope & Test Selection", on_click=_change_view, args=(ss, "scope"))
+    st.button("← Back to test selection", on_click=_change_view, args=(ss, "tests"))
     st.subheader("Add your own test" if adding else "Edit a suggested test")
     if adding:
         st.caption("Custom tests are auditor-led. You can record evidence, perform the review, and include the workpaper in Reporting.")

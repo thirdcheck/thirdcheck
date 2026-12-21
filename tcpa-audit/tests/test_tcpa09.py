@@ -98,7 +98,7 @@ class Tcpa09PracticeTests(unittest.TestCase):
         with (ROOT / "examples" / "tcpa-09-suppressions.csv").open(newline="", encoding="utf-8") as handle:
             self.assertEqual(sum(1 for _ in csv.DictReader(handle)), 360)
 
-    def test_review_attention_lists_every_result_except_non_exceptions(self):
+    def test_review_filters_attention_and_inspects_exclusions(self):
         results = [
             {"contact_id": "PASS-1", "status": "NO_EXCEPTION", "reason": "Passed", "evidence_refs": []},
             {"contact_id": "EX-1", "status": "POTENTIAL_EXCEPTION", "reason": "Hit", "evidence_refs": []},
@@ -138,11 +138,12 @@ class Tcpa09PracticeTests(unittest.TestCase):
         self.assertFalse(app.exception)
         table = next(frame.value for frame in app.dataframe if "Item" in frame.value.columns)
         items = set(table["Item"].tolist())
-        self.assertEqual(items, {"EX-1", "MISS-1", "REV-1", "NA-1"})
-        expander_labels = [item.label for item in app.expander]
-        self.assertTrue(any(label.startswith("NA-1") for label in expander_labels))
-        self.assertFalse(any(label.startswith("PASS-1") for label in expander_labels))
-        self.assertTrue(any("Source rows for items that need attention" in x.value for x in app.markdown))
+        self.assertEqual(items, {"EX-1", "MISS-1", "REV-1"})
+        app.button(key="filter_TCPA-09_NOT_APPLICABLE").click().run()
+        self.assertFalse(app.exception)
+        table = next(frame.value for frame in app.dataframe if "Item" in frame.value.columns)
+        self.assertEqual(table["Item"].tolist(), ["NA-1"])
+        self.assertTrue(any("NA-1" in x.value for x in app.markdown))
 
 
 if __name__ == "__main__":

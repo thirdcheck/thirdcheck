@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+import os
+from guided_evidence import evidence_guide, review_columns
 from pathlib import Path
 
 import pandas as pd
@@ -67,21 +70,7 @@ def is_packaged_example(uploaded):
 def map_procedure_upload(uploaded, fields, key_prefix):
     headers, records = read_table(uploaded.getvalue(), uploaded.name)
     stamp = hashlib.sha256(uploaded.getvalue()).hexdigest()[:12]
-    st.markdown(f"**Map columns from `{uploaded.name}`**")
-    st.caption(f"{len(records)} row(s) loaded from `{uploaded.name}`.")
-    mapping = {}
-    cols = st.columns(2)
-    for idx, (field_key, field_label, is_req) in enumerate(fields):
-        placeholder = "— Select column —" if is_req else "— Not mapped —"
-        options = [placeholder] + headers
-        default_idx = options.index(field_key) if field_key in headers else 0
-        choice = cols[idx % 2].selectbox(
-            field_label,
-            options,
-            index=default_idx,
-            key=f"{key_prefix}_{stamp}_{field_key}",
-        )
-        mapping[field_key] = "" if choice == placeholder else choice
+    mapping = review_columns(headers, fields, uploaded.name, len(records), f"{key_prefix}_{stamp}")
     prepared = prepare_procedure_rows(records, mapping, fields)
     if prepared:
         st.markdown(f"**Preview mapped rows from `{uploaded.name}`**")
@@ -169,63 +158,62 @@ def render_combined_pipeline_results(task_id, pipeline):
 
 TWO_STEP_COPY = {
     "TCPA-03": {
-        "intro": (
-            "Two steps only: extract purpose and technology labels, then compare "
-            "them to the bank's campaign register and flag disagreements."
-        ),
-        "step1": "Step 1 — Extract purpose and technology labels",
-        "step1_help": (
-            "Upload communications and the campaign register. Map technology from "
-            "your source data. The model proposes purpose from the message text; "
-            "accept, reject, or send each row for more evidence."
-        ),
-        "extract_btn": "Extract labels for {n} row(s)",
-        "step2": "Step 2 — Compare to campaign register and flag exceptions",
-        "score_btn": "Compare to register and flag exceptions",
+        "intro": "Identify why messages were sent, then compare reviewed interpretations with the campaign register.",
+        "step1": "Identify the purpose of each message",
+        "step1_help": "Upload communications and, if available, the campaign register. Technology comes from the file. AI suggests the purpose.",
+        "extract_btn": "Analyze {n:,} messages",
+        "step2": "Compare message purposes with campaign records",
+        "score_btn": "Check for differences",
     },
     "TCPA-07": {
-        "intro": (
-            "Two steps only: extract revocation labels from inbound messages, then "
-            "match cases and flag exceptions."
-        ),
-        "step1": "Step 1 — Extract revocation labels",
-        "step1_help": (
-            "Upload inbound messages. The model proposes a revocation label from "
-            "the message text; accept, reject, or send each row for more evidence."
-        ),
-        "extract_btn": "Extract labels for {n} row(s)",
-        "step2": "Step 2 — Match cases and flag exceptions",
-        "score_btn": "Match cases and flag exceptions",
+        "intro": "Identify customer opt-out requests, then check whether the bank recorded them.",
+        "step1": "Identify customer opt-out requests",
+        "step1_help": "Upload inbound messages and recorded cases. Review the words supporting each AI suggestion.",
+        "extract_btn": "Analyze {n:,} messages",
+        "step2": "Check whether opt-out requests were recorded",
+        "score_btn": "Match requests to cases",
     },
 }
+
+
+@st.cache_resource(show_spinner=False)
+def verified_model():
+    from audit_llm.inference.local_model import find_llama_server, resolve_gguf_path
+    find_llama_server()
+    return resolve_gguf_path(local_files_only=True)
+
+
+def progress_text(done, total, elapsed, processed):
+    remaining = total - done
+    estimate = ""
+    if processed >= 3 and remaining:
+        minutes = remaining * elapsed / processed / 60
+        estimate = f" · about {max(1, round(minutes))} min left"
+    return f"{done:,} of {total:,} messages analyzed · {remaining:,} remaining{estimate}"
 
 
 def render_slm_review(task_id, on_scored=None):
     st.session_state.slm_task_id = task_id
     copy = TWO_STEP_COPY[task_id]
-    if not slm_available():
-        st.warning(
-            "Optional `audit-llm` extra is not installed in this environment. Install `../audit-llm` alongside `regaudit[app]` to run local SLM inference. The core `regaudit` engine requires no model dependency."
-        )
-    else:
-        st.caption(
-            "Private dev build · Qwen3-4B Q4_K_M with GBNF grammar constraints (`audit_llm.analyze_evidence`). Suggestions never clear a finding automatically."
-        )
     st.info(copy["intro"])
-
     spec = PROCEDURE_SPECS[task_id]
-    downloads = sample_csv_downloads(task_id)
-    dl_cols = st.columns(min(3, len(downloads)) or 1)
-    for col, (btn_label, fname, payload) in zip(dl_cols, downloads):
-        col.download_button(
-            btn_label,
-            payload,
-            fname,
-            "text/csv",
-            width="stretch",
-            key=f"combined_dl_{task_id}_{fname}",
-        )
-
+    evidence_guide(task_id, spec)
+    ready = False
+    if slm_available():
+        try:
+            if not os.environ.get("AUDIT_LLM_BASE_URL"):
+                verified_model()
+                st.caption("Local AI ready · You decide which interpretations to approve.")
+            else:
+                st.caption("Configured model endpoint · You decide which interpretations to approve.")
+            ready = True
+        except (OSError, ImportError, ValueError, RuntimeError) as exc:
+            st.warning("The local model is unavailable. Check the model file and runtime before analyzing messages.")
+            with st.expander("Setup details"):
+                st.text(str(exc))
+    else:
+        st.warning("Local AI is unavailable. Install the audit-llm inference package to analyze messages.")
+    signature = None
     st.subheader(copy["step1"])
     st.caption(copy["step1_help"])
     up_primary = remember_upload(
@@ -234,7 +222,7 @@ def render_slm_review(task_id, on_scored=None):
         "primary",
         st.file_uploader(
             spec.get("primary_label", "Upload population CSV (required)"),
-            type=["csv"],
+            type=["csv", "xlsx"],
             key=f"combined_primary_{task_id}",
         ),
     )
@@ -254,7 +242,7 @@ def render_slm_review(task_id, on_scored=None):
             "supporting",
             st.file_uploader(
                 f"Upload {spec['supporting_label']} ({'required' if task_id == 'TCPA-07' else 'optional'})",
-                type=["csv"],
+                type=["csv", "xlsx"],
                 key=f"combined_supp_{task_id}",
             ),
         )
@@ -276,7 +264,7 @@ def render_slm_review(task_id, on_scored=None):
     packaged = is_packaged_example(up_primary) and (not up_supp or is_packaged_example(up_supp))
     practice_run = False
     if up_primary:
-        practice_run = st.checkbox(
+        practice_run = packaged or st.checkbox(
             "Label this run as a fictional / practice dataset (not real engagement evidence)",
             value=packaged,
             key=f"combined_practice_{task_id}",
@@ -294,32 +282,8 @@ def render_slm_review(task_id, on_scored=None):
                 st.warning("The uploaded CSV has headers but no data rows.")
             else:
                 stamp = hashlib.sha256(up_primary.getvalue()).hexdigest()[:12]
-                st.markdown(f"**Map columns from `{up_primary.name}`**")
-                st.caption(
-                    f"{len(records)} row(s) from `{up_primary.name}`. Purpose/revocation "
-                    "label columns are optional — Step 1 fills them after review."
-                )
-                field_specs = combined_population_fields(
-                    spec["primary_fields"], task_id
-                )
-                mapping: dict[str, str] = {}
-                cols = st.columns(2)
-                for idx, (field_key, field_label, is_req) in enumerate(field_specs):
-                    placeholder = (
-                        "— Select column —" if is_req else "— Not mapped —"
-                    )
-                    options = [placeholder] + headers
-                    default_idx = (
-                        options.index(field_key) if field_key in headers else 0
-                    )
-                    choice = cols[idx % 2].selectbox(
-                        field_label,
-                        options,
-                        index=default_idx,
-                        key=f"combined_map_{task_id}_{stamp}_{field_key}",
-                    )
-                    mapping[field_key] = "" if choice == placeholder else choice
-
+                field_specs = combined_population_fields(spec["primary_fields"], task_id)
+                mapping = review_columns(headers, field_specs, up_primary.name, len(records), f"combined_map_{task_id}_{stamp}")
                 text_options = ["— Select message text —"] + headers
                 text_default = 0
                 for candidate in ("message_text", "message_body", "text"):
@@ -417,7 +381,10 @@ def render_slm_review(task_id, on_scored=None):
                     and prepared_population is not None
                     and prepared_evidence is not None
                 ):
-                    signature = extraction_signature(up_primary.name, prepared_evidence)
+                    signature = hashlib.sha256(json.dumps(
+                        [extraction_signature(up_primary.name, prepared_evidence), prepared_population,
+                         prepared_evidence, prepared_supp, supp_ref, practice_run], sort_keys=True, default=str
+                    ).encode()).hexdigest()
                     progress_store = st.session_state.setdefault("combined_extraction", {})
                     saved = progress_store.get(task_id) or {}
                     resumable = (
@@ -448,7 +415,7 @@ def render_slm_review(task_id, on_scored=None):
                     if st.button(
                         button_label,
                         type="primary",
-                        disabled=not slm_available() or job_active or extract_blocked,
+                        disabled=not ready or job_active or extract_blocked,
                         key=f"combined_suggest_{task_id}",
                     ):
                         progress_store[task_id] = {
@@ -500,6 +467,7 @@ def render_slm_review(task_id, on_scored=None):
 
                         failure = None
                         batch_start = len(suggestions)
+                        started = time.monotonic()
                         if batch:
                             progress.progress(
                                 len(suggestions) / total if total else 0,
@@ -516,9 +484,7 @@ def render_slm_review(task_id, on_scored=None):
                                     on_progress=lambda done, _batch_total, offset=batch_start: progress.progress(
                                         (offset + done) / total,
                                         text=(
-                                            f"Batch {batch_number} of {batch_count} "
-                                            f"(rows {batch[0]['row_number']}–{batch[-1]['row_number']}) · "
-                                            f"extracted {offset + done} of {total} row(s)..."
+                                            progress_text(offset + done, total, time.monotonic() - started, done)
                                         ),
                                     ),
                                 )
@@ -543,6 +509,7 @@ def render_slm_review(task_id, on_scored=None):
                         progress_store[task_id] = job
                         if suggestions:
                             st.session_state.combined_pipeline[task_id] = {
+                                "signature": signature,
                                 "filename": job.get("filename") or up_primary.name,
                                 "population_rows": population_rows,
                                 "supporting_rows": job.get("supporting_rows") or prepared_supp,
@@ -569,17 +536,20 @@ def render_slm_review(task_id, on_scored=None):
                             st.rerun()
 
     pipeline = st.session_state.combined_pipeline.get(task_id)
-    if pipeline and pipeline.get("suggestions"):
+    if pipeline and signature and pipeline.get("signature") == signature and pipeline.get("suggestions"):
         suggestions = pipeline["suggestions"]
         summary = batch_summary(task_id, suggestions)
         st.markdown(f"**Review extracted labels · {pipeline['filename']}**")
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Rows extracted", summary["total"])
-        m2.metric("Signals / promo hits", summary["key_hits"])
+        m2.metric("Possible opt-outs" if task_id == "TCPA-07" else "Promotional messages", summary["key_hits"])
         m3.metric("Review required", summary["review_required"])
-        m4.metric("Invalid outputs", summary["invalid"])
+        m4.metric("Unable to interpret", summary["invalid"])
 
+        st.subheader("Review AI suggestions")
+        st.caption("Only suggestions you accept become approved inputs. Rejected or uncertain items remain unresolved.")
         decision_frame = pd.DataFrame(pipeline["decisions"])
+        revision = pipeline.get("revision", 0)
         edited = st.data_editor(
             decision_frame,
             hide_index=True,
@@ -593,20 +563,46 @@ def render_slm_review(task_id, on_scored=None):
                 "review_required",
             ],
             column_config={
+                "suggested_label": "AI interpretation",
+                "evidence_span": "Supporting words",
+                "review_required": "Flagged for review",
+                "row_number": "Row",
+                "valid": "Valid output",
                 "decision": st.column_config.SelectboxColumn(
                     "Auditor decision",
                     options=list(SLM_DISPOSITIONS),
                     required=True,
                 )
             },
-            key=f"combined_decisions_{task_id}",
+            key=f"combined_decisions_{task_id}_{signature}_{revision}",
         )
+        decisions = edited.to_dict("records")
+        eligible = [row for row, suggestion in zip(decisions, suggestions)
+                    if row["decision"] == "Awaiting review" and default_review_disposition(suggestion) == "Awaiting review"]
+        invalid = any(row["decision"] == "Accepted suggestion" and
+                      (not item["valid"] or item["label"] in {"INVALID", "AMBIGUOUS", "INSUFFICIENT_CONTEXT"})
+                      for row, item in zip(decisions, suggestions))
+        if invalid:
+            st.error("An unclear or invalid suggestion cannot be accepted. Request evidence or reject it.")
+        pending = sum(row["decision"] == "Awaiting review" for row in decisions)
+        approved = sum(row["decision"] == "Accepted suggestion" for row in decisions)
+        st.caption(f"{approved:,} accepted · {pending:,} awaiting review · {len(decisions)-pending-approved:,} unresolved")
+        if eligible and pipeline.get("extraction_complete"):
+            with st.expander(f"Approve multiple suggestions · {len(eligible):,} eligible"):
+                confirm = st.checkbox(f"I reviewed these {len(eligible):,} unflagged suggestions and agree with them.",
+                                      key=f"ack_{signature}_{revision}_{len(eligible)}")
+                if st.button(f"Approve {len(eligible):,} unflagged suggestions", disabled=not confirm):
+                    for row in eligible:
+                        row["decision"] = "Accepted suggestion"
+                    pipeline["decisions"] = decisions
+                    pipeline["revision"] = revision + 1
+                    st.rerun()
         inspect_choices = {
             f"Row {item['row_number']} · {item['input_ref']} ({item['label']})": item
             for item in suggestions
         }
         chosen_key = st.selectbox(
-            "Inspect an extracted label",
+            "Inspect a message and its supporting words",
             list(inspect_choices),
             key=f"combined_suggest_inspect_{task_id}",
         )
@@ -627,7 +623,9 @@ def render_slm_review(task_id, on_scored=None):
                 + (f" Label extraction failed: {error}." if error else "")
                 + " Continue extraction above before comparing the results."
             )
-        compare_blocked = (not extraction_complete) or (
+        if pending:
+            st.info("Review the remaining suggestions before comparing records. You can mark uncertain items as needing evidence.")
+        compare_blocked = bool(pending or invalid) or (not extraction_complete) or (
             task_id == "TCPA-07" and not up_supp
         )
         if st.button(
@@ -687,7 +685,7 @@ def render_slm_review(task_id, on_scored=None):
         render_combined_pipeline_results(task_id, pipeline)
 
     if st.session_state.slm_reviews:
-        with st.expander("Saved SLM review decisions (this session)"):
+        with st.expander("Saved AI review decisions"):
             st.dataframe(
                 pd.DataFrame(
                     [
