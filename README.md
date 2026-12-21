@@ -8,35 +8,7 @@ Workpaper is an open-source Python project that guides auditors from a regulator
 
 For every test, an auditor should be able to answer **What did we check? What evidence supports the result? What did we leave untested?** The diagram shows the target workflow, including planned capabilities.
 
-```mermaid
-flowchart TD
-    A["Select regulation, version and audit period"] --> B["Define scope and compare prior audit coverage"]
-    B --> C["Select, edit or add tests and approve the plan"]
-    C --> D{"Choose methods for each test"}
-    D -->|Control review| E["Collect policies and operating evidence"]
-    D -->|Data analytics| F["Upload files or connect to a data source"]
-    D -->|Both| H["Perform both reviews"]
-    H --> E
-    H --> F
-    E --> I["Assess each criterion and cite supporting passages"]
-    R["Shared retrieval of applicable rules and engagement evidence"] -.-> I
-    F --> J["Map fields and reconcile population coverage"]
-    J --> K["Run rules using reviewed AI labels where needed"]
-    I --> L["Combine results and record skipped work"]
-    K --> L
-    L --> M{"Auditor reviews results and evidence gaps"}
-    M -->|More evidence needed| N["Request evidence and repeat affected steps"]
-    N --> D
-    M -->|Decision recorded| O["Draft and approve each test workpaper"]
-    O --> P["Consolidate approved results and limitations"]
-    P --> Q["Auditor reviews and signs off the engagement report"]
-    classDef planning fill:#e8efff,stroke:#4567a1,color:#10294a
-    classDef review fill:#fff1d6,stroke:#b7791f,color:#643609
-    classDef reporting fill:#dcf6ed,stroke:#24836b,color:#104b3d
-    class A,B,C,D planning
-    class L,M,N review
-    class O,P,Q reporting
-```
+![Audit workflow from regulation and test selection through data analytics and shared RAG evidence review to auditor approval and the final engagement report](docs/product-workflow.png)
 
 ### What works today
 
