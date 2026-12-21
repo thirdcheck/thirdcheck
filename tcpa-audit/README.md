@@ -4,7 +4,9 @@ An open-source Python foundation for **regulation-specific audit programs and po
 
 RegAudit connects a regulatory provision to a proposed audit procedure, required data, evidence, automation potential and reviewer disposition. It helps answer: **What should we test, which tests can cover the population, and what remains untested?**
 
-This alpha contains a TCPA catalog with **29 proposed procedures and 5 executable checks**, plus a **Streamlit auditor workspace**. The core engine uses the Python standard library; the optional interface adds Streamlit, pandas and openpyxl. It does not call an AI service, infer legal applicability, or issue an audit opinion. The project name is provisional; package-registry availability has not been checked.
+The Streamlit workspace offers **29 proposed TCPA procedures**. Of these, **25 have executable checks on uploaded tables**, including procedures that also require human review. The Python core uses the standard library. The workspace can optionally use the local evidence model for TCPA-03 and TCPA-07. The auditor determines applicability and approves conclusions.
+
+[See the product vision, workflow diagram and roadmap](../README.md#product-vision).
 
 ## Location in the shared repository
 
@@ -12,7 +14,7 @@ This independent TCPA audit prototype lives in `tcpa-audit/`. From the repositor
 
 ## Open the auditor workspace
 
-The Streamlit app runs in your browser and provides the checklist, a one-click fictional bank example, CSV/Excel uploads with column mapping, readiness checks, selectable analytics, reviewer notes and downloadable workpapers.
+The Streamlit app guides auditors through Audit Planning, Fieldwork and Reporting. It supports CSV and Excel uploads, column mapping, readiness checks, reviewer decisions and downloadable workpapers.
 
 Use **Python 3.11+** for the interface (tested with Python 3.12 and Streamlit 1.66.1):
 
@@ -24,11 +26,11 @@ python3 -m venv .venv
 
 Open http://127.0.0.1:8501. On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
 
-**Start with “Try sample bank data” on Overview.** This loads eight fictional contacts, runs all five checks and displays the results. Use **Audit checklist** to read all procedures, or **Data workspace** to inspect the source tables and download sample CSV files. See the [auditor walkthrough](docs/app-guide.md).
+**Start with fictional data.** In Audit Planning, create an engagement and include TCPA-13. In Fieldwork, download the practice CSV for that test, upload it through the audit data workflow and review the mapped fields before running the check.
 
-The app binds to localhost by default. Data and reviewer notes remain in the current server-side session; download the workpaper ZIP before ending the session. This release has no persistent engagement database, authentication, reviewer authorization or signed audit trail. Do not expose this local prototype as a shared bank service without adding those controls.
+Saved engagements can retain files and review decisions on local disk. Use fictional data and keep the prototype local. It is not configured for shared bank deployment.
 
-## Try the working example
+## Try the archived command-line example
 
 Python 3.9+ with an IANA timezone database is required. macOS and most Linux environments provide one; on Windows, install the `tzdata` package if needed.
 
@@ -53,18 +55,18 @@ The synthetic bank example contains eight contacts. Its expected findings includ
 
 ## What can be tested across a population?
 
-| Audit area | Approach | Implemented in this alpha |
+| Audit area | Approach | Covered by the archived example |
 |---|---|---|
 | Recipient-local calling hours | Deterministic timestamp and timezone comparison | Yes |
 | Prior consent | Match reviewed permission history before each contact; inspect artifacts separately | Metadata check |
 | Effective suppression | Join every contact to approved suppression intervals | Yes |
 | National do-not-call screening | Review historical screening matches and exception evidence | Metadata check |
 | Registry freshness | Compare snapshot acquisition time with each contact | Yes |
-| Request handling and propagation | Reconstruct request-to-suppression workflow | Procedure only |
-| Bank messaging exemptions | Validate eligibility, event/account counts and opt-outs | Procedure only |
-| Dialer behavior and abandonment | Reconstruct and aggregate raw call events | Procedure only |
-| Recordings, scripts and disclosures | Content screening plus human review and functional tests | Procedure only |
-| Governance, vendors and remediation | Walkthroughs, evidence review and retesting | Procedure only |
+| Request handling and propagation | Reconstruct request-to-suppression workflow | Outside this example |
+| Bank messaging exemptions | Validate eligibility, event/account counts and opt-outs | Outside this example |
+| Dialer behavior and abandonment | Reconstruct and aggregate raw call events | Outside this example |
+| Recordings, scripts and disclosures | Content screening plus human review and functional tests | Outside this example |
+| Governance, vendors and remediation | Walkthroughs, evidence review and retesting | Outside this example |
 
 Read the [full test catalog](docs/tcpa-test-catalog.md), which provides specific steps, data requirements, source mappings and automation limitations for all 29 tests.
 
