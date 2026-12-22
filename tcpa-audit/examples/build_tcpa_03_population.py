@@ -47,7 +47,7 @@ CAMPAIGNS = [
         "registered_technology": "live",
         "evidence_ref": "campaign-register://CAMP-BALANCE",
         "channel": "sms",
-        "label": "INFORMATIONAL",
+        "label": "ACCOUNT_SERVICING",
         "texts": [
             "Northbridge Consumer Bank: Your checking account ending {acct} has a balance of ${amount} as of {day}.",
             "Northbridge Consumer Bank: Your savings account ending {acct} has a balance of ${amount} as of {day}.",
@@ -63,7 +63,7 @@ CAMPAIGNS = [
         "registered_technology": "live",
         "evidence_ref": "campaign-register://CAMP-FRAUD",
         "channel": "sms",
-        "label": "INFORMATIONAL",
+        "label": "FRAUD_SECURITY",
         "texts": [
             "Northbridge Fraud Alert: Was a ${amount} card charge on the card ending {acct} yours? Reply Y or N.",
             "Northbridge Fraud Alert: A login to online banking from a new device was recorded for the account ending {acct}.",
@@ -79,7 +79,7 @@ CAMPAIGNS = [
         "registered_technology": "live",
         "evidence_ref": "campaign-register://CAMP-PAYMENT",
         "channel": "voice",
-        "label": "INFORMATIONAL",
+        "label": "ACCOUNT_SERVICING",
         "texts": [
             "This is Northbridge Consumer Bank. Your loan payment of ${amount} posted on {day}. This call is about your existing account.",
             "This is Northbridge Consumer Bank. The payment due on your account ending {acct} was received on {day}.",
@@ -127,7 +127,7 @@ CAMPAIGNS = [
         "registered_technology": "live",
         "evidence_ref": "campaign-register://CAMP-COLLECT",
         "channel": "voice",
-        "label": "INFORMATIONAL",
+        "label": "ACCOUNT_SERVICING",
         "texts": [
             "This is Northbridge Consumer Bank calling about the past-due balance of ${amount} on the account ending {acct}.",
             "This is Northbridge collections. Please contact us about the overdue payment on the account ending {acct}.",

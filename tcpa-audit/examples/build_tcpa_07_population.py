@@ -49,8 +49,8 @@ def build() -> tuple[list[dict], list[dict]]:
         if 901 <= n <= 980:
             row.update(
                 message_text="Please stop calling and texting me about offers.",
-                revocation_label="REVOCATION",
-                revocation_scope="marketing",
+                revocation_label="REVOCATION_SIGNAL",
+                revocation_scope="marketing_only",
                 requested_channels="voice;sms",
             )
             cases.append({
@@ -60,22 +60,22 @@ def build() -> tuple[list[dict], list[dict]]:
                 "received_at": stamp(when + timedelta(minutes=4)),
                 "inbound_message_id": message_id,
                 "channels": "voice;sms",
-                "purposes": "marketing",
+                "purposes": "marketing_only",
                 "is_fi_exempt": "false",
                 "evidence_ref": f"case://CASE-07-{n:04d}",
             })
         elif 981 <= n <= 1000:
             row.update(
                 message_text="STOP",
-                revocation_label="REVOCATION",
-                revocation_scope="marketing",
-                requested_channels=channel,
+                revocation_label="REVOCATION_SIGNAL",
+                revocation_scope="unspecified",
+                requested_channels="",
             )
         elif 1001 <= n <= 1010:
             row.update(
                 message_text="Stop all calls and texts.",
-                revocation_label="REVOCATION",
-                revocation_scope="marketing",
+                revocation_label="REVOCATION_SIGNAL",
+                revocation_scope="all",
                 requested_channels="voice;sms",
             )
             cases.append({
@@ -85,7 +85,7 @@ def build() -> tuple[list[dict], list[dict]]:
                 "received_at": stamp(when + timedelta(minutes=6)),
                 "inbound_message_id": message_id,
                 "channels": "voice",
-                "purposes": "marketing",
+                "purposes": "marketing_only",
                 "is_fi_exempt": "false",
                 "evidence_ref": f"case://CASE-07-{n:04d}",
             })
@@ -97,16 +97,16 @@ def build() -> tuple[list[dict], list[dict]]:
         elif 1021 <= n <= 1030:
             row.update(
                 message_text="Unsubscribe me from marketing.",
-                revocation_label="REVOCATION",
+                revocation_label="REVOCATION_SIGNAL",
                 revocation_review_status="pending",
-                revocation_scope="marketing",
-                requested_channels=channel,
+                revocation_scope="marketing_only",
+                requested_channels="",
             )
         elif 1031 <= n <= 1040:
             row.update(
                 message_text="Please stop the marketing texts.",
                 revocation_label="REVOCATION_SIGNAL",
-                revocation_scope="marketing",
+                revocation_scope="marketing_only",
                 requested_channels="sms",
             )
             cases.append({
@@ -116,7 +116,7 @@ def build() -> tuple[list[dict], list[dict]]:
                 "received_at": stamp(when + timedelta(hours=2)),
                 "inbound_message_id": "",
                 "channels": "sms",
-                "purposes": "marketing",
+                "purposes": "marketing_only",
                 "is_fi_exempt": "false",
                 "evidence_ref": f"case://CASE-07-{n:04d}",
             })

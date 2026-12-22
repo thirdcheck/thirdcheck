@@ -31,7 +31,7 @@ Designed findings when those settings are used:
 
 | File | Role |
 |---|---|
-| `tcpa-03-communications.csv` | 1,000 outbound communications with message text, recorded purpose, technology, campaign, and reviewed purpose label |
+| `tcpa-03-communications.csv` | 1,000 outbound communications with message text, recorded purpose, technology, campaign, and reviewed purpose label. Purpose labels follow the SLM labeling guide: balances, payments, and collections are `ACCOUNT_SERVICING`; fraud alerts are `FRAUD_SECURITY`. |
 | `tcpa-03-campaigns.csv` | Campaign register for the six campaigns used by the population |
 | `build_tcpa_03_population.py` | Regenerates the two TCPA-03 files |
 
@@ -95,7 +95,7 @@ Designed findings:
 
 | File | Role |
 |---|---|
-| `tcpa-07-inbound-messages.csv` | 1,200 inbound messages with transcript text and reviewed revocation labels |
+| `tcpa-07-inbound-messages.csv` | 1,200 inbound messages with transcript text and reviewed revocation labels. Labels, scopes, and named channels follow the SLM labeling guide: opt-out requests are `REVOCATION_SIGNAL`, a bare `STOP` is scope `unspecified`, and channels are recorded only when the consumer names them. |
 | `tcpa-07-revocations.csv` | 100 recorded revocation cases |
 | `build_tcpa_07_population.py` | Regenerates the two TCPA-07 files |
 
@@ -108,7 +108,7 @@ Designed findings:
 - 10 messages have a pending review
 - 10 messages have an invalid `received_at`
 
-The Execute Test page still extracts labels before the comparison. The reviewed label columns are present so the deterministic check can be scored from the same file.
+The Execute Test page still extracts labels before the comparison. The reviewed label columns are present so the deterministic check can be scored from the same file. Recorded case `purposes` use the same `marketing_only` value as the reviewed request scope.
 
 ## TCPA-11 — national registry snapshot freshness
 
