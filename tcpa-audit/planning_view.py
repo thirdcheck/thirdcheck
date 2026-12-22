@@ -20,6 +20,9 @@ from scoping import (
 )
 from test_design_view import method_label, render_test_design
 from workflow_state import utc_now
+from datetime import date
+from audit_period_view import engagement_period, future_notice
+from testing_methods import chosen, method_picker
 
 
 STYLE = """<style>
@@ -253,8 +256,8 @@ def _setup(ss, archive_work):
                         rerun()
         elif step == 2:
             with st.form("setup_period"):
-                start = st.date_input("Period from", value=draft["start"])
-                end = st.date_input("Period through", value=draft["end"])
+                start = st.date_input("Period from", value=draft["start"], min_value=date(1900, 1, 1), max_value=date(2100, 12, 31))
+                end = st.date_input("Period through", value=draft["end"], min_value=date(1900, 1, 1), max_value=date(2100, 12, 31))
                 st.caption("The example dates are editable. This is the audit coverage period, not the dates you perform fieldwork.")
                 if st.form_submit_button("Continue to audit owner →", type="primary"):
                     if start > end:
@@ -284,7 +287,7 @@ def _setup(ss, archive_work):
                     else:
                         updated = {**draft, "reviewer": reviewer.strip()}
                         if updated != ss.engagement:
-                            for key in set(ss.runs) | set(ss.conclusions):
+                            for key in set(ss.runs) | set(ss.conclusions) | set(ss.manual_evidence):
                                 archive_work(key, reason="Engagement details changed")
                             _invalidate_scope(ss, archive_work, reason="Engagement details changed")
                             ss.engagement = deepcopy(updated)
@@ -445,6 +448,69 @@ def _select_recommendations(ss):
     ss.planning_view = "tests"
 
 
+def _scroll_hint(step, *, show_intro=False):
+    """Jump to the action without changing the selection or submitting the plan."""
+    label = {
+        "tests": "Scroll down to confirm tests and view your audit plan",
+        "plan": "Scroll down to continue to Fieldwork",
+    }[step]
+    # Only fixed UI copy is passed to this script. No engagement data is interpolated.
+    st.html("""
+    <style>
+    .planning-jump {
+        position:fixed; right:1rem; bottom:max(1rem,env(safe-area-inset-bottom));
+        z-index:20; display:flex; align-items:center; gap:.65rem; max-width:16rem;
+        color:#104f54; background:rgba(240,251,250,.93); backdrop-filter:blur(10px);
+        border:1px solid #a6cecb; border-radius:1.4rem; padding:.6rem 1rem;
+        font:600 .84rem/1.35 system-ui,sans-serif; text-align:left; cursor:pointer;
+        box-shadow:0 3px 14px #1138471a;
+    }
+    .planning-jump[hidden] {display:none}
+    .planning-jump:hover {background:#ddf5f2}
+    .planning-jump:focus-visible {outline:3px solid #176d73; outline-offset:3px}
+    .planning-jump span {font-size:1.25rem}
+    @media (prefers-reduced-motion:no-preference) {
+        .planning-jump span {animation:planning-down 1.5s ease-in-out 3}
+        @keyframes planning-down {50% {transform:translateY(4px)}}
+    }
+    @media(max-width:640px) {
+        .planning-jump {right:.5rem;bottom:.5rem;max-width:min(15rem,94vw);font-size:.78rem}
+    }
+    </style>
+    <button type="button" class="planning-jump" id="jump-STEP" hidden>
+        LABEL <span aria-hidden="true">↓</span>
+    </button>
+    <script>
+    (() => {
+        const cue = document.getElementById("jump-STEP");
+        const action = document.querySelector(".st-key-next_STEP button[kind=primary]");
+        if (!cue || !action) return;
+        if (SHOW_INTRO) {
+            requestAnimationFrame(() => {
+                const intro = document.getElementById("plan-review");
+                intro?.focus({preventScroll:true});
+                intro?.scrollIntoView({block:"center", behavior:"instant"});
+            });
+        }
+        const observer = new IntersectionObserver(([entry]) => {
+            if (!cue.isConnected || !action.isConnected) {
+                observer.disconnect();
+                return;
+            }
+            cue.hidden = entry.isIntersecting || entry.boundingClientRect.top < 0;
+        });
+        observer.observe(action);
+        cue.onclick = () => {
+            const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            action.focus({preventScroll:true});
+            action.scrollIntoView({block:"center", behavior:reduced ? "instant" : "smooth"});
+        };
+    })();
+    </script>
+    """.replace("STEP", step).replace("LABEL", label).replace("SHOW_INTRO", "true" if show_intro else "false"),
+            unsafe_allow_javascript=True)
+
+
 def _confirm_program(ss):
     scope = ss.scope_assessment
     recs = scope["recommendations"]
@@ -512,6 +578,7 @@ def _confirm_program(ss):
     ss.scope_assessment["plan_created"] = True
     ss.notice = "Audit plan updated." if updating else "Audit plan created."
     ss.planning_view = "plan"
+    ss.show_plan_intro = True
     rerun()
 
 
@@ -527,6 +594,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
         )
     right.button("Edit details", on_click=_edit_engagement, args=(ss,), width="stretch")
 
+    future_notice(e)
     fieldwork_count = sum(1 for k in ss.selected_tests if k != "TCPA-01")
     scope_badge = " ✓" if (ss.get("scope_assessment") or {}).get("approved") else ""
     back, select, forward = st.columns(3)
@@ -555,6 +623,13 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
     if ss.planning_view == "scope":
         _render_scope_section(ss, tests, archive_work)
         return
+    if ss.planning_view in ("tests", "plan"):
+        by_gap = {}
+        for key in ss.selected_tests:
+            for gap in engagement_period(tests[key], e)["unverified_periods"]:
+                by_gap.setdefault(gap, []).append(key)
+        for gap, keys in by_gap.items():
+            st.caption(f"🟠 Verify historical requirements · {gap} · " + ", ".join(keys))
     if ss.planning_view == "tests":
         st.subheader("Select & Edit Tests")
         status_filter = "All"
@@ -565,7 +640,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                 col.metric(STATUS_LABELS[status], sum(r["status"] == status for k, r in recs.items() if k != "TCPA-01"))
         else:
             st.info("Choose tests manually or use Determine Audit Scope for recommendations.")
-        st.write("Fine-tune individual procedures, edit suggested test steps, or add a custom test to your plan.")
+        st.write("Include a test to choose how to perform it. You can change the method later in Fieldwork.")
         st.button("＋ Add a custom test", on_click=_editor, args=(ss, "add"), type="primary")
         if recs:
             a, b, c = st.columns([2, 1, 1])
@@ -612,8 +687,10 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                     st.markdown(f'<span class="test-tag">{html.escape(key)} · {html.escape(phase)}</span>', unsafe_allow_html=True)
                     st.markdown(f"**{test['title']}**")
                     st.caption(test["objective"])
-                    status = "Edited" if key in ss.test_overrides else "Custom" if key in ss.custom_tests else method_label(test)
+                    status = "Edited" if key in ss.test_overrides else "Custom" if key in ss.custom_tests else "Catalog method · " + method_label(test)
                     st.caption(status + rec_text)
+                    if key in ss.selected_tests:
+                        method_picker(ss, key, "planning")
                     if ov:
                         st.text_input(
                             "Auditor override reason (optional)",
@@ -631,13 +708,23 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                     st.button("Edit test", key=f"edit_{key}", on_click=_editor, args=(ss, "edit", key), width="stretch")
                 with st.expander("View test design & evidence"):
                     render_test_design(test)
-        _confirm_program(ss)
+        with st.container(key="next_tests"):
+            _confirm_program(ss)
+        if fieldwork_count:
+            _scroll_hint("tests")
 
     if ss.planning_view == "plan":
         st.subheader("Audit Plan")
+        fieldwork_keys = [k for k in ss.selected_tests if k != "TCPA-01"]
         if recs and not ss.scope_assessment.get("approved"):
             st.warning("Draft plan · Scope has not been confirmed. Return to Select & Edit Tests to confirm it.")
-        fieldwork_keys = [k for k in ss.selected_tests if k != "TCPA-01"]
+        elif fieldwork_keys:
+            st.markdown(
+                '<div class="evidence-intro" id="plan-review" tabindex="-1"><strong>Review your selected tests</strong>'
+                '<span>These are the tests you chose in Select &amp; Edit Tests. Check each test and its '
+                'planned method below. When everything looks right, choose <b>Continue to Fieldwork</b> '
+                'at the bottom of the plan.</span></div>', unsafe_allow_html=True,
+            )
         a, b, c = st.columns(3)
         a.metric("Tests selected", len(fieldwork_keys))
         b.metric("Awaiting review", sum(test_status(k) == "Awaiting review" for k in fieldwork_keys))
@@ -670,7 +757,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                         left, right = st.columns([4, 1.2])
                         left.markdown(f"**{key} · {test['title']}**")
                         left.caption(test["objective"])
-                        left.caption(f"{method_label(test)}{rec_badge} · Applies to: {test.get('applicability', 'Auditor-defined scope')}")
+                        left.caption(f"Planned method · {chosen(ss, key)}{rec_badge} · Applies to: {test.get('applicability', 'Auditor-defined scope')}")
                         left.caption(f"{test_status(key)} · version {ss.test_versions.get(key, 1)}")
                         right.button("Open test", key=f"open_{key}", width="stretch", on_click=navigate,
                                      args=("Fieldwork", key, "Understand"))
@@ -678,8 +765,11 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                                      args=(ss, "edit", key))
                         with st.expander("View test design & evidence"):
                             render_test_design(test)
-            st.button("Continue to Fieldwork →", type="primary", on_click=navigate,
-                      args=("Fieldwork", fieldwork_keys[0], "Understand"))
+            with st.container(key="next_plan"):
+                st.button("Continue to Fieldwork →", type="primary", on_click=navigate,
+                          args=("Fieldwork", fieldwork_keys[0], "Understand"))
+            if not recs or ss.scope_assessment.get("approved"):
+                _scroll_hint("plan", show_intro=ss.pop("show_plan_intro", False))
     st.caption("The catalog is a proposed starting point. Keep professional judgments and unperformed audit steps in view during Fieldwork.")
 
 
@@ -732,7 +822,7 @@ def _procedure_form(ss, tests, manual, sources, save_procedure):
     with st.form(f"edit_procedure_{key}_{ss.test_versions.get(key, 1)}"):
         title = st.text_input("Procedure title", value=test["title"])
         objective = st.text_area("Audit objective", value=test["objective"])
-        st.caption(f"Method: {method_label(test)} · The available software check is fixed for this catalog test.")
+        st.caption(f"Planned method · {chosen(ss, key)}. Editing the procedure does not change automated rules.")
         applicability = st.text_area("Applies to", value=test.get("applicability", ""))
         steps = st.text_area("Test steps · one per line", value="\n".join(test["steps"]), height=180)
         required_data = st.text_area("Required data · one item per line", value="\n".join(test.get("required_data", [])))

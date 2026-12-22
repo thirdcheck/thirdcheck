@@ -329,6 +329,8 @@ def export_workpapers(
                     "subject_type",
                     "subject_id",
                     "contact_id",
+                    "rule_version",
+                    "event_date",
                     "status",
                     "reason",
                     "evidence_refs",

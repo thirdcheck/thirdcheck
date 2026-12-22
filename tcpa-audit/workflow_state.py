@@ -44,7 +44,7 @@ def invalidate_test(test_id, state):
         state.setdefault(name, {}).pop(test_id, None)
 
 
-def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, notes, history=None, archived=None, scope_assessment=None):
+def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, notes, history=None, archived=None, scope_assessment=None, coverage=None):
     """Export all tests without losing earlier runs when another test is opened."""
     buffer = io.BytesIO()
     plan = [{"test_id": key, "title": tests[key]["title"],
@@ -63,6 +63,16 @@ def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, note
              "status": "Review recorded" if key in conclusions else
                        "Awaiting review" if key in runs else "Not started"}
             for key in selected]
+    for item in plan:
+        details = (coverage or {}).get(item["test_id"])
+        if details:
+            item["catalog_method"] = item["method"]
+            item.update(details)
+            if item["status"] != "Review recorded":
+                if details["control"] == "Pending" or details["analytics"] == "Pending":
+                    item["status"] = "In progress" if item["test_id"] in runs or details.get("control_evidence") else "Not started"
+                elif details.get("control_evidence"):
+                    item["status"] = "Awaiting review"
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("engagement.json", json.dumps(engagement, indent=2, default=str))
         archive.writestr("scope-assessment.json", json.dumps(scope_assessment or {}, indent=2, default=str))

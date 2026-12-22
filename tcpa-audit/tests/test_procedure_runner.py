@@ -15,6 +15,7 @@ from procedure_runner import (
     subject_of,
 )
 from regaudit.workspace import read_table
+from tests.ui_support import click, execute, isolate, start
 
 try:
     from streamlit.testing.v1 import AppTest
@@ -133,32 +134,32 @@ class ProcedureRunnerHelperTests(unittest.TestCase):
 
 @unittest.skipIf(AppTest is None, "Install the app extra to run interface tests")
 class ProcedureRunnerPageTests(unittest.TestCase):
-    def test_run_analytics_single_item_procedure_execution(self):
-        app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=20).run()
-        app.radio(key="page").set_value("Run analytics").run()
-        self.assertFalse(app.exception)
+    def setUp(self):
+        isolate(self)
 
-        app.selectbox(key="proc_runner_select").set_value("TCPA-02").run()
-        self.assertFalse(app.exception)
+    def test_one_record_population_reconciles(self):
+        app = start("TCPA-02")
+        execute(app, "TCPA-02")
+        files = [
+            ("calls.csv", b"id,source_system,caller_id,recipient_id,channel,purpose,attempt_result,occurred_at,evidence_ref\n"
+                          b"C1,dialer,B1,R1,voice,marketing,connected,2026-10-01T15:00:00Z,call://1\n"),
+            ("totals.csv", b"id,source_system,caller_id,day,channel,expected_count,evidence_ref\n"
+                           b"T1,dialer,B1,2026-10-01,voice,1,control://1\n"),
+        ]
+        for widget, (name, data) in zip(app.file_uploader, files):
+            widget.set_value((name, data, "text/csv"))
+        app.run()
+        click(app, "proc_run_btn_TCPA-02")
+        results = app.session_state["runs"]["TCPA-02"]["report"]["results"]
+        self.assertEqual([r["status"] for r in results], ["NO_EXCEPTION"])
+        self.assertTrue(any("Ready for testing" in x.value for x in app.success))
 
-        next(b for b in app.button if b.label == "Run TCPA-02 check").click().run()
-        self.assertFalse(app.exception)
-        self.assertIn("TCPA-02", app.session_state["proc_single_results"])
-        res = app.session_state["proc_single_results"]["TCPA-02"]["report"]["results"]
-        self.assertEqual(res[0]["status"], "NO_EXCEPTION")
-
-    def test_checklist_shortcut_opens_procedure_in_run_analytics(self):
-        app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=20).run()
-        app.radio(key="page").set_value("Audit checklist").run()
-        next(
-            s for s in app.selectbox if s.label == "Open a procedure"
-        ).set_value("TCPA-02").run()
-        next(
-            b for b in app.button if b.label == "Run TCPA-02 in Run analytics"
-        ).click().run()
-        self.assertFalse(app.exception)
-        self.assertEqual(app.session_state["page"], "Run analytics")
-        self.assertEqual(app.session_state["proc_test_id"], "TCPA-02")
+    def test_plan_shortcut_opens_procedure_in_fieldwork(self):
+        app = start("TCPA-13", "TCPA-02")
+        execute(app, "TCPA-02")
+        self.assertEqual(app.session_state["nav"], "Fieldwork")
+        self.assertEqual(app.session_state["active_test"], "TCPA-02")
+        self.assertEqual([w.key for w in app.file_uploader], ["proc_comm_csv_TCPA-02","proc_supp_csv_TCPA-02"])
 
     def test_population_batch_results_render_without_contact_id(self):
         downloads = sample_csv_downloads("TCPA-07")
@@ -178,16 +179,17 @@ class ProcedureRunnerPageTests(unittest.TestCase):
                 spec["supporting_fields"],
             ),
         )
-        app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=20).run()
-        app.session_state["proc_test_id"] = "TCPA-07"
-        app.session_state["proc_batch_results"] = {
-            "TCPA-07": {"filename": "tcpa-07-inbound-messages.csv", **out}
-        }
-        app.radio(key="page").set_value("Run analytics").run()
-        self.assertFalse(app.exception)
-        subjects = " ".join(str(frame.value) for frame in app.dataframe)
-        self.assertIn("STOP-OK", subjects)
-        self.assertIn("STOP-MISS", subjects)
+        app = start("TCPA-07")
+        app.session_state["runs"] = {"TCPA-07": {"source": downloads[0][1], "sample": True, **out}}
+        click(app, "open_TCPA-07")
+        click(app, "step_Review")
+        for status in ("POTENTIAL_EXCEPTION", "NO_EXCEPTION"):
+            click(app, "filter_TCPA-07_" + status)
+            expected = [r for r in out["report"]["results"] if r["status"] == status]
+            self.assertTrue(expected)
+            self.assertTrue(all(not r.get("contact_id") for r in expected))
+            table = next(f.value for f in app.dataframe if "Item" in f.value.columns)
+            self.assertEqual(table["Item"].tolist(), [r["subject_id"] for r in expected])
 
 
 if __name__ == "__main__":

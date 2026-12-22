@@ -91,8 +91,8 @@ Use the [data contract](docs/data-contract.md) to map organization data. Every e
 |---|---|
 | `NO_EXCEPTION` | This limited check detected no exception using the supplied, reviewed metadata |
 | `POTENTIAL_EXCEPTION` | An analytical condition needs validation and disposition |
-| `INSUFFICIENT_DATA` | Required evidence is missing, invalid or outside the pack's supported dates |
-| `REVIEW_REQUIRED` | Applicability or an evidence judgment remains unresolved |
+| `INSUFFICIENT_DATA` | Required evidence is missing or invalid |
+| `REVIEW_REQUIRED` | Applicability, historical rule coverage or an evidence judgment remains unresolved |
 | `NOT_APPLICABLE` | An evidenced scoping decision excludes this test for the contact |
 | `NOT_EXECUTED` | Catalog procedure has no executor, or the supplied population is empty |
 
@@ -100,9 +100,17 @@ Assessment coverage is reported per test. Passing five checks does not mean pass
 
 ## Legal version and scope
 
-Research date: **November 2, 2026**. The initial pack is deliberately limited to UTC event dates **January 6–November 24, 2026**. These are software support bounds, not the inception or expiration of TCPA obligations. Earlier and later events receive `INSUFFICIENT_DATA`. Within those bounds, the team still needs an approved applicability memo and independent legal-change review.
+Select the actual audit period. Each procedure has its own rule periods in [the catalog](regaudit/packs/tcpa.json). These describe software coverage. The auditor must verify legal applicability for the dates and jurisdictions under review.
 
-The November 25, 2026 rule changes the revocation framework and financial-institution number-source provision; updating the engine's date bound alone is insufficient. See the [Federal Register rule](https://www.govinfo.gov/content/pkg/FR-2026-10-26/html/2026-21821.htm) and [legal notes](docs/legal-notes.md).
+This local preview covers January 1, 2025 through December 22, 2026. TCPA-01, 26, 28 and 29 are audit procedures. TCPA-02, 03, 05, 06, 09, 25 and 27 compare supplied evidence independently of legal effective dates. The remaining 18 have dated federal criteria. The software screens individual assertions. It cannot establish legal compliance or the applicability of a bank exemption.
+
+| Test | Evidence for historical screening |
+| --- | --- |
+| TCPA-07 | Use an approved signal. Before April 11, 2025, document `method_review=prior_confirmed` and `method_evidence_ref`. Through November 24, 2026, review reasonable methods and waiver scope. From November 25 provide the reviewed method (`reasonable` when no exclusive method applies or `designated_valid` after verifying designation, disclosure and use), its evidence reference, `original_purpose` (marketing or informational) and the informational category when applicable. Marketing cases must cover voice and SMS. Route uncertain cases to the auditor. |
+| TCPA-08 and TCPA-12 | Select the deadline by receipt or request date in UTC. Through April 10, 2025, screen internal do-not-call requests against 30 calendar days. Set `request_type=internal_dnc` on TCPA-08 for those rows. Refer other earlier revocations for review. From April 11 use an evidenced calendar and a 10-business-day maximum. Check reasonableness separately. TCPA-12 compares request and activation dates. Review continuity and any early termination separately. |
+| TCPA-17 | Until November 25, 2026 only `customer_provided` qualifies for this check. From that date, also recognize `authorized_family` (authorized on the account), `customer_inbound_call` and `other_financial_institution_records` with a `number_source_ref`. Verify the underlying source. |
+
+The catalog links to the [2025 effective date](https://www.federalregister.gov/d/2024-23605), [limited waiver](https://docs.fcc.gov/public/attachments/DA-25-312A1_Rcd.pdf), [waiver extension](https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf) and [November 2026 amendment](https://www.federalregister.gov/d/2026-21821). The engagement ZIP includes period gaps and versions in `audit-plan.json`. Analytical workpapers identify the rules used, source links and limitations. Grouped tests can be withheld if excluding records would distort the result.
 
 The catalog is a proposed, scoped bank audit program. It is not an exhaustive inventory of federal TCPA law. State restrictions, FTC TSR, FDCPA/Regulation F, international rules and telecom-provider-specific obligations require separate scope assessments and rule packs.
 

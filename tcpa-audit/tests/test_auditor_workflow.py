@@ -1,6 +1,7 @@
 """Workflow checks for the local auditor-first interface."""
 
 import io
+from datetime import date
 import json
 import unittest
 import zipfile
@@ -10,6 +11,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
+from tests.ui_support import attach, click, execute
 
 from procedure_runner import PROCEDURE_SPECS, SINGLE_SAMPLES, run_procedure_single
 from regaudit import load_catalog
@@ -47,32 +49,19 @@ class WorkflowTests(unittest.TestCase):
 
     def test_uploaded_examples_to_review_keep_prior_tests(self):
         app = self.start()
-        for test_id in ("TCPA-09", "TCPA-13"):
+        for key in ("TCPA-09", "TCPA-13"):
             app.radio(key="nav").set_value("Audit Planning").run()
-            app.button(key=f"open_{test_id}").click().run()
-            self.click(app, "Continue to Execute Test →")
-            number = test_id.split("-")[1]
-            for role in evidence_roles(PROCEDURE_SPECS[test_id]):
-                name = ("tcpa-13-upload-practice-1000.csv" if test_id == "TCPA-13"
-                        else f"tcpa-{number}-large-{role['table'].replace('_', '-')}.csv")
-                key = f"{test_id}-{role['table']}"
-                app.session_state["library"][key] = {"name": name, "bytes": (ROOT / "examples" / "archive" / name).read_bytes(), "source": "uploaded"}
-            app.run()
-            for i, role in enumerate(evidence_roles(PROCEDURE_SPECS[test_id])):
-                app.selectbox(key=f"role_{test_id}_{i}").set_value(f"{test_id}-{role['table']}").run()
-            app.checkbox(key=f"complete_{test_id}").check()
-            app.text_input(key=f"recon_{test_id}").set_value("Fictional upload trial")
-            app.run()
-            self.click(app, "Save evidence for this test")
-            self.assertEqual(app.session_state["stage"], "Execute Test")
-            self.click(app, "Run analytical check")
+            execute(app, key)
+            attach(app, key)
+            click(app, "proc_run_btn_" + key)
             self.assertEqual(app.session_state["stage"], "Review")
-            self.assertFalse(app.session_state["runs"][test_id]["sample"])
-            self.assert_clean(app)
+            self.assertTrue(app.session_state["runs"][key]["sample"])
         self.assertEqual(set(app.session_state["runs"]), {"TCPA-09", "TCPA-13"})
         app.radio(key="nav").set_value("Reporting").run()
         self.assert_clean(app)
         self.assertEqual(app.title[0].value, "Reporting")
+        self.assertEqual(sum(app.dataframe[0].value["Analytics"] == "Practice run"), 2)
+
 
     def test_manual_test_cannot_claim_automated_assessment(self):
         app = self.start()
@@ -93,31 +82,23 @@ class WorkflowTests(unittest.TestCase):
 
     def test_saved_evidence_is_reusable_but_not_automatically_complete(self):
         app = self.start()
-        app.session_state["library"] = {
-            "primary": {"name": "contacts.csv", "bytes": (ROOT / "examples/tcpa-09-communications.csv").read_bytes()},
-            "support": {"name": "suppression.csv", "bytes": (ROOT / "examples/tcpa-09-suppressions.csv").read_bytes()},
-        }
-        app.button(key="open_TCPA-09").click().run()
-        self.click(app, "Continue to Execute Test →")
-        app.selectbox(key="role_TCPA-09_0").set_value("primary").run()
-        app.selectbox(key="role_TCPA-09_1").set_value("support").run()
-        self.assert_clean(app)
-        save = next(b for b in app.button if b.label == "Save evidence for this test")
-        self.assertTrue(save.disabled)
-        app.checkbox(key="complete_TCPA-09").check()
-        app.text_input(key="recon_TCPA-09").set_value("WP-01")
-        app.run()
-        self.click(app, "Save evidence for this test")
-        self.click(app, "Run analytical check")
-        self.assertFalse(app.session_state["runs"]["TCPA-09"]["sample"])
-        self.assertEqual(len(app.session_state["library"]), 2)
-        app.button(key="step_Execute Test").click().run()
-        app.button(key="remove_primary").click().run()
-        self.assert_clean(app)
-        self.assertNotIn("primary", app.session_state["library"])
+        execute(app, "TCPA-09")
+        attach(app, "TCPA-09", renamed=True)
+        self.assertTrue(app.button(key="proc_run_btn_TCPA-09").disabled)
+        app.checkbox(key="coverage_ack_TCPA-09").check().run()
+        self.assertTrue(app.button(key="proc_run_btn_TCPA-09").disabled)
+        app.text_input(key="coverage_ref_TCPA-09").set_value("WP-01").run()
+        click(app, "proc_run_btn_TCPA-09")
+        run = app.session_state["runs"]["TCPA-09"]
+        self.assertFalse(run["sample"])
+        self.assertEqual(run["bundle"]["completeness"]["suppressions"]["evidence_ref"], "WP-01")
+        click(app, "step_Execute Test")
+        click(app, "proc_remove_TCPA-09_primary")
+        self.assertEqual(set(app.session_state["procedure_uploads"]["TCPA-09"]), {"supporting"})
         self.assertNotIn("TCPA-09", app.session_state["runs"])
         self.assertNotIn("TCPA-09", app.session_state["prepared"])
-        self.assertEqual(len(app.session_state["archived_work"]), 0)
+        self.assertFalse(app.session_state["archived_work"])
+
 
     def test_invalidation_is_scoped_and_does_not_delete_files(self):
         state = {"runs": {"A": 1, "B": 2}, "conclusions": {"A": 1},
@@ -149,27 +130,21 @@ class WorkflowTests(unittest.TestCase):
 
     def test_one_file_test_assigns_recent_upload_without_second_box(self):
         app = self.start()
-        data = (ROOT / "examples/tcpa-13-upload-practice-1000.csv").read_bytes()
-        app.session_state["library"] = {"uploaded": {"name": "tcpa-13-upload-practice-1000.csv", "bytes": data}}
-        app.session_state["_recent_upload_TCPA-13"] = "uploaded"
-        app.button(key="open_TCPA-13").click().run()
-        self.click(app, "Continue to Execute Test →")
-        self.assert_clean(app)
+        execute(app, "TCPA-13")
+        self.assertEqual(len(app.file_uploader), 1)
+        attach(app, "TCPA-13")
         self.assertFalse(any("Choose a file for" in x.label for x in app.selectbox))
-        self.assertTrue(any("Using tcpa-13-upload-practice-1000.csv" in x.value for x in app.success))
+        self.assertEqual(app.session_state["procedure_uploads"]["TCPA-13"]["primary"]["name"], "tcpa-13-communications.csv")
+        self.assertFalse(app.button(key="proc_run_btn_TCPA-13").disabled)
+
 
     def test_packaged_practice_file_runs_without_bank_population_assertion(self):
         app = self.start()
-        name = "tcpa-13-upload-practice-1000.csv"
-        app.session_state["library"] = {"practice": {"name": name,
-            "bytes": (ROOT / "examples" / "archive" / name).read_bytes(), "source": "uploaded", "fictional": True}}
-        app.session_state["_recent_upload_TCPA-13"] = "practice"
-        app.button(key="open_TCPA-13").click().run()
-        self.click(app, "Continue to Execute Test →")
-        self.assert_clean(app)
-        self.assertFalse(any(c.key == "complete_TCPA-13" for c in app.checkbox))
-        self.click(app, "Save evidence for this test")
-        self.click(app, "Run analytical check")
+        execute(app, "TCPA-13")
+        attach(app, "TCPA-13")
+        self.assertTrue(any("Practice run" in i.value for i in app.info))
+        self.assertFalse(any("coverage" in c.label.lower() for c in app.checkbox))
+        click(app, "proc_run_btn_TCPA-13")
         self.assertTrue(app.session_state["runs"]["TCPA-13"]["sample"])
         self.assertTrue(any(x.value == "What this check did" for x in app.subheader))
         self.assertTrue(any("8:00 a.m." in x.value for x in app.warning))
@@ -244,7 +219,8 @@ class WorkflowTests(unittest.TestCase):
         self.click(app, "Confirm & Create Audit Plan →")
         self.assertTrue(any(b.key == "open_TCPA-09" for b in app.button))
 
-    def test_full_year_planning_preserves_dates_outside_rule_coverage(self):
+    @patch("audit_period_view.today", return_value=date(2026, 12, 22))
+    def test_full_year_planning_preserves_future_dates(self, _today):
         from datetime import date
         app = self.fresh()
         next(t for t in app.text_input if t.label == "Organization / business unit").set_value("Example Bank")
@@ -257,7 +233,32 @@ class WorkflowTests(unittest.TestCase):
         self.click(app, "Save engagement & determine scope →")
         self.assertEqual(app.session_state["engagement"]["start"], date(2026, 1, 1))
         self.assertEqual(app.session_state["engagement"]["end"], date(2026, 12, 31))
-        self.assertTrue(any("Review activity outside" in item.value for item in app.info))
+        self.assertFalse(any("Review activity outside" in item.value for item in app.info))
+        self.click(app, "Select & Edit Tests")
+        app.checkbox(key="include_TCPA-07").check().run()
+        app.checkbox(key="include_TCPA-17").check().run()
+        for page in ("Audit Planning", "Fieldwork", "Reporting"):
+            app.radio(key="nav").set_value(page).run()
+            self.assert_clean(app)
+            self.assertEqual(sum("Your audit end date of December 31, 2026 is in the future." in i.value
+                                 for i in app.info), 1)
+            self.assertFalse(any("2026-12-23 to 2026-12-31" in i.value or "coverage needs verification" in i.value
+                                 for i in [*app.caption, *app.warning]))
+            self.assertEqual(app.session_state["engagement"]["end"],date(2026,12,31))
+
+    def test_planning_separates_future_dates_and_real_gaps(self):
+        from datetime import date
+        from audit_period_view import engagement_period
+        test = next(t for t in load_catalog()["tests"] if t["id"]=="TCPA-07")
+        with patch("audit_period_view.today", return_value=date(2026,12,22)):
+            span = {"start":date(2024,12,31), "end":date(2027,1,31)}
+            info = engagement_period(test, span)
+            self.assertEqual(info["unverified_periods"],["2024-12-31 to 2024-12-31"])
+            self.assertEqual(info["future_period"]["from"], "2026-12-23")
+            future = engagement_period(test, {**span, "start":date(2027,1,1)})
+            self.assertEqual(future["status"], "Future period")
+            self.assertEqual(future["unverified_periods"], [])
+            self.assertNotIn("future_period", engagement_period(test, {**span,"end":date(2026,12,22)}))
 
     def test_back_navigation_preserves_engagement_draft_and_bad_dates_block(self):
         from datetime import date
@@ -287,20 +288,10 @@ class WorkflowTests(unittest.TestCase):
 
     def test_fresh_browser_can_resume_uploaded_evidence_and_last_test(self):
         app = self.start()
-        app.session_state["library"] = {"evidence": {"name": "example.csv", "bytes": b"id\n1\n"}}
-        app.button(key="open_TCPA-09").click().run()
-        self.click(app, "Continue to Execute Test →")
-        for role in evidence_roles(PROCEDURE_SPECS["TCPA-09"]):
-            name = f"tcpa-09-large-{role['table'].replace('_', '-')}.csv"
-            app.session_state["library"][role["table"]] = {"name": name, "bytes": (ROOT / "examples" / "archive" / name).read_bytes(), "source": "uploaded"}
-        app.run()
-        for i, role in enumerate(evidence_roles(PROCEDURE_SPECS["TCPA-09"])):
-            app.selectbox(key=f"role_TCPA-09_{i}").set_value(role["table"]).run()
-        app.checkbox(key="complete_TCPA-09").check()
-        app.text_input(key="recon_TCPA-09").set_value("Fictional upload trial")
-        app.run()
-        self.click(app, "Save evidence for this test")
-        self.click(app, "Run analytical check")
+        execute(app, "TCPA-09")
+        attach(app, "TCPA-09")
+        click(app, "proc_run_btn_TCPA-09")
+        files = app.session_state["procedure_uploads"]["TCPA-09"]
         engagement_id = app.session_state["engagement_id"]
         fresh = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=15).run()
         self.assertEqual(fresh.title[0].value, "Pick up where you left off.")
@@ -309,7 +300,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(fresh.session_state["nav"], "Fieldwork")
         self.assertEqual(fresh.session_state["stage"], "Review")
         self.assertEqual(fresh.session_state["active_test"], "TCPA-09")
-        self.assertEqual(fresh.session_state["library"]["evidence"]["bytes"], b"id\n1\n")
+        self.assertEqual(fresh.session_state["procedure_uploads"]["TCPA-09"], files)
         self.assertIn("TCPA-09", fresh.session_state["runs"])
         self.assertEqual(fresh.session_state["engagement"]["start"].isoformat(), "2026-10-01")
 

@@ -13,16 +13,18 @@ import pandas as pd
 import streamlit as st
 
 from procedure_runner import (
-    PROCEDURE_GUIDANCE, PROCEDURE_SPECS, auditor_method,
+    PROCEDURE_GUIDANCE, PROCEDURE_SPECS,
     prepare_procedure_rows, run_procedure_batch, summarize_tcpa02_reconciliation,
     sample_csv_downloads, subject_of,
 )
 from engagement_ui import (configure_storage, home_required, render_engagement_home,
                            render_storage_sidebar, persist_engagement, render_save_status, rerun)
 from scoping import default_scope_assessment, procedure_phase, scope_decision_for
-from test_design_view import method_label, render_test_design
-from upload_state import clear_upload, remember_upload
+from test_design_view import render_test_design
+from testing_methods import CONTROL, DATA, BOTH, chosen, coverage, available, method_picker
+from upload_state import clear_upload, remember_upload, upload_changed
 from regaudit import load_catalog
+from audit_period_view import engagement_period, future_notice
 from regaudit.planning import citations, potential_sources
 from regaudit.temporal import instant
 from regaudit.workspace import read_table, csv_bytes, review_record
@@ -134,7 +136,7 @@ div.stButton>button[kind="primary"] {background:#176d73;border-color:#176d73;}
 </style>""", unsafe_allow_html=True)
 
 DEFAULTS = {
-    "nav": "Audit Planning", "selected_tests": [],
+    "nav": "Audit Planning", "selected_tests": [], "testing_methods": {}, "skip_reasons": {},
     "active_test": "TCPA-24", "stage": "Understand", "library": {}, "prepared": {},
     "runs": {}, "conclusions": {}, "result_reviews": {}, "test_notes": {}, "manual_evidence": {},
     "custom_tests": {}, "test_overrides": {}, "test_versions": {}, "procedure_history": [],
@@ -171,17 +173,20 @@ def procedure_sources(test):
 
 
 def procedure_snapshot(test_id):
-    return {"version": ss.test_versions.get(test_id, 1), "procedure": deepcopy(TESTS[test_id]),
+    return {"rule_coverage": engagement_period(TESTS[test_id], ss.engagement), "testing_method": chosen(ss, test_id), "version": ss.test_versions.get(test_id, 1), "procedure": deepcopy(TESTS[test_id]),
             "additional_instructions": ss.test_notes.get(test_id, "")}
 
 
 def archive_work(test_id, reason="Procedure or instructions changed"):
-    if test_id in ss.runs or test_id in ss.conclusions:
+    if test_id in ss.runs or test_id in ss.conclusions or test_id in ss.manual_evidence:
         ss.archived_work.append({"test_id": test_id, "archived_at": utc_now(),
-                                 "reason": reason,
+                                 "reason": reason, "coverage": coverage(ss, test_id),
                                  "run": deepcopy(ss.runs.get(test_id)),
                                  "conclusion": deepcopy(ss.conclusions.get(test_id)),
                                  "reviews": deepcopy(ss.result_reviews.get(test_id, {}))})
+    ss.manual_evidence.pop(test_id, None)
+    ss.skip_reasons.pop(test_id, None)
+    ss.prepared.pop(test_id, None)
     invalidate_test(test_id, ss)
 
 
@@ -229,6 +234,14 @@ def notice():
 
 
 def test_status(test_id):
+    if test_id in ss.manual_evidence and test_id not in ss.conclusions:
+        if chosen(ss, test_id) == CONTROL and available(test_id) and not ss.skip_reasons.get(test_id):
+            return "Skip reason needed"
+        if chosen(ss, test_id) == BOTH and test_id not in ss.runs:
+            return "Analytics pending"
+        return "Awaiting review"
+    if chosen(ss, test_id) == BOTH and test_id in ss.runs and test_id not in ss.manual_evidence:
+        return "Control testing pending"
     return state_label(test_id, ss.runs, ss.prepared, ss.conclusions)
 
 
@@ -252,7 +265,7 @@ def render_guidance_panel(test_id):
     guidance = PROCEDURE_GUIDANCE[test_id]
     spec = PROCEDURE_SPECS[test_id]
     render_test_design(test)
-    if test_id not in MANUAL:
+    if chosen(ss, test_id) != CONTROL:
         with st.expander("What the automated check covers"):
             st.caption("Each result represents a " + spec["unit"].replace("_", " ") + ".")
             for step in guidance["deterministic_steps"]:
@@ -264,7 +277,7 @@ def render_guidance_panel(test_id):
     if additional_info:
         with st.expander("Additional details", expanded=False):
             st.markdown(additional_info)
-    if test_id in ss.test_overrides and test_id not in MANUAL:
+    if test_id in ss.test_overrides and chosen(ss, test_id) != CONTROL:
         st.info("You tailored this procedure. The analytical check still uses the original pack rules; review your changed criteria manually.")
 
 
@@ -353,12 +366,21 @@ def render_scope_notice(proc_id, *, row_level=False):
 
 def render_csv_procedure(proc_id):
     """Upload, map, preview, and run. No single-item path."""
-    spec = PROCEDURE_SPECS[proc_id]
+    spec = deepcopy(PROCEDURE_SPECS[proc_id])
+    if proc_id in {"TCPA-08", "TCPA-12"}:
+        if proc_id == "TCPA-12":
+            calendar = next(item for item in PROCEDURE_SPECS["TCPA-08"]["extra_files"] if item["table"] == "calendar")
+            spec["extra_files"].append({**calendar, "optional": True})
+        elif ss.engagement["end"] < date(2025, 4, 11):
+            for item in spec["extra_files"]:
+                if item["table"] == "calendar":
+                    item["optional"] = True
     evidence_guide(proc_id, spec)
     st.subheader("Upload your audit data")
     up_comm = st.file_uploader(
         "Upload " + human(spec.get("population_table", "communications")).lower() + " (required)",
         type=["csv", "xlsx"], key=f"proc_comm_csv_{proc_id}",
+        on_change=upload_changed, args=(ss, proc_id, "primary", f"proc_comm_csv_{proc_id}"),
     )
     up_comm = _show_saved_upload(proc_id, "primary", up_comm, "population CSV")
     supp_table = spec.get("supporting_table")
@@ -366,7 +388,7 @@ def render_csv_procedure(proc_id):
     supp_complete = True
     supp_ref = "workpaper://batch-reconciliation"
     expected_sources_list = []
-    ptz_batch, win_from_batch, win_through_batch = "UTC", None, None
+    ptz_batch, win_from_batch, win_through_batch = "UTC", ss.engagement["start"], ss.engagement["end"]
 
     if proc_id == "TCPA-02":
         st.markdown("#### A. Confirm population scope")
@@ -400,6 +422,7 @@ def render_csv_procedure(proc_id):
         up_supp = st.file_uploader(
             f"Upload {human(supp_table).lower()} (required)",
             type=["csv", "xlsx"], key=f"proc_supp_csv_{proc_id}",
+            on_change=upload_changed, args=(ss, proc_id, "supporting", f"proc_supp_csv_{proc_id}"),
         )
         up_supp = _show_saved_upload(proc_id, "supporting", up_supp, spec["supporting_label"])
         if up_supp:
@@ -414,9 +437,10 @@ def render_csv_procedure(proc_id):
             proc_id,
             f"extra_{file_spec['table']}",
             st.file_uploader(
-                f"Upload {file_spec['label']} (required)",
+                f"Upload {file_spec['label']} ({'optional' if file_spec.get('optional') else 'required'})",
                 type=["csv", "xlsx"],
                 key=f"proc_extra_{proc_id}_{file_spec['table']}",
+                on_change=upload_changed, args=(ss, proc_id, f"extra_{file_spec['table']}", f"proc_extra_{proc_id}_{file_spec['table']}"),
             ),
             file_spec["label"],
         )
@@ -474,7 +498,7 @@ def render_csv_procedure(proc_id):
     missing_extra = [
         file_spec["label"]
         for file_spec in spec.get("extra_files") or []
-        if not extra_uploads.get(file_spec["table"])
+        if not file_spec.get("optional") and not extra_uploads.get(file_spec["table"])
     ]
     if missing_extra:
         st.info("Upload the required supporting files before running this check: " + ", ".join(missing_extra) + ".")
@@ -546,6 +570,12 @@ def render_csv_procedure(proc_id):
         value=packaged,
         key=f"practice_flag_{proc_id}",
     )
+    if proc_id == "TCPA-09" and up_supp and not is_practice_upload:
+        supp_complete = st.checkbox("I checked that the suppression history covers the audit period",
+                                    key=f"coverage_ack_{proc_id}")
+        supp_ref = st.text_input("Where did you verify coverage?", placeholder="Source report or workpaper reference",
+                                 key=f"coverage_ref_{proc_id}").strip()
+        ready = ready and supp_complete and bool(supp_ref)
     if is_practice_upload:
         st.info("Practice run · Results and workpapers will be marked as fictional.")
     if st.button(
@@ -630,6 +660,9 @@ def packaged_example_path(name):
 
 
 def is_packaged_example(name, data):
+    if name == "tcpa-13-2025-practice.csv":
+        from guided_evidence import historical_hours_sample
+        return data == historical_hours_sample()
     path = packaged_example_path(name)
     return bool(path) and hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(data).digest()
 
@@ -764,24 +797,36 @@ def choose_table(test_id, role, index, single=False):
 
 
 def evidence(test_id):
-    if test_id in MANUAL:
+    if chosen(ss, test_id) != DATA:
         st.subheader("Record the evidence you reviewed")
+        for source in procedure_sources(TESTS[test_id]):
+            st.write("• " + source)
+        skipped = available(test_id) and chosen(ss, test_id) == CONTROL
         st.write("Reference the policies, training records, interviews, or walkthroughs used for this procedure.")
         st.info("Document upload and automated document assessment are not implemented. Record your review and references here.")
         with st.form(f"manual_evidence_{test_id}"):
             text = st.text_area("Evidence references and observations", value=ss.manual_evidence.get(test_id, ""), height=180,
                                 placeholder="Document title, version, section/page, or workpaper reference…")
+            reason = st.text_input("Why are you skipping analytics?", value=ss.skip_reasons.get(test_id, ""),
+                                   placeholder="For example, source records were unavailable for this period.") if skipped else ""
             if st.form_submit_button("Save evidence references", type="primary"):
                 if not text.strip():
                     st.error("Enter at least one evidence reference or explain what is missing.")
+                elif skipped and not reason.strip():
+                    st.error("Explain why analytics was not performed so the limitation appears in the workpaper.")
                 else:
-                    if text != ss.manual_evidence.get(test_id):
-                        invalidate_test(test_id, ss)
+                    if text != ss.manual_evidence.get(test_id) or reason.strip() != ss.skip_reasons.get(test_id, ""):
+                        if test_id in ss.conclusions or test_id in ss.manual_evidence:
+                            ss.archived_work.append({"test_id": test_id, "archived_at": utc_now(),
+                                "reason": "Control evidence changed", "coverage": coverage(ss, test_id),
+                                "conclusion": ss.conclusions.pop(test_id, None)})
                     ss.manual_evidence[test_id] = text
+                    if skipped:
+                        ss.skip_reasons[test_id] = reason.strip()
                     ss.prepared[test_id] = {"mode": "manual", "references": text}
                     ss.stage = "Execute Test"
                     rerun()
-        return test_id in ss.prepared and ss.prepared[test_id].get("references") == text
+        return bool(ss.manual_evidence.get(test_id)) and (not skipped or bool(ss.skip_reasons.get(test_id)))
     st.subheader("Provide evidence for this test")
     if test_id in {"TCPA-09", "TCPA-11", "TCPA-13"}:
         with st.expander("Practice with fictional data · Download CSV files", expanded=False):
@@ -888,6 +933,24 @@ def execute_test(test_id):
     """Santosh procedure execution inside the auditor fieldwork stages."""
     with st.expander("Review test design & sources"):
         render_test_design(TESTS[test_id])
+    method = chosen(ss, test_id)
+    if method != DATA:
+        if method == CONTROL:
+            render_scope_notice(test_id)
+        if method == BOTH:
+            st.markdown("#### 1 · Control testing")
+        if not evidence(test_id):
+            if method == BOTH:
+                st.caption("Save your control evidence to continue to analytics.")
+            return
+        st.success("Control evidence saved.")
+        if method == CONTROL:
+            st.button("Record your review →", type="primary", on_click=go, args=("Review",))
+            return
+        st.divider()
+        st.markdown("#### 2 · Analytics")
+        if test_id in ss.runs:
+            st.button("Review both results →", on_click=go, args=("Review",))
     spec = PROCEDURE_SPECS.get(test_id)
     if spec and spec.get("runner") != "manual" and spec.get("primary_fields"):
         if test_id in {"TCPA-03", "TCPA-07"}:
@@ -980,6 +1043,9 @@ def render_execution_context(test_id, run):
               for role in evidence_roles(PROCEDURE_SPECS[test_id]) if role["table"] in bundle]
     if inputs:
         st.write("**Records supplied:** " + " · ".join(f"{label}: {count:,}" for label, count in inputs))
+    if run["report"].get("rules_used", {}).get(test_id, {}).get("UNVERIFIED") == len(run["report"]["results"]):
+        st.info("No matching rule was available for this population. Review the supplied records against the historical source.")
+        return
     if test_id in RULE_SUMMARY:
         clear, potential = RULE_SUMMARY[test_id]
         a, b = st.columns(2)
@@ -1691,6 +1757,8 @@ def tcpa27_disposition(result, bundle):
 
 
 def review_disposition(test_id, result, bundle):
+    if result.get("rule_version") in {"UNVERIFIED", "OUTSIDE_PERIOD"}:
+        return result["reason"]
     if test_id == "TCPA-03":
         return tcpa03_disposition(result, bundle)
     if test_id == "TCPA-07":
@@ -1976,12 +2044,25 @@ def review(test_id):
     with st.expander("Review test design & sources"):
         render_test_design(TESTS[test_id])
     run = ss.runs.get(test_id)
-    if run:
-        render_result_review(test_id, run)
-    elif test_id in MANUAL and test_id in ss.manual_evidence:
-        st.text(ss.manual_evidence[test_id])
-    else:
-        st.info("Perform the test or record manual evidence before saving a conclusion.")
+    method = chosen(ss, test_id)
+    pending = []
+    if method != DATA:
+        if ss.manual_evidence.get(test_id):
+            st.markdown("**Control evidence and observations**")
+            st.text(ss.manual_evidence[test_id])
+            if ss.skip_reasons.get(test_id):
+                st.write("**Reason for skipping analytics**", ss.skip_reasons[test_id])
+        else:
+            pending.append("record control evidence")
+    if method == CONTROL and available(test_id) and not ss.skip_reasons.get(test_id):
+        pending.append("explain why analytics was skipped")
+    if method != CONTROL:
+        if run:
+            render_result_review(test_id, run)
+        else:
+            pending.append("run analytics")
+    if pending:
+        st.info("Before recording a conclusion, " + " and ".join(pending) + ".")
         st.button("Open Execute Test →", type="primary", on_click=go, args=("Execute Test",))
         return
     st.divider()
@@ -1991,6 +2072,8 @@ def review(test_id):
     with st.form(f"conclusion_{test_id}"):
         if test_id == "TCPA-02":
             opts = ["Further evidence needed", "Ready with documented limitations", "Ready for testing"]
+            if not run:
+                opts.remove("Ready for testing")
             default_disp = previous.get("disposition") if previous.get("disposition") in opts else opts[0]
             disposition = st.selectbox("Population reliance decision", opts, index=opts.index(default_disp))
         else:
@@ -1998,6 +2081,10 @@ def review(test_id):
             default_disp = previous.get("disposition") if previous.get("disposition") in opts else opts[0]
             disposition = st.selectbox("Procedure conclusion", opts, index=opts.index(default_disp))
         reviewer = st.text_input("Reviewer", value=previous.get("reviewer", ss.engagement["reviewer"]))
+        needs_source = bool(engagement_period(TESTS[test_id], ss.engagement)["unverified_periods"]
+                            or (run and run["report"].get("rules_used", {}).get(test_id, {}).get("UNVERIFIED")))
+        source = st.text_input("Historical requirement or approved memo reviewed", value=previous.get("historical_source", ""),
+                               placeholder="Cite the version, date and section before concluding.") if needs_source else ""
         note = st.text_area("Work performed, rationale, and remaining steps", value=previous.get("note", ""), height=130)
         if st.form_submit_button("Save procedure review", type="primary"):
             unresolved_tcpa02 = False
@@ -2012,13 +2099,15 @@ def review(test_id):
                 )
             if not reviewer.strip() or not note.strip():
                 st.error("Enter a reviewer and explain the work performed, evidence, and any remaining steps.")
+            elif needs_source and not source.strip() and disposition not in {"Further work needed", "Further evidence needed", "Out of scope"}:
+                st.error("Cite the historical requirement you verified or leave this test open for further work.")
             elif test_id == "TCPA-02" and disposition == "Ready for testing" and unresolved_tcpa02:
                 st.error(
                     "Unresolved population discrepancies remain. Choose 'Ready with documented limitations' "
                     "or 'Further evidence needed' and document the impact on subsequent testing."
                 )
             else:
-                ss.conclusions[test_id] = {"test_id": test_id, "disposition": disposition,
+                ss.conclusions[test_id] = {"test_id": test_id, "historical_source": source.strip(), "coverage": coverage(ss, test_id), "disposition": disposition,
                                            "reviewer": reviewer.strip(), "note": note.strip(), "at": utc_now(),
                                            "evidence": ss.manual_evidence.get(test_id, ""),
                                            "procedure_notes": ss.test_notes.get(test_id, ""),
@@ -2028,6 +2117,51 @@ def review(test_id):
                 rerun()
     if test_id in ss.conclusions:
         st.button("Open reporting →", on_click=navigate, args=("Reporting",))
+
+
+def source_title(url):
+    if "govinfo.gov" in url:
+        return "2024 CFR" if "CFR-2024" in url else "2025 CFR"
+    return url.rsplit("/", 1)[-1].replace("_Rcd", "").replace(".pdf", "")
+
+
+def show_period(test_id):
+    period = engagement_period(TESTS[test_id], ss.engagement)
+    gaps = period["unverified_periods"]
+    if gaps:
+        st.warning("**Verify uncovered dates** · " + ", ".join(gaps)
+                   + ". Use the catalog as guidance. Verify the applicable source and record it in your review. "
+                   + ("Rows without a matching rule go to auditor review." if chosen(ss, test_id) != CONTROL else ""))
+    elif period["status"] == "Data comparison only":
+        st.caption("This check compares supplied records. Verify the requirements in force during the audit separately.")
+    if period["versions"] and period["status"] != "Audit procedure":
+        with st.expander("Which rules apply to this period?", expanded=len(period["versions"]) > 1 and ss.stage == "Understand" and ss.nav == "Fieldwork"):
+            for rule in period["versions"]:
+                st.markdown(f"**{rule['applied_from']} to {rule['applied_through']}**")
+                st.write(rule["basis"])
+                urls = rule.get("sources", [])
+                if urls:
+                    st.markdown(" · ".join(f"[{source_title(url)}]({url})" for url in urls))
+    if ss.nav == "Fieldwork" and ss.stage == "Execute Test" and chosen(ss, test_id) != CONTROL:
+        if test_id == "TCPA-07":
+            if any(v.get("mode") == "prior" for v in period["versions"]):
+                st.info("Before April 11, 2025, supply prior_confirmed and a method evidence reference for reviewed revocations.")
+            if any(v.get("mode") == "designated" for v in period["versions"]):
+                st.info("From November 25, 2026, include method_review (reasonable or designated_valid), method_evidence_ref and original_purpose (marketing or informational). Include information_category for informational messages. Unclear requests go to review.")
+        if test_id == "TCPA-08" and any(v.get("unit") == "calendar" for v in period["versions"]):
+            st.info("Before April 11, 2025, use internal_dnc in request_type only for internal do-not-call requests. Other requests need individual review.")
+        if test_id == "TCPA-12" and any(v.get("unit") == "business" for v in period["versions"]):
+            st.caption("Provide a business calendar for activations after the request date. Missing dates are flagged for follow-up.")
+        if test_id == "TCPA-17" and any(len(v.get("number_sources", [])) > 1 for v in period["versions"]):
+            st.info("Use customer_provided or, from November 25, 2026, authorized_family, customer_inbound_call or other_financial_institution_records. Include number_source_ref for these additional sources.")
+    run = ss.runs.get(test_id, {})
+    versions = run.get("report", {}).get("rules_used", {}).get(test_id, {})
+    if versions:
+        st.caption("Results by rule version · " + " · ".join(f"{v} ({n:,})" for v,n in versions.items()))
+        if versions.get("OUTSIDE_PERIOD"):
+            st.warning(f"{versions['OUTSIDE_PERIOD']:,} events fall outside this engagement. Check the dates on your upload.")
+        if versions.get("UNVERIFIED"):
+            st.warning(f"{versions['UNVERIFIED']:,} results require historical review. No automatic conclusion was made for these items.")
 
 
 def render_test():
@@ -2047,19 +2181,24 @@ def render_test():
         on_change=change_test,
     )
     st.title(TESTS[test_id]["title"])
+    future_notice(ss.engagement)
     if test_id != "TCPA-02":
         pop_conc = ss.conclusions.get("TCPA-02")
         if pop_conc and pop_conc.get("disposition") in {"Ready with documented limitations", "Further evidence needed"}:
             st.warning(
                 f"Inherited TCPA-02 population status: **{pop_conc['disposition']}** — {pop_conc.get('note', '')}"
             )
-    method = auditor_method(test_id) if test_id in PROCEDURE_GUIDANCE else (
-        "Manual" if test_id in MANUAL else "Analytics"
-    )
-    st.caption(
-        f"{test_id}  ·  {procedure_phase(test_id)}  ·  {method}  ·  {test_status(test_id)}  ·  "
-        f"{'Auditor-led review' if test_id in MANUAL else 'Analytical check with auditor review'}"
-    )
+    method = chosen(ss, test_id)
+    st.caption(f"{test_id}  ·  {procedure_phase(test_id)}  ·  {method}  ·  {test_status(test_id)}")
+    if ss.stage == "Understand":
+        with st.container(border=True):
+            method_picker(ss, test_id, "fieldwork")
+    elif method == CONTROL and available(test_id):
+        st.warning("Analytics not performed · This review covers control evidence only.")
+    elif method == BOTH:
+        status = coverage(ss, test_id)
+        st.caption(f"Control testing · {status['control']}   /   Analytics · {status['analytics']}")
+    show_period(test_id)
     stages = ["Understand", "Execute Test", "Review"]
     stage_labels = {
         "Understand": "Test Overview",
@@ -2077,9 +2216,10 @@ def render_test():
 def render_workpapers():
     st.markdown('<div class="eyebrow">REPORTING</div>', unsafe_allow_html=True)
     st.title("Reporting")
+    future_notice(ss.engagement)
     st.write("Review outstanding work and preview each workpaper before downloading the engagement.")
     st.caption("DRAFT · Review notes are not independent sign-off. Engagement work is saved locally; download workpapers for review and sharing.")
-    if not ss.runs and not ss.conclusions:
+    if not ss.runs and not ss.conclusions and not ss.manual_evidence and not ss.selected_tests:
         st.info("No test work has been recorded yet. Open a procedure to begin.")
         st.button("Go to audit planning", type="primary", on_click=navigate, args=("Audit Planning",))
         return
@@ -2105,13 +2245,23 @@ def render_workpapers():
                 pending_items += 1
     if pending_items:
         st.warning(f"{pending_items:,} analytical results still need a decision or more evidence. Population reconciliation is tracked separately.")
-    rows = [{"Test": k, "Procedure": TESTS[k]["title"], "Method": method_label(TESTS[k]), "Status": test_status(k),
-             "Evidence": "Fictional example" if ss.runs.get(k, {}).get("sample") else "Engagement evidence" if k in ss.runs else "Manual / not run",
+    details = {k: {**coverage(ss, k), "rule_coverage": engagement_period(TESTS[k], ss.engagement),
+                   "rules_used": ss.runs.get(k, {}).get("report", {}).get("rules_used", {}).get(k, {})} for k in keys}
+    gaps = [k for k in keys if details[k]["rule_coverage"]["unverified_periods"] or details[k]["rules_used"].get("UNVERIFIED")]
+    if gaps:
+        st.warning("Rule coverage needs verification · " + ", ".join(gaps) + ". See each workpaper for the affected dates.")
+    skipped = [k for k in keys if details[k]["analytics"] == "Analytics not performed"]
+    if skipped:
+        st.warning("Analytics not performed · " + ", ".join(skipped) + ". Control testing alone does not establish population coverage.")
+    rows = [{"Test": k, "Procedure": TESTS[k]["title"], "Method": details[k]["method"], "Status": test_status(k),
+             "Control testing": details[k]["control"], "Analytics": details[k]["analytics"],
+             "Rule coverage": details[k]["rule_coverage"]["status"], "Held for review": details[k]["rules_used"].get("UNVERIFIED", 0),
+             "Reason skipped": details[k].get("skip_reason", ""),
              "Conclusion": ss.conclusions.get(k, {}).get("disposition", "Not recorded")} for k in keys]
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     payload = engagement_zip(ss.engagement, keys, TESTS, ss.runs, ss.conclusions, ss.result_reviews, ss.test_notes,
                              history=ss.procedure_history, archived=ss.archived_work,
-                             scope_assessment=ss.get("scope_assessment"))
+                             scope_assessment=ss.get("scope_assessment"), coverage=details)
     st.download_button("Download engagement workpapers", payload, "regaudit-engagement-workpapers.zip", "application/zip", type="primary")
     if ss.procedure_history or ss.archived_work:
         with st.expander("Procedure revisions and superseded work"):
@@ -2120,6 +2270,11 @@ def render_workpapers():
             st.caption(f"{len(ss.archived_work)} superseded work record(s) included in the export.")
     for key in keys:
         with st.expander(f"{key} · {TESTS[key]['title']}"):
+            st.write("**Planned method**", details[key]["method"])
+            show_period(key)
+            st.caption(f"Control testing · {details[key]['control']}   /   Analytics · {details[key]['analytics']}")
+            if details[key].get("skip_reason"):
+                st.write("**Reason for skipping analytics**", details[key]["skip_reason"])
             render_test_design(TESTS[key])
             if key in ss.runs:
                 run = ss.runs[key]
@@ -2131,9 +2286,11 @@ def render_workpapers():
                 record = ss.conclusions[key]
                 st.write(f"**{record['disposition']}** · {record['reviewer']}")
                 st.write(record["note"])
+                if record.get("historical_source"):
+                    st.text("Historical source · " + record["historical_source"])
             if key in ss.runs:
                 results = ss.runs[key]["report"]["results"]
-                st.download_button("Download test results", csv_bytes(results, ["test_id", "subject_type", "subject_id", "status", "reason", "evidence_refs"]), f"{key}-results.csv", "text/csv", key=f"csv_{key}")
+                st.download_button("Download test results", csv_bytes(results, ["test_id", "subject_type", "subject_id", "rule_version", "event_date", "status", "reason", "evidence_refs"]), f"{key}-results.csv", "text/csv", key=f"csv_{key}")
             if key == "TCPA-01":
                 st.button("Review scope", on_click=open_tcpa01_scoping)
             else:
@@ -2147,7 +2304,7 @@ if home_required():
 
 with st.sidebar:
     st.markdown("## ◈ RegAudit")
-    st.caption("COMBINED PREVIEW · 8507")
+    st.caption("TESTING METHODS · 8508")
     st.radio("Navigation", ["Audit Planning", "Fieldwork", "Reporting"], key="nav", label_visibility="collapsed")
     st.divider()
     st.markdown(f"**{html.escape(ss.engagement['name'])}**")
@@ -2155,14 +2312,9 @@ with st.sidebar:
     st.caption(f"{len(ss.selected_tests)} tests selected · {sum(len(slots) for slots in ss.procedure_uploads.values())} attached files")
     st.divider()
     render_storage_sidebar()
-    coverage = PACK["supported_event_dates"]
-    first = date.fromisoformat(coverage["from"])
-    last = date.fromisoformat(coverage["through"])
-    if ss.get("engagement_saved") and (ss.engagement["start"] < first or ss.engagement["end"] > last):
-        st.info(f"Automated TCPA rules cover {first:%b %d, %Y} – {last:%b %d, %Y}. Review activity outside those dates separately.")
     with st.expander("Source and coverage"):
         st.caption("TCPA starter catalog · 29 procedures. Automated checks cover limited assertions.")
-        st.caption(f"Rule coverage · {first:%b %d, %Y} – {last:%b %d, %Y}")
+        st.caption("Rule coverage is shown for each test using the selected audit period.")
         st.caption("Local preview · Practice files and results are stored separately from both original apps.")
 
 notice()

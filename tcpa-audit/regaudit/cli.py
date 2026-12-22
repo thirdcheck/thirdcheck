@@ -34,6 +34,10 @@ def render_report(report: dict) -> str:
         f"Unique contacts with potential exceptions: {report['unique_contacts_with_potential_exceptions']}.",
         "Full-population assurance: NOT_ESTABLISHED.",
         "",
+        "## Rule versions and held results",
+        *[f"- {key}: " + ", ".join(f"{v} ({n})" for v, n in versions.items())
+          for key, versions in report.get("rules_used", {}).items()],
+        "",
         "## Procedure coverage",
         "",
         "| Test | Execution | No exception | Potential exception | Insufficient data | Review required | Not applicable | Assessment coverage |",

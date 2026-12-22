@@ -26,7 +26,7 @@ from procedure_runner import (
     subject_of,
 )
 from regaudit.workspace import read_table
-from upload_state import clear_upload, remember_upload
+from upload_state import clear_upload, remember_upload, upload_changed
 from slm_demo import (
     SLM_CHANNELS,
     SLM_DISPOSITIONS,
@@ -224,6 +224,7 @@ def render_slm_review(task_id, on_scored=None):
             spec.get("primary_label", "Upload population CSV (required)"),
             type=["csv", "xlsx"],
             key=f"combined_primary_{task_id}",
+            on_change=upload_changed, args=(st.session_state, task_id, "primary", f"combined_primary_{task_id}"),
         ),
     )
     if up_primary and st.session_state.get(f"combined_primary_{task_id}") is None:
@@ -244,6 +245,7 @@ def render_slm_review(task_id, on_scored=None):
                 f"Upload {spec['supporting_label']} ({'required' if task_id == 'TCPA-07' else 'optional'})",
                 type=["csv", "xlsx"],
                 key=f"combined_supp_{task_id}",
+                on_change=upload_changed, args=(st.session_state, task_id, "supporting", f"combined_supp_{task_id}"),
             ),
         )
         if up_supp and st.session_state.get(f"combined_supp_{task_id}") is None:
@@ -644,6 +646,8 @@ def render_slm_review(task_id, on_scored=None):
                 output = run_procedure_batch(
                     task_id,
                     labeled_rows,
+                    window_from=st.session_state.get("engagement", {}).get("start"),
+                    window_through=st.session_state.get("engagement", {}).get("end"),
                     supporting_rows=pipeline.get("supporting_rows") or [],
                     supporting_complete=pipeline.get("supporting_complete", True),
                     supporting_ref=pipeline.get(

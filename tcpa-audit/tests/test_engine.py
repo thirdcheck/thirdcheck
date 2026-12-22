@@ -100,15 +100,18 @@ class AuditTests(unittest.TestCase):
 
     def test_event_dates_cannot_silently_cross_pack_boundary(self):
         comm_checks = ["TCPA-04", "TCPA-09", "TCPA-10", "TCPA-11", "TCPA-13"]
-        for stamp in ("2026-01-05T23:59:59Z", "2026-11-25T00:00:00Z"):
+        for stamp in ("2024-12-31T23:59:59Z", "2026-12-23T00:00:00Z"):
             with self.subTest(stamp=stamp):
                 self.contact["occurred_at"] = stamp
-                self.assertEqual(
-                    run_audit(self.bundle, test_ids=comm_checks)["summary"],
-                    {"INSUFFICIENT_DATA": 5},
-                )
+                result = run_audit(self.bundle, test_ids=comm_checks)
+                self.assertEqual(result["summary"], {"REVIEW_REQUIRED": 4, "NO_EXCEPTION": 1})
+                for item in result["results"]:
+                    if item["test_id"] == "TCPA-09":
+                        self.assertEqual(item["rule_version"], "TCPA-09-data-v1")
+                    else:
+                        self.assertEqual(item["rule_version"], "UNVERIFIED")
                 tcpa02 = run_audit(self.bundle, test_ids=["TCPA-02"])["results"]
-                self.assertTrue(any(r["status"] == "INSUFFICIENT_DATA" for r in tcpa02))
+                self.assertTrue(any("extract window" in r["reason"] for r in tcpa02))
         self.contact["occurred_at"] = "2026-11-24T18:00:00Z"
         self.assert_status("TCPA-13", "NO_EXCEPTION")
 

@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from .catalog import load_catalog
+from .periods import bounds, rule_for, split_population, result_version
 from .tables import TABLES, VIRTUAL_COMPLETENESS
 from .temporal import EvidenceIssue, instant, interval, text_field, zone
 from .wave1 import WAVE1_EXECUTORS
@@ -302,13 +303,14 @@ def _sort_tests(checks: list[dict]) -> list[dict]:
     return ordered
 
 
-def assess(contact: dict, test: dict, context: dict, first: date, last: date) -> dict:
+def assess(contact: dict, test: dict, context: dict) -> dict:
     try:
         at = instant(contact.get("occurred_at"))
-        if not first <= at.date() <= last:
-            raise EvidenceIssue(
-                "Event date outside this pack's supported UTC dates; select a reviewed pack"
-            )
+        window = context["bundle"].get("reconciliation", {})
+        window = window.get("audit_period") if isinstance(window, dict) else None
+        if window and not (date.fromisoformat(window["from"]) <= at.date() <= date.fromisoformat(window["through"])):
+            return {**outcome("NOT_APPLICABLE", "Event falls outside the selected audit period (UTC)."),
+                    "event_date": str(at.date()), "rule_version": "OUTSIDE_PERIOD"}
         text_field(contact, "evidence_ref")
         for field in ("caller_id", "recipient_id", "purpose", "channel"):
             text_field(contact, field)
@@ -331,12 +333,18 @@ def assess(contact: dict, test: dict, context: dict, first: date, last: date) ->
                 "Excluded by an evidenced applicability decision",
                 [scope_ref],
             )
+        rule = rule_for(test, at.date())
+        if not rule:
+            return {**outcome("REVIEW_REQUIRED",
+                f"No validated {test['id']} rule for {at.date()}. Verify the historical requirement before concluding.",
+                [scope_ref]), "rule_version": "UNVERIFIED", "event_date": str(at.date())}
         executor_name = resolve_executor(test, at.date())
         if not executor_name:
             raise EvidenceIssue(
                 f"{test['id']}: no effective-dated executor variant for {at.date().isoformat()}"
             )
         result = EXECUTORS[executor_name](contact, at, context)
+        result.update(rule_version=rule["version"], event_date=str(at.date()))
         result["evidence_refs"] = [scope_ref] + result["evidence_refs"]
         return result
     except (EvidenceIssue, TypeError, KeyError) as exc:
@@ -355,8 +363,14 @@ def run_audit(
     pack = load_catalog(regulation)
     context = prepare(bundle)
     context["pack"] = pack
-    first = date.fromisoformat(pack["supported_event_dates"]["from"])
-    last = date.fromisoformat(pack["supported_event_dates"]["through"])
+    recon = bundle.get("reconciliation", {})
+    if isinstance(recon, dict) and "audit_period" in recon:
+        try:
+            start, end = bounds(recon["audit_period"])
+            if start > end:
+                raise ValueError
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("audit_period requires ordered ISO dates from and through") from exc
     contacts = bundle["communications"]
     checks = [test for test in pack["tests"] if test["implementation"] == "implemented"]
     if test_ids is not None:
@@ -379,11 +393,13 @@ def run_audit(
     context["prior_results"] = results_by_test
 
     for test in ordered_checks:
+        first = bounds(test["rule_periods"][0])[0]
+        last = bounds(test["rule_periods"][-1])[1]
         unit = test.get("unit", "communication")
         test_results: list[dict] = []
         if unit == "communication":
             for contact in contacts:
-                result = assess(contact, test, context, first, last)
+                result = assess(contact, test, context)
                 refs = result["evidence_refs"]
                 if isinstance(contact.get("evidence_ref"), str) and contact["evidence_ref"]:
                     refs.insert(0, contact["evidence_ref"])
@@ -398,10 +414,18 @@ def run_audit(
                 )
         else:
             executor_name = test.get("executor")
-            for item in UNIT_EXECUTORS[executor_name](
-                test, context, first, last, test_parameters(test)
-            ):
-                test_results.append({"test_id": test["id"], **item})
+            eligible, held, table = split_population(test, bundle)
+            test_results.extend({"test_id": test["id"], **item} for item in held)
+            local = context
+            if held:
+                local = {**context, "bundle": {**bundle, table: eligible}}
+            if eligible or not held:
+                by_id = {r["id"]: r for r in eligible} if len(test["rule_periods"]) > 1 else {}
+                for item in UNIT_EXECUTORS[executor_name](
+                    test, local, first, last, test_parameters(test)
+                ):
+                    test_results.append({"test_id": test["id"],
+                                         **result_version(test, item, by_id), **item})
         results_by_test[test["id"]] = test_results
 
     results = []
@@ -469,7 +493,9 @@ def run_audit(
         "pack_sha256": digest(pack),
         "input_sha256": digest(bundle),
         "code_sha256": code_hash.hexdigest(),
-        "supported_event_dates": pack["supported_event_dates"],
+        "rule_periods": {t["id"]: t["rule_periods"] for t in checks},
+        "rules_used": {t["id"]: dict(Counter(r.get("rule_version", "NOT_EVALUATED")
+            for r in results_by_test[t["id"]])) for t in checks},
         "sources": pack["sources"],
         "known_changes": pack["known_changes"],
         "population": {
@@ -492,6 +518,13 @@ def run_audit(
         "coverage": coverage,
         "results": results,
         "limitations": [
+            *[f"{t['id']}: {count} event(s) outside the audit period excluded."
+              for t in checks if (count := sum(r.get("rule_version") == "OUTSIDE_PERIOD" for r in results_by_test[t["id"]]))],
+            *[f"{t['id']}: {count} result(s) held for historical rule review. No regulatory conclusion was drawn."
+              for t in checks if (count := sum(r.get("rule_version") == "UNVERIFIED" for r in results_by_test[t["id"]]))],
+            *[f"{t['id']} · {v['version']}: {v['basis']} {' '.join(v.get('sources', []))}"
+              for t in checks for v in t["rule_periods"] if "basis" in v and
+              any(r.get("rule_version") == v["version"] for r in results_by_test[t["id"]])],
             "No overall legal-compliance or audit opinion is produced.",
             "Count matching alone does not establish population completeness or data accuracy.",
             "Applicability, source artifacts, completeness declarations and exception approvals are supplied by the engagement team and not authenticated by this software.",

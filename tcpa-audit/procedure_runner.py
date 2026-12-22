@@ -204,7 +204,7 @@ PROCEDURE_GUIDANCE = {
     "TCPA-08": {
         "provision": "47 CFR 64.1200(a)(10), (d)(3); FCC 24-24",
         "objective": (
-            "Measure business days from revocation receipt to propagation in every required destination system."
+            "Measure elapsed time from receipt to propagation using the deadline in effect on the request date."
         ),
         "applicability": "Revocation requests that are not marked financial-institution exempt.",
         "required_data": [
@@ -215,7 +215,7 @@ PROCEDURE_GUIDANCE = {
         ],
         "deterministic_steps": [
             "Set financial-institution exempt opt-outs aside; those are tested under TCPA-19.",
-            "Count business days from receipt to update in each required destination system.",
+            "Use request_type = internal_dnc for pre-April 11, 2025 internal do-not-call requests. Count 30 calendar days for these and 10 business days for covered requests from April 11 onward.",
             "Flag a required system updated after the approved outer bound, or still missing after the period ends past that bound.",
             "Send missing updates still inside the bound for review. Request a complete business calendar when days cannot be counted.",
         ],
@@ -226,7 +226,7 @@ PROCEDURE_GUIDANCE = {
     "TCPA-12": {
         "provision": "47 CFR 64.1200(d)",
         "objective": (
-            "Show that internal do-not-call requests stay in force across affiliated callers and survive migrations."
+            "Check activation timing and show that internal do-not-call requests stay in force across affiliated callers and survive migrations."
         ),
         "applicability": "Internal do-not-call history and platform migrations.",
         "required_data": [
@@ -236,6 +236,7 @@ PROCEDURE_GUIDANCE = {
             "migration_logs (count_out, count_in)",
         ],
         "deterministic_steps": [
+            "Check the delay from request to activation against the date-specific limit.",
             "Review ended internal do-not-call entries. Send endings that cite an existing-customer reason for review.",
             "Flag endings with a missing or unapproved reason.",
             "Request affiliate mapping when an open or properly ended entry has none.",
@@ -388,7 +389,7 @@ PROCEDURE_GUIDANCE = {
             "When the other gates pass, send pending purpose labels for review.",
             "Request missing gate evidence. Clear messages that pass every mechanical gate; judgment on whether the exemption applies remains with the reviewer.",
         ],
-        "reviewer_boundary": "Whether the exemption actually applies. The number-source list changes on November 25, 2026, which is outside this pack.",
+        "reviewer_boundary": "Whether the exemption actually applies. Review number provenance using the requirements on the send date.",
         "additional_info": (
             "TCPA-17 reviews messages the bank already sent and marked as claiming the financial-institution exemption. "
             "It checks the recorded evidence for each of those messages.\n\n"
@@ -397,7 +398,7 @@ PROCEDURE_GUIDANCE = {
             "When the fields are filled, the check also tests the values:\n"
             "- the linked event exists, belongs to the same account, and happened before the send\n"
             "- the event type is fraud alert, identity theft, data breach, or money transfer\n"
-            "- the number source is customer_provided\n"
+            "- the number source was permitted on the date of the message\n"
             "- the customer was not charged\n"
             "- the approved purpose is not marketing or mixed"
         ),
@@ -511,7 +512,7 @@ PROCEDURE_GUIDANCE = {
             "The acknowledgement time is compared with valid from, the approved time contact should already have stopped. "
             "An acknowledgement at that exact time is on time. One second later is late. "
             "This check has no extra grace period.\n\n"
-            "TCPA-08 measures the 10-business-day processing window from when the bank received the opt-out "
+            "TCPA-08 measures the applicable processing window from when the bank received the opt-out "
             "until each required system was updated. TCPA-25 starts once the suppression is already supposed to be in force.\n\n"
             "In this practice file, SUP-25-0001 takes effect at 2026-10-01T00:00:00Z. "
             "Four vendors acknowledged at that instant. VEND-NCB-LATE acknowledged one second later, "
@@ -607,7 +608,7 @@ PROCEDURE_GUIDANCE = {
             "counsel's decision for each gap",
         ],
         "deterministic_steps": [
-            "Compare the engagement period with the pack window, 6 January through 24 November 2026. A period that includes 25 November 2026 or later needs a new pack before execution.",
+            "Check each selected procedure against its rule periods and document unresolved historical requirements.",
             "List each segment's jurisdiction. State law, the FTC TSR, FDCPA, Regulation F, and international rules have no overlay in this pack.",
             "Record counsel's decision for each gap. Do not apply a federal screen as if it were the state rule.",
             "Approve the replacement pack and its boundary tests before running changed requirements.",
@@ -846,6 +847,10 @@ PROCEDURE_SPECS = {
             ("revocation_evidence_ref", "Review evidence reference (optional)", False),
             ("revocation_scope", "Purpose scope, or blank (optional)", False),
             ("requested_channels", "Requested channels, semicolon-separated (optional)", False),
+            ("method_review", "Auditor assessment of the revocation method", False),
+            ("method_evidence_ref", "Reference for method and disclosure review", False),
+            ("original_purpose", "Original purpose · marketing or informational", False),
+            ("information_category", "Informational message category", False),
         ],
         "supporting_table": "revocations",
         "supporting_label": "Revocation cases CSV",
@@ -867,6 +872,7 @@ PROCEDURE_SPECS = {
         "primary_label": "Upload revocations CSV (required)",
         "primary_fields": [
             ("id", "Revocation ID (required)", True),
+            ("request_type", "Request type · internal_dnc for internal do-not-call", False),
             ("caller_id", "Caller ID (required)", True),
             ("recipient_id", "Recipient ID (required)", True),
             ("received_at", "Received at ISO-8601 (required)", True),
@@ -1209,6 +1215,7 @@ PROCEDURE_SPECS = {
             ("account_token", "Account token (required)", True),
             ("event_id", "Event ID (required)", True),
             ("number_source", "Number source (required)", True),
+            ("number_source_ref", "Reference for number provenance", False),
             ("charged_to_recipient", "Charged to recipient true/false (required)", True),
             ("purpose_label", "Reviewed purpose label (required)", True),
             ("purpose_review_status", "Purpose review status (required)", True),
@@ -3047,6 +3054,12 @@ def run_procedure_batch(
             "evidence_ref": "workpaper://batch-count",
         }
 
+    if window_from is not None and window_through is not None:
+        if window_from > window_through:
+            raise ValueError("The audit period ends before it starts.")
+        reconciliation["extract_window"] = {"from": window_from.isoformat(), "through": window_through.isoformat()}
+        reconciliation["period_end"] = window_through.isoformat()
+        reconciliation["audit_period"] = dict(reconciliation["extract_window"])
     bundle = bundle_from_tables(tables, completeness, reconciliation)
     report = run_audit(bundle, test_ids=[test_id])
     return {"bundle": bundle, "report": report}

@@ -3,6 +3,32 @@
 from __future__ import annotations
 
 
+def _invalidate_upload(state, proc_id):
+    """A result or model decision must never follow a different source file."""
+    for name in ("runs", "result_reviews", "conclusions", "prepared", "combined_pipeline",
+                 "combined_extraction", "proc_batch_results"):
+        state.get(name, {}).pop(proc_id, None)
+    # Keep the audit trail without presenting prior AI decisions for reused record IDs.
+    previous = [r for r in state.get("slm_reviews", []) if r.get("tcpa_test_id") == proc_id]
+    if previous:
+        from workflow_state import utc_now
+        state.setdefault("archived_work", []).append({
+            "test_id": proc_id, "archived_at": utc_now(), "reason": "Source files changed",
+            "slm_reviews": previous,
+        })
+        state["slm_reviews"] = [r for r in state["slm_reviews"] if r.get("tcpa_test_id") != proc_id]
+    state.pop(f"focus_{proc_id}", None)
+    state.pop(f"coverage_ack_{proc_id}", None)
+    state.pop(f"coverage_ref_{proc_id}", None)
+
+
+def upload_changed(state, proc_id, slot, widget):
+    # Called on an explicit clear in the browser, never just because a
+    # file uploader was unmounted while moving between fieldwork steps.
+    if state.get(widget) is None:
+        clear_upload(state, proc_id, slot)
+
+
 class AttachedFile:
     """Minimal stand-in for a Streamlit upload after the widget is unmounted."""
 
@@ -20,7 +46,10 @@ def remember_upload(state, proc_id: str, slot: str, uploaded):
     slots = store.setdefault(proc_id, {})
     if uploaded is not None:
         data = uploaded.getvalue()
-        slots[slot] = {"name": uploaded.name, "bytes": data}
+        incoming = {"name": uploaded.name, "bytes": data}
+        if slots.get(slot) != incoming:
+            _invalidate_upload(state, proc_id)
+        slots[slot] = incoming
         return AttachedFile(uploaded.name, data)
     saved = slots.get(slot)
     if saved:
@@ -30,4 +59,5 @@ def remember_upload(state, proc_id: str, slot: str, uploaded):
 
 def clear_upload(state, proc_id: str, slot: str) -> None:
     slots = (state.get("procedure_uploads") or {}).get(proc_id) or {}
-    slots.pop(slot, None)
+    if slots.pop(slot, None) is not None:
+        _invalidate_upload(state, proc_id)

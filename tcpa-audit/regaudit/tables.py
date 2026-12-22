@@ -37,6 +37,7 @@ TABLES = {
             "event_type",
             "campaign_id",
             "number_source",
+            "number_source_ref",
             "charged_to_recipient",
             "purpose_label",
             "purpose_review_status",
@@ -142,6 +143,7 @@ TABLES = {
             "revocation_evidence_ref",
             "revocation_scope",
             "requested_channels",
+            "method_review", "method_evidence_ref", "original_purpose", "information_category",
         ],
     },
     "revocations": {
@@ -157,6 +159,7 @@ TABLES = {
             "recipient_id",
             "received_at",
             "inbound_message_id",
+            "request_type",
             "channels",
             "purposes",
             "is_fi_exempt",

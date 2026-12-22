@@ -14,7 +14,7 @@ from contextlib import contextmanager
 
 STATE_KEYS = (
     "nav", "selected_tests", "active_test", "stage", "engagement", "library",
-    "prepared", "runs", "conclusions", "result_reviews", "test_notes", "manual_evidence",
+    "testing_methods", "skip_reasons", "prepared", "runs", "conclusions", "result_reviews", "test_notes", "manual_evidence",
     "custom_tests", "test_overrides", "test_versions", "procedure_history", "archived_work",
     "procedure_uploads",
     "slm_reviews", "slm_task_id", "slm_analysis", "slm_analyzed_text", "slm_batch_results",

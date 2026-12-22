@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import date, datetime, time
 
+from .periods import rule_for
 from .temporal import (
     EvidenceIssue,
     business_days_between,
@@ -345,7 +346,7 @@ def _narrower(recorded, requested):
         return False
     if not recorded:
         return True
-    return not set(requested).issubset(set(recorded))
+    return "all" not in recorded and not set(requested).issubset(set(recorded))
 
 
 def _gate(bundle, table):
@@ -440,7 +441,33 @@ def revocation_intake(test, context, first, last, params):
                 f"Revocation label {label} is outside the approved vocabulary.",
             )
         else:
-            matched = list(by_message.get(message_id, []))
+            policy = rule_for(test, received_at.date())
+            method_ref = str(row.get("method_evidence_ref") or "").strip()
+            method = row.get("method_review")
+            if method_ref:
+                refs.append(method_ref)
+            if policy["mode"] == "designated":
+                purpose = row.get("original_purpose")
+                category = str(row.get("information_category") or "").strip()
+                if not method_ref or method not in ("reasonable", "designated_valid"):
+                    results.append(_result("inbound_message", message_id, "REVIEW_REQUIRED",
+                        "Verify the request method, any exclusive designation and its disclosure. Cite the source.", refs))
+                    continue
+                if purpose not in ("marketing", "informational") or (purpose == "informational" and not category):
+                    results.append(_result("inbound_message", message_id, "REVIEW_REQUIRED",
+                        "Confirm the original marketing or informational purpose and the affected category.", refs))
+                    continue
+                if purpose == "marketing":
+                    requested_channels = ["voice", "sms"]
+                    requested_purposes = ["marketing"] if scope != "all" else ["all"]
+                elif scope != "all":
+                    requested_purposes = [category]
+            elif policy["mode"] == "prior" and (method != "prior_confirmed" or not method_ref):
+                results.append(_result("inbound_message", message_id, "REVIEW_REQUIRED",
+                    "Confirm the earlier revocation basis and scope before relying on this signal.", refs))
+                continue
+            matched = [case for case in by_message.get(message_id, [])
+                       if case.get("caller_id") == caller_id and case.get("recipient_id") == recipient_id]
             if not matched:
                 for case in cases:
                     try:
@@ -484,7 +511,12 @@ def revocation_intake(test, context, first, last, params):
     return results
 
 
-def _elapsed_business_days(start, end, tz_name, calendar_rows):
+def deadline_days(start, end, tz_name, calendar_rows, policy):
+    if end < start:
+        raise EvidenceIssue("Application precedes receipt. Check timestamps.")
+    if policy["unit"] == "calendar":
+        tz = zone(tz_name)
+        return (end.astimezone(tz).date() - start.astimezone(tz).date()).days
     return business_days_between(start, end, tz_name, calendar_rows)
 
 
@@ -494,10 +526,9 @@ def revocation_timeliness(test, context, first, last, params):
     rows, blocked = _gate(bundle, "revocations")
     if blocked or rows is None:
         return blocked
-    limit = params["deadline_business_days"]
     reconciliation = bundle.get("reconciliation", {})
     tz_name = reconciliation.get("receipt_timezone") or params["receipt_timezone"]
-    period_end = iso_date(params["period_end"])
+    period_end = None
     if reconciliation.get("period_end"):
         period_end = iso_date(reconciliation["period_end"])
     updates_by_revocation = {}
@@ -533,6 +564,14 @@ def revocation_timeliness(test, context, first, last, params):
                 _result("revocation", revocation_id, "INSUFFICIENT_DATA", str(exc), evidence)
             )
             continue
+        policy = rule_for(test, received_at.date())
+        legacy = policy["unit"] == "calendar"
+        if legacy and row.get("request_type") != "internal_dnc":
+            results.append(_result("revocation", revocation_id, "REVIEW_REQUIRED",
+                "The earlier 30-day limit applies only to internal do-not-call requests. Confirm the request type and basis.", evidence))
+            continue
+        limit = policy["days"]
+        units = "calendar" if legacy else "business"
         required = [
             item["system"]
             for item in bundle.get("destination_systems", [])
@@ -570,52 +609,34 @@ def revocation_timeliness(test, context, first, last, params):
         gap = None
         elapsed = None
         try:
-            if not missing:
-                for system_id in required:
-                    days = _elapsed_business_days(
-                        received_at, applied[system_id], tz_name, calendar_rows
-                    )
+            for system_id in required:
+                if system_id in applied:
+                    days = deadline_days(received_at, applied[system_id], tz_name, calendar_rows, policy)
                     if days > limit:
-                        late.append(f"{system_id} ({days} business days)")
-            else:
-                period_end_at = datetime.combine(
-                    period_end, time(23, 59, 59), tzinfo=zone(tz_name)
-                )
-                elapsed = _elapsed_business_days(
-                    received_at, period_end_at, tz_name, calendar_rows
-                )
+                        late.append(f"{system_id} ({days} {units} days)")
+            if missing:
+                if period_end is None:
+                    raise EvidenceIssue("Supply the audit cutoff date to evaluate pending updates.")
+                cutoff = datetime.combine(period_end, time.max, tzinfo=zone(tz_name))
+                elapsed = deadline_days(received_at, cutoff, tz_name, calendar_rows, policy)
         except EvidenceIssue as exc:
             gap = str(exc)
-        if gap:
-            status, reason = "INSUFFICIENT_DATA", gap
-        elif missing and elapsed is not None and elapsed > limit:
+        if late:
             status = "POTENTIAL_EXCEPTION"
-            reason = (
-                f"Required destination(s) still unapplied after {elapsed} business days: "
-                + ", ".join(missing)
-                + "."
-            )
+            reason = f"Propagation exceeded the {limit} {units}-day outer bound: " + ", ".join(late) + "."
+            if missing:
+                reason += " Missing updates: " + ", ".join(missing) + "."
+        elif gap:
+            status, reason = "INSUFFICIENT_DATA", gap
+        elif missing and elapsed > limit:
+            status = "POTENTIAL_EXCEPTION"
+            reason = f"Required destinations still unapplied after {elapsed} {units} days: " + ", ".join(missing)
         elif missing:
             status = "REVIEW_REQUIRED"
-            reason = (
-                "Required destination(s) are not applied yet and the "
-                f"{limit}-business-day outer bound has not elapsed: "
-                + ", ".join(missing)
-                + "."
-            )
-        elif late:
-            status = "POTENTIAL_EXCEPTION"
-            reason = (
-                f"Propagation exceeded the {limit} business-day outer bound: "
-                + ", ".join(late)
-                + ". The outer bound is not permission to keep calling."
-            )
+            reason = f"Updates pending within the {limit}-{units}-day outer bound: " + ", ".join(missing)
         else:
             status = "NO_EXCEPTION"
-            reason = (
-                f"Every required destination was updated within {limit} business days. "
-                "The outer bound is not permission to keep calling."
-            )
+            reason = f"Every required destination was updated within {limit} {units} days. Assess reasonable timing separately."
         results.append(_result("revocation", revocation_id, status, reason, evidence))
     return results
 
@@ -654,7 +675,9 @@ def internal_dnc_history(test, context, first, last, params):
             caller_id = text_field(row, "caller_id")
             recipient_id = text_field(row, "recipient_id")
             start, end = interval(row)
-            if not _in_pack(start, first, last):
+            requested = instant(row.get("requested_at"))
+            policy = rule_for(test, requested.date())
+            if not policy:
                 raise EvidenceIssue(
                     "Event date outside this pack's supported UTC dates; select a reviewed pack"
                 )
@@ -706,6 +729,15 @@ def internal_dnc_history(test, context, first, last, params):
                         "POTENTIAL_EXCEPTION",
                         "No suppression covers this caller or a mapped affiliate for the internal do-not-call request.",
                     )
+        try:
+            days = deadline_days(requested, start, "UTC", bundle.get("calendar", []), policy)
+            if days > policy["days"]:
+                status = "POTENTIAL_EXCEPTION"
+                reason = f"Entry effective after {days} {policy['unit']} days, exceeding {policy['days']}. " + reason
+        except EvidenceIssue as exc:
+            if status == "NO_EXCEPTION":
+                status = "INSUFFICIENT_DATA"
+            reason += f" Timing unresolved: {exc}"
         results.append(_result("internal_dnc", record_id, status, reason, evidence))
     for row in migrations:
         migration_id = str(row.get("id") or "")

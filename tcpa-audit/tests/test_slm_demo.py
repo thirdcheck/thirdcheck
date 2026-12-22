@@ -5,6 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import slm_demo
+from tests.ui_support import click, execute, isolate, start
+from procedure_runner import sample_csv_downloads
 
 try:
     from streamlit.testing.v1 import AppTest
@@ -197,21 +199,20 @@ class SlmHelperTests(unittest.TestCase):
 
 @unittest.skipIf(AppTest is None, "Install the app extra to run interface tests")
 class SlmPageTests(unittest.TestCase):
-    def test_checklist_shortcut_opens_slm_page(self):
-        app = AppTest.from_file(
-            str(ROOT / "streamlit_app.py"), default_timeout=20
-        ).run()
-        app.radio(key="page").set_value("Audit checklist").run()
-        next(
-            s for s in app.selectbox if s.label == "Open a procedure"
-        ).set_value("TCPA-07").run()
-        next(
-            b for b in app.button if b.label == "Open TCPA-07 two-step test"
-        ).click().run()
-        self.assertFalse(app.exception)
-        self.assertEqual(app.session_state["page"], "Run analytics")
+    def setUp(self):
+        isolate(self)
+        for target in ("model_review_view.slm_available", "model_review_view.verified_model"):
+            mock = patch(target, return_value=True)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def test_plan_shortcut_opens_model_assisted_fieldwork(self):
+        app = start("TCPA-13","TCPA-07")
+        execute(app, "TCPA-07")
+        self.assertEqual(app.session_state["nav"], "Fieldwork")
         self.assertEqual(app.session_state["slm_task_id"], "TCPA-07")
-        self.assertEqual(app.session_state["proc_test_id"], "TCPA-07")
+        self.assertEqual(app.session_state["active_test"], "TCPA-07")
+        self.assertEqual([w.key for w in app.file_uploader], ["combined_primary_TCPA-07","combined_supp_TCPA-07"])
 
     def test_valid_and_invalid_suggestions_render_and_save_review(self):
         valid_result = {
@@ -240,49 +241,40 @@ class SlmPageTests(unittest.TestCase):
             "violations": ["evidence_span does not appear verbatim in the text"],
         }
 
-        with (
-            patch("slm_demo.slm_available", return_value=True),
-            patch("slm_demo.run_evidence_analysis", return_value=valid_result),
-        ):
-            app = AppTest.from_file(
-                str(ROOT / "streamlit_app.py"), default_timeout=20
-            ).run()
-            app.radio(key="page").set_value("Run analytics").run()
-            app.selectbox(key="proc_runner_select").set_value("TCPA-07").run()
-            next(b for b in app.button if b.label == "Analyze evidence").click().run()
-            self.assertFalse(app.exception)
-            self.assertTrue(
-                any("REVOCATION_SIGNAL" in m.value for m in app.markdown)
-            )
-            next(
-                t for t in app.text_input if t.label == "Reviewer name"
-            ).set_value("Santosh")
-            next(
-                t for t in app.text_area if t.label == "Auditor rationale"
-            ).set_value("Accepted direct STOP signal.")
-            next(
-                b for b in app.button if b.label == "Save SLM review decision"
-            ).click().run()
-            self.assertFalse(app.exception)
-            self.assertEqual(len(app.session_state["slm_reviews"]), 1)
-
-        with (
-            patch("slm_demo.slm_available", return_value=True),
-            patch("slm_demo.run_evidence_analysis", return_value=invalid_result),
-        ):
-            app = AppTest.from_file(
-                str(ROOT / "streamlit_app.py"), default_timeout=20
-            ).run()
-            app.radio(key="page").set_value("Run analytics").run()
-            app.selectbox(key="proc_runner_select").set_value("TCPA-07").run()
-            next(b for b in app.button if b.label == "Analyze evidence").click().run()
-            self.assertFalse(app.exception)
-            self.assertTrue(
-                any("Invalid · Review required" in m.value for m in app.markdown)
-            )
-            self.assertTrue(
-                any("Invalid output routed to human review" in e.value for e in app.error)
-            )
+        app = start("TCPA-07")
+        execute(app, "TCPA-07")
+        primary, supporting = sample_csv_downloads("TCPA-07")
+        messages = primary[2].splitlines()[:3]
+        messages[1] = messages[1].replace(b"Thanks, the payment posted.", b"STOP")
+        app.file_uploader[0].set_value((primary[1], b"\n".join(messages), "text/csv"))
+        app.file_uploader[1].set_value((supporting[1], supporting[2], "text/csv"))
+        app.run()
+        def analyze(task, text, metadata):
+            item = valid_result if text == "STOP" else invalid_result
+            return {**item, "input_ref": metadata["input_ref"]}
+        with patch("slm_demo.run_evidence_analysis", side_effect=analyze) as infer:
+            click(app, "combined_suggest_TCPA-07")
+            self.assertEqual(infer.call_count, 2)
+        self.assertEqual(next(m.value for m in app.metric if m.label=="Unable to interpret"), "1")
+        self.assertTrue(app.button(key="combined_run_TCPA-07").disabled)
+        pipeline = app.session_state["combined_pipeline"]["TCPA-07"]
+        self.assertEqual([d["decision"] for d in pipeline["decisions"]],
+                         ["Awaiting review", "Needs further evidence"])
+        next(c for c in app.checkbox if c.key.startswith("ack_")).check().run()
+        next(b for b in app.button if b.label.startswith("Approve 1 unflagged")).click().run()
+        click(app, "combined_run_TCPA-07")
+        self.assertEqual(app.session_state["stage"], "Review")
+        reviews = app.session_state["slm_reviews"]
+        self.assertEqual([r["disposition"] for r in reviews], ["Accepted suggestion","Needs further evidence"])
+        rows = app.session_state["runs"]["TCPA-07"]["bundle"]["inbound_messages"]
+        self.assertEqual([r["revocation_review_status"] for r in rows], ["approved","pending"])
+        self.assertEqual(rows[0]["revocation_label"], "REVOCATION")
+        self.assertFalse(rows[1]["revocation_label"])
+        click(app, "step_Execute Test")
+        click(app, "combined_remove_primary_TCPA-07")
+        self.assertNotIn("TCPA-07", app.session_state["runs"])
+        self.assertFalse(app.session_state["slm_reviews"])
+        self.assertEqual(app.session_state["archived_work"][-1]["slm_reviews"], reviews)
 
 
 if __name__ == "__main__":

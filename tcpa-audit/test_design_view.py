@@ -24,7 +24,7 @@ def render_test_design(test):
     st.write(test["objective"])
     method, scope = st.columns([1, 2])
     with method:
-        st.markdown("**Method**")
+        st.markdown("**Catalog method**")
         st.write(method_label(test))
     with scope:
         st.markdown("**Applies to**")
@@ -36,7 +36,7 @@ def render_test_design(test):
         st.caption("Model-suggested labels need auditor approval before an analytical rule uses them.")
     st.markdown("**Automation boundary**")
     st.write(test["limitation"])
-    st.markdown("**Required data**")
+    st.markdown("**Data listed in the catalog**")
     required_data = test.get("required_data", [])
     if required_data:
         for item in required_data:

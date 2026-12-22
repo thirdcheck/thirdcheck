@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import timedelta
 
+from .periods import rule_for
 from .temporal import EvidenceIssue, instant, interval, iso_date
 
 
@@ -537,13 +538,10 @@ def fi_eligibility(test, context, first, last, params):
     try:
         code = params["exemption_code"]
         event_types = params["qualifying_event_types"]
-        sources = params["approved_number_sources"]
         if not isinstance(code, str) or not code.strip():
             raise EvidenceIssue("exemption_code is not configured")
         if not isinstance(event_types, list) or not event_types:
             raise EvidenceIssue("qualifying_event_types must be a nonempty list")
-        if not isinstance(sources, list) or not sources:
-            raise EvidenceIssue("approved_number_sources must be a nonempty list")
     except EvidenceIssue as exc:
         return [_result("fi_eligibility", "parameters", "INSUFFICIENT_DATA", str(exc))]
     except KeyError as exc:
@@ -589,6 +587,8 @@ def fi_eligibility(test, context, first, last, params):
                 failures.append("The event type is not on the approved list.")
             if _text(event, "account_token") and _text(row, "account_token") and _text(event, "account_token") != _text(row, "account_token"):
                 failures.append("The linked event belongs to a different account.")
+        sources = rule_for(test, at.date())["number_sources"]
+        source_ref = _text(row, "number_source_ref")
         if number_source not in sources:
             failures.append("The number source is not on the approved list for this pack.")
         if charged:
@@ -608,6 +608,9 @@ def fi_eligibility(test, context, first, last, params):
                     contact_id=subject,
                 )
             )
+        elif number_source != "customer_provided" and not source_ref:
+            results.append(_result("communication", subject, "INSUFFICIENT_DATA",
+                "Provide the number source reference and verify authorization.", _refs(row, event), contact_id=subject))
         elif purpose_kind == "review":
             results.append(
                 _result(
@@ -630,6 +633,8 @@ def fi_eligibility(test, context, first, last, params):
                     contact_id=subject,
                 )
             )
+        if source_ref:
+            results[-1]["evidence_refs"].append(source_ref)
     return results
 
 
