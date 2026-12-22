@@ -26,7 +26,8 @@ from procedure_runner import (
     subject_of,
 )
 from regaudit.workspace import read_table
-from upload_state import clear_upload, remember_upload, upload_changed
+from upload_state import clear_upload, remember_upload
+from snowflake_source import evidence_input
 from slm_demo import (
     SLM_CHANNELS,
     SLM_DISPOSITIONS,
@@ -220,12 +221,9 @@ def render_slm_review(task_id, on_scored=None):
         st.session_state,
         task_id,
         "primary",
-        st.file_uploader(
-            spec.get("primary_label", "Upload population CSV (required)"),
-            type=["csv", "xlsx"],
-            key=f"combined_primary_{task_id}",
-            on_change=upload_changed, args=(st.session_state, task_id, "primary", f"combined_primary_{task_id}"),
-        ),
+        evidence_input(task_id, "primary", spec.get("population_table", "communications"),
+                       spec.get("primary_label", "Population records (required)"),
+                       key=f"combined_primary_{task_id}"),
     )
     if up_primary and st.session_state.get(f"combined_primary_{task_id}") is None:
         note, action = st.columns([5, 1])
@@ -241,12 +239,9 @@ def render_slm_review(task_id, on_scored=None):
             st.session_state,
             task_id,
             "supporting",
-            st.file_uploader(
-                f"Upload {spec['supporting_label']} ({'required' if task_id == 'TCPA-07' else 'optional'})",
-                type=["csv", "xlsx"],
-                key=f"combined_supp_{task_id}",
-                on_change=upload_changed, args=(st.session_state, task_id, "supporting", f"combined_supp_{task_id}"),
-            ),
+            evidence_input(task_id, "supporting", spec["supporting_table"],
+                           f"{spec['supporting_label']} ({'required' if task_id == 'TCPA-07' else 'optional'})",
+                           key=f"combined_supp_{task_id}"),
         )
         if up_supp and st.session_state.get(f"combined_supp_{task_id}") is None:
             note, action = st.columns([5, 1])

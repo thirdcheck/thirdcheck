@@ -21,8 +21,9 @@ from engagement_ui import (configure_storage, home_required, render_engagement_h
                            render_storage_sidebar, persist_engagement, render_save_status, rerun)
 from scoping import default_scope_assessment, procedure_phase, scope_decision_for
 from test_design_view import render_test_design
+from snowflake_source import ICON, choose_snowflake_file, connect_sidebar, evidence_input
 from testing_methods import CONTROL, DATA, BOTH, chosen, coverage, available, method_picker
-from upload_state import clear_upload, remember_upload, upload_changed
+from upload_state import clear_upload, remember_upload
 from regaudit import load_catalog
 from audit_period_view import engagement_period, future_notice
 from regaudit.planning import citations, potential_sources
@@ -290,10 +291,23 @@ def record_run(proc_id, output, source, sample=False):
         "engagement": deepcopy(ss.engagement),
         "procedure_notes": ss.test_notes.get(proc_id, ""),
         "procedure_snapshot": procedure_snapshot(proc_id),
-        "evidence_manifest": [],
+        "evidence_manifest": snowflake_manifest(proc_id),
     }
     ss.stage = "Review"
     rerun()
+
+
+def snowflake_manifest(proc_id):
+    spec = PROCEDURE_SPECS[proc_id]
+    slots = {"primary": spec.get("population_table", "communications"),
+             "supporting": spec.get("supporting_table")}
+    return [
+        {"file": item["name"], "table": slots.get(slot, slot.removeprefix("extra_")),
+         "sha256": hashlib.sha256(item["bytes"]).hexdigest(),
+         **{key: item[key] for key in ("source", "source_table", "source_account", "query_id")}}
+        for slot, item in ss.procedure_uploads.get(proc_id, {}).items()
+        if item.get("source") == "snowflake"
+    ]
 
 
 def _show_saved_upload(proc_id, slot, uploaded, label):
@@ -377,11 +391,9 @@ def render_csv_procedure(proc_id):
                     item["optional"] = True
     evidence_guide(proc_id, spec)
     st.subheader("Upload your audit data")
-    up_comm = st.file_uploader(
-        "Upload " + human(spec.get("population_table", "communications")).lower() + " (required)",
-        type=["csv", "xlsx"], key=f"proc_comm_csv_{proc_id}",
-        on_change=upload_changed, args=(ss, proc_id, "primary", f"proc_comm_csv_{proc_id}"),
-    )
+    population_table = spec.get("population_table", "communications")
+    up_comm = evidence_input(proc_id, "primary", population_table,
+                             human(population_table) + " (required)", key=f"proc_comm_csv_{proc_id}")
     up_comm = _show_saved_upload(proc_id, "primary", up_comm, "population CSV")
     supp_table = spec.get("supporting_table")
     up_supp = None
@@ -419,11 +431,8 @@ def render_csv_procedure(proc_id):
         st.caption("Use independent totals to check whether the uploaded records cover the audit period.")
 
     if supp_table:
-        up_supp = st.file_uploader(
-            f"Upload {human(supp_table).lower()} (required)",
-            type=["csv", "xlsx"], key=f"proc_supp_csv_{proc_id}",
-            on_change=upload_changed, args=(ss, proc_id, "supporting", f"proc_supp_csv_{proc_id}"),
-        )
+        up_supp = evidence_input(proc_id, "supporting", supp_table,
+                                 human(supp_table) + " (required)", key=f"proc_supp_csv_{proc_id}")
         up_supp = _show_saved_upload(proc_id, "supporting", up_supp, spec["supporting_label"])
         if up_supp:
             supp_complete = True
@@ -436,12 +445,9 @@ def render_csv_procedure(proc_id):
         extra_uploads[file_spec["table"]] = _show_saved_upload(
             proc_id,
             f"extra_{file_spec['table']}",
-            st.file_uploader(
-                f"Upload {file_spec['label']} ({'optional' if file_spec.get('optional') else 'required'})",
-                type=["csv", "xlsx"],
-                key=f"proc_extra_{proc_id}_{file_spec['table']}",
-                on_change=upload_changed, args=(ss, proc_id, f"extra_{file_spec['table']}", f"proc_extra_{proc_id}_{file_spec['table']}"),
-            ),
+            evidence_input(proc_id, f"extra_{file_spec['table']}", file_spec["table"],
+                           f"{file_spec['label']} ({'optional' if file_spec.get('optional') else 'required'})",
+                           key=f"proc_extra_{proc_id}_{file_spec['table']}"),
             file_spec["label"],
         )
     apply_scope, scope_ref = render_scope_notice(
@@ -713,7 +719,7 @@ def add_files(test_id):
         st.markdown('<div class="evidence-section">Saved audit files in this engagement</div>', unsafe_allow_html=True)
         for digest, item in available.items():
             label, action = st.columns([5, 1])
-            label.caption(f"📄 {item['name']} · {'Fictional practice file' if item.get('fictional') else 'Uploaded evidence'} · Available for reuse")
+            label.caption(f"📄 {item['name']} · {'Snowflake snapshot' if item.get('source') == 'snowflake' else 'Fictional practice file' if item.get('fictional') else 'Uploaded evidence'} · Available for reuse")
             action.button("Remove", key=f"remove_{digest}", on_click=remove_audit_file,
                           args=(digest,), width="stretch", help=f"Remove {item['name']} from this engagement")
     else:
@@ -725,21 +731,43 @@ def choose_table(test_id, role, index, single=False):
     if not single:
         st.markdown(f"**{human(table)}** · {'Main population' if role['primary'] else 'Supporting evidence'}")
     available = audit_files()
-    if single and not available:
-        st.caption("Upload the communication records file above to continue.")
-        return None, None
-    options = [None] + list(available)
-    file_labels = {None: "Choose an uploaded file…", **{key: f"{value['name']} · uploaded" for key, value in available.items()}}
     saved_manifest = next((m for m in ss.prepared.get(test_id, {}).get("manifests", []) if m["table"] == table), {})
     saved_file = saved_manifest.get("sha256")
-    if single and len(available) == 1 and (saved_file in available or ss.get(f"_recent_upload_{test_id}") in available):
-        selected = next(iter(available))
-        st.success(f"Using {available[selected]['name']} for {human(table).lower()}.")
+    source = st.radio(f"Data source for {human(table).lower()}", ["Uploaded file", "Snowflake"],
+                      index=int(available.get(saved_file, {}).get("source") == "snowflake"),
+                      horizontal=True, key=f"source_{test_id}_{table}",
+                      format_func=lambda value: f"{ICON} Snowflake" if value == "Snowflake" else value)
+    if source == "Snowflake":
+        st.caption("Bring in the full table or view. Check date coverage below before running the procedure.")
+        imported = choose_snowflake_file(test_id, table)
+        selection_key = f"_snowflake_evidence_{test_id}_{table}"
+        if imported:
+            digest, item = imported
+            ss.library[digest] = {**item, "sha256": digest}
+            if digest != ss.get(selection_key):
+                for key in (f"complete_{test_id}", f"recon_{test_id}", f"scope_{test_id}", f"scope_ref_{test_id}"):
+                    ss.pop(key, None)
+            ss[selection_key] = digest
+        available = audit_files()
+        selected = ss.get(selection_key) or saved_file
+        if available.get(selected, {}).get("source") != "snowflake":
+            return None, None
+        st.caption(f"Snowflake snapshot · {available[selected]['name']}")
     else:
-        selected = st.selectbox(f"Choose a file for {human(table).lower()}", options,
-                                index=options.index(saved_file) if saved_file in options else 0,
-                                format_func=file_labels.get,
-                                key=f"role_{test_id}_{index}")
+        available = {key: item for key, item in available.items() if item.get("source") != "snowflake"}
+        if single and not available:
+            st.caption("Upload the communication records file above to continue.")
+            return None, None
+        options = [None] + list(available)
+        file_labels = {None: "Choose an uploaded file…", **{key: f"{value['name']} · uploaded" for key, value in available.items()}}
+        if single and len(available) == 1 and (saved_file in available or ss.get(f"_recent_upload_{test_id}") in available):
+            selected = next(iter(available))
+            st.success(f"Using {available[selected]['name']} for {human(table).lower()}.")
+        else:
+            selected = st.selectbox(f"Choose a file for {human(table).lower()}", options,
+                                    index=options.index(saved_file) if saved_file in options else 0,
+                                    format_func=file_labels.get,
+                                    key=f"role_{test_id}_{index}")
     if selected is None:
         return None, None
     item = available[selected]
@@ -790,7 +818,8 @@ def choose_table(test_id, role, index, single=False):
         if role["primary"] and not prepared:
             st.warning("The primary file has no data rows. Choose a populated file.")
             return None, None
-        return prepared, {"file": item["name"], "sha256": selected, "table": table, "mapping": mapping}
+        return prepared, {"file": item["name"], "sha256": selected, "table": table, "mapping": mapping,
+                          **{key: item[key] for key in ("source", "source_table", "source_account", "query_id") if key in item}}
     except (ValueError, TypeError, UnicodeError, ImportError) as exc:
         st.error(f"Could not prepare {human(table).lower()}: {exc}")
         return None, None
@@ -851,8 +880,8 @@ def evidence(test_id):
     else:
         st.caption("Upload your audit evidence to run this test.")
     spec = PROCEDURE_SPECS[test_id]
-    st.markdown('<div class="evidence-intro"><strong>Upload your audit data</strong>'
-                '<span>Choose the files requested below. We will show a 10-row preview and match column names before running the check.</span></div>',
+    st.markdown('<div class="evidence-intro"><strong>Add your audit data</strong>'
+                '<span>Upload a file or choose a Snowflake table for each dataset. We will show a 10-row preview and match column names before running the check.</span></div>',
                 unsafe_allow_html=True)
     st.markdown('<div class="evidence-section">Files this test needs</div>', unsafe_allow_html=True)
     for role in evidence_roles(spec):
@@ -915,9 +944,11 @@ def evidence(test_id):
     if test_id == "TCPA-02":
         timezone = st.selectbox("Source partition timezone", ["UTC", "America/New_York", "America/Chicago", "America/Los_Angeles"])
     ready = files_ready and complete and bool(reference.strip()) and (not apply_scope or bool(scope_ref.strip()))
+    from_snowflake = any(item.get("source") == "snowflake" for item in manifests)
     payload = {"mode": "uploaded", "tables": tables, "manifests": manifests,
                "fictional": fictional_upload,
-               "name": "Downloaded fictional CSVs" if fictional_upload else "Uploaded audit evidence",
+               "name": "Audit evidence including Snowflake snapshots" if from_snowflake else
+               "Downloaded fictional CSVs" if fictional_upload else "Uploaded audit evidence",
                "complete": complete, "reference": reference.strip(), "apply_scope": apply_scope,
                "scope_ref": scope_ref.strip(), "timezone": timezone}
     if st.button("Save evidence for this test", type="primary", disabled=not ready):
@@ -2303,13 +2334,14 @@ if home_required():
     st.stop()
 
 with st.sidebar:
-    st.markdown("## ◈ RegAudit")
-    st.caption("TESTING METHODS · 8508")
+    st.markdown("## ◈ Workpaper")
     st.radio("Navigation", ["Audit Planning", "Fieldwork", "Reporting"], key="nav", label_visibility="collapsed")
     st.divider()
     st.markdown(f"**{html.escape(ss.engagement['name'])}**")
     st.caption(f"{ss.engagement['start']:%b %d} – {ss.engagement['end']:%b %d, %Y}")
     st.caption(f"{len(ss.selected_tests)} tests selected · {sum(len(slots) for slots in ss.procedure_uploads.values())} attached files")
+    st.divider()
+    connect_sidebar()
     st.divider()
     render_storage_sidebar()
     with st.expander("Source and coverage"):

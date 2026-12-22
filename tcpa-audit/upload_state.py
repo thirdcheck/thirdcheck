@@ -32,9 +32,10 @@ def upload_changed(state, proc_id, slot, widget):
 class AttachedFile:
     """Minimal stand-in for a Streamlit upload after the widget is unmounted."""
 
-    def __init__(self, name: str, data: bytes):
+    def __init__(self, name: str, data: bytes, metadata=None):
         self.name = name
         self._data = data
+        self.metadata = metadata or {}
 
     def getvalue(self) -> bytes:
         return self._data
@@ -46,14 +47,15 @@ def remember_upload(state, proc_id: str, slot: str, uploaded):
     slots = store.setdefault(proc_id, {})
     if uploaded is not None:
         data = uploaded.getvalue()
-        incoming = {"name": uploaded.name, "bytes": data}
+        incoming = {"name": uploaded.name, "bytes": data, **getattr(uploaded, "metadata", {})}
         if slots.get(slot) != incoming:
             _invalidate_upload(state, proc_id)
         slots[slot] = incoming
-        return AttachedFile(uploaded.name, data)
+        return AttachedFile(uploaded.name, data, getattr(uploaded, "metadata", {}))
     saved = slots.get(slot)
     if saved:
-        return AttachedFile(saved["name"], saved["bytes"])
+        return AttachedFile(saved["name"], saved["bytes"],
+                            {key: value for key, value in saved.items() if key not in {"name", "bytes"}})
     return None
 
 

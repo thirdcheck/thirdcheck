@@ -54,7 +54,7 @@ class ScopingTests(unittest.TestCase):
         app.button(key="clear_scope").click().run()
         self.assertFalse(app.exception)
         self.assertTrue(all(not field.value for field in app.multiselect))
-        self.assertTrue(all(not field.value for field in app.text_input))
+        self.assertTrue(all(not field.value for field in app.main.text_input))
         scope = app.session_state["scope_assessment"]
         self.assertFalse(scope["approved"])
         self.assertFalse(scope["recommendations"])
