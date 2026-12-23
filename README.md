@@ -43,7 +43,7 @@ To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a securit
 
 ## Contributors
 
-- Santosh Vasudevan
+- [Santosh Vasudevan](https://www.linkedin.com/in/santosh-srivatsa/)
 - [Arunprakash Nagarajan](https://www.linkedin.com/in/arunprakashfbg/)
 - [Velu Natarajan](https://www.linkedin.com/in/velunatarajan/)
 

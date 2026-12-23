@@ -51,7 +51,7 @@ The code is on [GitHub](https://github.com/thirdcheck/thirdcheck). Report proble
 
 ## Contributors
 
-- Santosh Vasudevan
+- [Santosh Vasudevan](https://www.linkedin.com/in/santosh-srivatsa/)
 - [Arunprakash Nagarajan](https://www.linkedin.com/in/arunprakashfbg/)
 - [Velu Natarajan](https://www.linkedin.com/in/velunatarajan/)
 
