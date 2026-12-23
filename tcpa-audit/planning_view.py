@@ -8,7 +8,6 @@ from engagement_ui import persist_engagement, rerun
 from scoping import (
     BUSINESS_UNIT_OPTIONS,
     CHANNEL_OPTIONS,
-    PHASE_ORDER,
     PURPOSE_OPTIONS,
     TECHNOLOGY_OPTIONS,
     TRI_STATE_OPTIONS,
@@ -19,7 +18,7 @@ from scoping import (
     validate_scope_answers,
 )
 from test_design_view import render_test_design
-from workflow_state import utc_now
+from workflow_state import ordered_test_ids, utc_now
 from datetime import date
 from audit_period_view import engagement_period, future_notice
 
@@ -335,11 +334,10 @@ def _render_scope_section(ss, tests, archive_work):
         st.caption("**Output:** A confirmed scope assessment with an internal traceability reference that generates a recommended audit program.")
 
     if scope.get("approved"):
-        ref = scope.get("scope_ref") or f"scope://tcpa-01/v{scope.get('version', 1)}"
         doc = (scope.get("answers") or {}).get("supporting_doc", "").strip()
         doc_part = f" · Supporting doc: {doc}" if doc else ""
         st.success(
-            f"Scope confirmed (`{ref}`{doc_part}) by {scope.get('confirmed_by') or ss.engagement.get('reviewer', 'auditor')}. "
+            f"Scope confirmed by {scope.get('confirmed_by') or ss.engagement.get('reviewer', 'auditor')}{doc_part}. "
             "Subsequent communication checks can inherit this scope for blank rows while preserving explicit row-level decisions."
         )
     elif scope.get("recommendations"):
@@ -540,7 +538,7 @@ def _scroll_hint(step, *, show_intro=False, jump=False):
 def _confirm_program(ss):
     scope = ss.scope_assessment
     recs = scope["recommendations"]
-    chosen = [key for key in ss.selected_tests if key != "TCPA-01"]
+    chosen = ordered_test_ids(key for key in ss.selected_tests if key != "TCPA-01")
     count = len(chosen)
     review = sum(recs.get(key, {}).get("status") == "Review needed" for key in chosen)
     updating = bool(scope.get("version") or scope.get("plan_created"))
@@ -590,7 +588,7 @@ def _confirm_program(ss):
             "disposition": "Scope approved",
             "reviewer": confirmed_by,
             "note": (
-                f"Confirmed TCPA-01 scope ({scope_ref}) in Audit Planning. "
+                f"Confirmed TCPA-01 scope (version {new_version}) in Audit Planning. "
                 f"Included: {inc_total}, Review needed: {rev_total}, Excluded: {exc_total}."
                 + (f" Supporting documentation: {doc}." if doc else "")
             ),
@@ -669,7 +667,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                 col.metric(STATUS_LABELS[status], sum(r["status"] == status for k, r in recs.items() if k != "TCPA-01"))
         else:
             st.info("Choose tests manually or use Determine Audit Scope for recommendations.")
-        st.write("Include a test to choose how to perform it. You can change the method later in Fieldwork.")
+        st.write("Include the procedures you want to perform in Fieldwork.")
         st.button("＋ Add a custom test", on_click=_editor, args=(ss, "add"), type="primary")
         if recs:
             a, b, c = st.columns([2, 1, 1])
@@ -691,6 +689,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
             and (not search or search.lower() in f"{key} {test['title']} {test['objective']}".lower())
             and (area == "All topics" or test.get("area") == area)
         ]
+        filtered = ordered_test_ids(filtered)
         st.caption(f"Showing {len(filtered)} of {len(tests) - 1} fieldwork tests · Inclusion is an auditor scoping decision, not a compliance conclusion.")
         if not filtered:
             st.info("No matching procedures. Try another topic or search term, or add a custom test.")
@@ -743,7 +742,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
 
     if ss.planning_view == "plan":
         st.subheader("Audit Plan")
-        fieldwork_keys = [k for k in ss.selected_tests if k != "TCPA-01"]
+        fieldwork_keys = ordered_test_ids(k for k in ss.selected_tests if k != "TCPA-01")
         if recs and not ss.scope_assessment.get("approved"):
             st.warning("Draft plan · Scope has not been confirmed. Return to Select & Edit Tests to confirm it.")
         elif fieldwork_keys:
@@ -761,38 +760,34 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
         if not fieldwork_keys:
             st.info("Your plan is empty. Complete TCPA-01 scoping to generate recommendations, or select tests manually.")
         else:
-            for phase in PHASE_ORDER:
-                phase_keys = [k for k in fieldwork_keys if procedure_phase(k) == phase]
-                if phase == "Audit Planning":
-                    st.markdown(f"#### {phase}")
-                    scope = ss.get("scope_assessment") or {}
-                    with st.container(border=True):
-                        left, right = st.columns([4, 1.2])
-                        left.markdown(f"**TCPA-01 · {tests['TCPA-01']['title']}**")
-                        left.caption(tests["TCPA-01"]["objective"])
-                        if scope.get("approved"):
-                            left.caption(f"Audit Planning · Scope approved ({scope.get('scope_ref', '')})")
-                        else:
-                            left.caption("Audit Planning · Draft / not yet confirmed")
-                        right.button("Open scoping", key="plan_open_tcpa01", width="stretch", on_click=_change_view, args=(ss, "scope"))
-                elif phase_keys:
-                    st.markdown(f"#### {phase}")
-                for key in phase_keys:
-                    test = tests[key]
-                    rec = recs.get(key)
-                    rec_badge = f" · Scope: {STATUS_LABELS[rec['status']]}" if rec else ""
-                    with st.container(border=True):
-                        left, right = st.columns([4, 1.2])
-                        left.markdown(f"**{key} · {test['title']}**")
-                        left.caption(test["objective"])
-                        left.caption(f"Applies to: {test.get('applicability', 'Auditor-defined scope')}{rec_badge}")
-                        left.caption(f"{test_status(key)} · version {ss.test_versions.get(key, 1)}")
-                        right.button("Open test", key=f"open_{key}", width="stretch", on_click=navigate,
-                                     args=("Fieldwork", key, "Understand"))
-                        right.button("Edit test", key=f"plan_edit_{key}", width="stretch", on_click=_editor,
-                                     args=(ss, "edit", key))
-                        with st.expander("View test design & evidence"):
-                            render_test_design(test)
+            st.markdown("#### Scope assessment")
+            scope = ss.get("scope_assessment") or {}
+            with st.container(border=True):
+                left, right = st.columns([4, 1.2])
+                left.markdown(f"**TCPA-01 · {tests['TCPA-01']['title']}**")
+                left.caption(tests["TCPA-01"]["objective"])
+                if scope.get("approved"):
+                    left.caption("Audit Planning · Scope approved")
+                else:
+                    left.caption("Audit Planning · Draft / not yet confirmed")
+                right.button("Open scoping", key="plan_open_tcpa01", width="stretch", on_click=_change_view, args=(ss, "scope"))
+            st.markdown("#### Selected procedures")
+            for key in fieldwork_keys:
+                test = tests[key]
+                rec = recs.get(key)
+                rec_badge = f" · Scope: {STATUS_LABELS[rec['status']]}" if rec else ""
+                with st.container(border=True):
+                    left, right = st.columns([4, 1.2])
+                    left.markdown(f"**{key} · {test['title']}**")
+                    left.caption(test["objective"])
+                    left.caption(f"Applies to: {test.get('applicability', 'Auditor-defined scope')}{rec_badge}")
+                    left.caption(f"{test_status(key)} · version {ss.test_versions.get(key, 1)}")
+                    right.button("Open test", key=f"open_{key}", width="stretch", on_click=navigate,
+                                 args=("Fieldwork", key, "Understand"))
+                    right.button("Edit test", key=f"plan_edit_{key}", width="stretch", on_click=_editor,
+                                 args=(ss, "edit", key))
+                    with st.expander("View test design & evidence"):
+                        render_test_design(test)
             with st.container(key="next_plan"):
                 st.button("Continue to Fieldwork →", type="primary", on_click=navigate,
                           args=("Fieldwork", fieldwork_keys[0], "Understand"))
@@ -841,7 +836,7 @@ def _procedure_form(ss, tests, manual, sources, save_procedure):
                     ss.notice = f"{key} added to your audit plan."
                     rerun()
         return
-    key = st.selectbox("Procedure to edit", list(tests), format_func=lambda value: f"{value} · {tests[value]['title']}", key="editor_test")
+    key = st.selectbox("Procedure to edit", ordered_test_ids(tests), format_func=lambda value: f"{value} · {tests[value]['title']}", key="editor_test")
     test = tests[key]
     with st.expander("View current test design & sources"):
         render_test_design(test)

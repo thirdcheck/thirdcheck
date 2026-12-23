@@ -159,10 +159,12 @@ def connect_sidebar():
 def choose_snowflake_file(test_id, table):
     current = st.session_state.get("_snowflake")
     if not current:
-        st.caption("Connect Snowflake under Data Connectors in the sidebar.")
+        st.info("In the left sidebar, open **Data Connectors → Snowflake** and sign in. "
+                "Then choose a warehouse, database and schema. Return here to select your table.")
         return None
-    if not current.get("schema"):
-        st.caption("Choose your warehouse, database and schema under Data Connectors.")
+    if not all(current.get(field) for field in ("warehouse", "database", "schema")):
+        st.info("In the left sidebar, open **Data Connectors → Snowflake**. Choose a warehouse, "
+                "database and schema, then click **Use selected sources**. Return here to select your table.")
         return None
     key = f"snowflake_{test_id}_{table}"
     if st.button("Refresh Snowflake tables", key=f"{key}_refresh"):
@@ -171,6 +173,9 @@ def choose_snowflake_file(test_id, table):
         except Exception:
             st.error("Could not list tables. Check your role or reconnect.")
     names = current["names"]
+    if not names:
+        st.caption("No tables or views are visible in the selected schema. Check your selection under Data Connectors.")
+        return None
     suggested = f"{test_id.replace('-', '_')}_{table}".upper()
     name = st.selectbox("Snowflake table or view", [None, *names],
                         index=names.index(suggested) + 1 if suggested in names else 0,
@@ -201,17 +206,18 @@ def evidence_input(test_id, slot, table, label, *, key):
 
     state = st.session_state
     saved = state.get("procedure_uploads", {}).get(test_id, {}).get(slot, {})
-    source = st.radio(f"Source · {label}", ["Upload CSV or Excel", "Snowflake"],
+    role_label = re.sub(r"\b(?:CSV|Excel)\b", "", label, flags=re.IGNORECASE)
+    role_label = " ".join(role_label.removeprefix("Upload ").split())
+    source = st.radio(role_label, ["Upload CSV or Excel", "Snowflake"],
                       index=int(saved.get("source") == "snowflake"),
                       horizontal=True, key=f"{key}_source",
                       format_func=lambda value: f"{ICON} Snowflake" if value == "Snowflake" else value)
     if source == "Snowflake":
-        st.caption("Imports the full table or view. Check the preview and audit period before running.")
         imported = choose_snowflake_file(test_id, table)
         if imported:
             _, item = imported
             metadata = {field: item[field] for field in ("source", "source_table", "source_account", "query_id")}
             return AttachedFile(item["name"], item["bytes"], metadata)
         return None
-    return st.file_uploader(label, type=["csv", "xlsx"], key=key,
+    return st.file_uploader(f"Upload {role_label[0].lower() + role_label[1:]}", type=["csv", "xlsx"], key=key,
                             on_change=upload_changed, args=(state, test_id, slot, key))

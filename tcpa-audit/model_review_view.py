@@ -10,7 +10,7 @@ import hashlib
 import json
 import time
 import os
-from guided_evidence import evidence_guide, review_columns
+from guided_evidence import evidence_guide, evidence_role_name, review_columns, show_attached_evidence
 from pathlib import Path
 
 import pandas as pd
@@ -68,13 +68,13 @@ def is_packaged_example(uploaded):
     return False
 
 
-def map_procedure_upload(uploaded, fields, key_prefix):
+def map_procedure_upload(uploaded, fields, key_prefix, table):
     headers, records = read_table(uploaded.getvalue(), uploaded.parser_filename)
     stamp = hashlib.sha256(uploaded.getvalue()).hexdigest()[:12]
-    mapping = review_columns(headers, fields, uploaded.name, len(records), f"{key_prefix}_{stamp}", from_snowflake=uploaded.from_snowflake)
+    mapping = review_columns(headers, fields, uploaded.name, len(records), f"{key_prefix}_{stamp}", table=table)
     prepared = prepare_procedure_rows(records, mapping, fields)
     if prepared:
-        st.markdown(f"**Preview mapped rows from `{uploaded.name}`**")
+        st.markdown(f"**Preview · {evidence_role_name(table)}**")
         st.dataframe(pd.DataFrame(prepared).head(8), hide_index=True, width="stretch")
     else:
         st.caption(f"`{uploaded.name}` has headers but no data rows.")
@@ -161,7 +161,7 @@ TWO_STEP_COPY = {
     "TCPA-03": {
         "intro": "Identify why messages were sent, then compare reviewed interpretations with the campaign register.",
         "step1": "Identify the purpose of each message",
-        "step1_help": "Upload communications and, if available, the campaign register. Technology comes from the file. AI suggests the purpose.",
+        "step1_help": "Add communication records and, if available, the campaign register. AI suggests the purpose. Technology comes from the records.",
         "extract_btn": "Analyze {n:,} messages",
         "step2": "Compare message purposes with campaign records",
         "score_btn": "Check for differences",
@@ -169,7 +169,7 @@ TWO_STEP_COPY = {
     "TCPA-07": {
         "intro": "Identify customer opt-out requests, then check whether the bank recorded them.",
         "step1": "Identify customer opt-out requests",
-        "step1_help": "Upload inbound messages and recorded cases. Review the words supporting each AI suggestion.",
+        "step1_help": "Add inbound messages and recorded cases. Review the words supporting each AI suggestion.",
         "extract_btn": "Analyze {n:,} messages",
         "step2": "Check whether opt-out requests were recorded",
         "score_btn": "Match requests to cases",
@@ -204,9 +204,6 @@ def render_slm_review(task_id, on_scored=None):
         try:
             if not os.environ.get("AUDIT_LLM_BASE_URL"):
                 verified_model()
-                st.caption("Local AI ready · You decide which interpretations to approve.")
-            else:
-                st.caption("Configured model endpoint · You decide which interpretations to approve.")
             ready = True
         except (OSError, ImportError, ValueError, RuntimeError) as exc:
             st.warning("The local model is unavailable. Check the model file and runtime before analyzing messages.")
@@ -225,12 +222,11 @@ def render_slm_review(task_id, on_scored=None):
                        spec.get("primary_label", "Population records (required)"),
                        key=f"combined_primary_{task_id}"),
     )
-    if up_primary and st.session_state.get(f"combined_primary_{task_id}") is None:
-        note, action = st.columns([5, 1])
-        note.caption(f"Snowflake snapshot · `{up_primary.name}`" if up_primary.from_snowflake else f"Attached population file: `{up_primary.name}`")
-        if action.button("Remove", key=f"combined_remove_primary_{task_id}"):
-            clear_upload(st.session_state, task_id, "primary")
-            st.rerun()
+    show_attached_evidence(
+        up_primary, spec.get("population_table", "communications"), f"combined_remove_primary_{task_id}",
+        lambda: clear_upload(st.session_state, task_id, "primary"),
+        restored=st.session_state.get(f"combined_primary_{task_id}") is None,
+    )
     up_supp = None
     supp_complete = True
     supp_ref = "workpaper://batch-reconciliation"
@@ -243,12 +239,11 @@ def render_slm_review(task_id, on_scored=None):
                            f"{spec['supporting_label']} ({'required' if task_id == 'TCPA-07' else 'optional'})",
                            key=f"combined_supp_{task_id}"),
         )
-        if up_supp and st.session_state.get(f"combined_supp_{task_id}") is None:
-            note, action = st.columns([5, 1])
-            note.caption(f"Attached {spec['supporting_label']}: `{up_supp.name}`")
-            if action.button("Remove", key=f"combined_remove_supp_{task_id}"):
-                clear_upload(st.session_state, task_id, "supporting")
-                st.rerun()
+        show_attached_evidence(
+            up_supp, spec["supporting_table"], f"combined_remove_supp_{task_id}",
+            lambda: clear_upload(st.session_state, task_id, "supporting"),
+            restored=st.session_state.get(f"combined_supp_{task_id}") is None,
+        )
         if up_supp:
             supp_complete = True
             supp_ref = f"{'snowflake' if up_supp.from_snowflake else 'upload'}://{up_supp.name}"
@@ -256,7 +251,7 @@ def render_slm_review(task_id, on_scored=None):
             supp_complete = False
             supp_ref = ""
         if task_id == "TCPA-07" and not up_supp:
-            st.info("Upload the revocation cases CSV before extracting labels.")
+            st.info("Add the revocation records before extracting labels.")
 
     packaged = is_packaged_example(up_primary) and (not up_supp or is_packaged_example(up_supp))
     practice_run = False
@@ -276,11 +271,11 @@ def render_slm_review(task_id, on_scored=None):
             st.error(str(exc))
         else:
             if not records:
-                st.warning("The uploaded CSV has headers but no data rows.")
+                st.warning("The selected source has no data rows.")
             else:
                 stamp = hashlib.sha256(up_primary.getvalue()).hexdigest()[:12]
                 field_specs = combined_population_fields(spec["primary_fields"], task_id)
-                mapping = review_columns(headers, field_specs, up_primary.name, len(records), f"combined_map_{task_id}_{stamp}", from_snowflake=up_primary.from_snowflake)
+                mapping = review_columns(headers, field_specs, up_primary.name, len(records), f"combined_map_{task_id}_{stamp}", table=spec.get("population_table", "communications"))
                 text_options = ["— Select message text —"] + headers
                 text_default = 0
                 for candidate in ("message_text", "message_body", "text"):
@@ -312,7 +307,7 @@ def render_slm_review(task_id, on_scored=None):
                         preview["message_text"] = [
                             row.get(text_choice, "") for row in records
                         ]
-                    st.markdown(f"**Preview mapped rows from `{up_primary.name}`**")
+                    st.markdown(f"**Preview · {evidence_role_name(spec.get('population_table', 'communications'))}**")
                     st.dataframe(preview.head(8), hide_index=True, width="stretch")
                 if map_error:
                     st.info(map_error)
@@ -368,6 +363,7 @@ def render_slm_review(task_id, on_scored=None):
                             up_supp,
                             spec["supporting_fields"],
                             f"combined_smap_{task_id}_{stamp}",
+                            spec["supporting_table"],
                         )
                     except (ValueError, UnicodeError) as exc:
                         map_error = str(exc)

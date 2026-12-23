@@ -1,5 +1,8 @@
 """Shared evidence instructions and file review for analytical procedures."""
+import csv
+from io import StringIO
 import html
+from pathlib import Path
 
 import streamlit as st
 
@@ -39,7 +42,7 @@ def evidence_guide(test_id, spec):
             for col, (label, name, data) in zip(st.columns(len(downloads)), downloads):
                 col.download_button(label, data, name, "text/csv", width="stretch", key=f"practice_{test_id}_{name}")
     roles = evidence_roles(spec)
-    st.markdown("#### Files this test needs")
+    st.markdown("#### Data this test needs")
     for i, role in enumerate(roles):
         label = role["table"].replace("_", " ").capitalize()
         detail = "Records to test" if not i else "Supporting records for comparison"
@@ -50,39 +53,77 @@ def evidence_guide(test_id, spec):
                     f'<small>{detail} · {html.escape(examples or "Review the sample file for the expected fields")}</small></div>',
                     unsafe_allow_html=True)
     if len(roles) > 1:
-        st.caption("Upload each file in its named space. Check the row count and preview for each file before continuing.")
+        st.caption("Choose a source for each dataset. Check the row count and preview before continuing.")
     else:
-        st.caption("Only one file is needed. Check the row count and preview after upload.")
+        st.caption("Choose one source and check the row count and preview.")
 
 
-def show_snowflake_source(name, count=None):
-    """Give the qualified table name its own line and room to wrap."""
+SOURCE_STYLES = {
+    "snowflake": (ICON, "Table obtained from Snowflake", "imported"),
+    "databricks": (":material/table_view:", "Table obtained from Databricks", "imported"),
+    "csv": (":material/csv:", "CSV uploaded", "uploaded"),
+    "xlsx": (":material/table_view:", "Excel workbook uploaded", "uploaded"),
+}
+
+
+def evidence_role_name(table):
+    if table == "campaigns":
+        return "Campaign records"
+    if table == "communications":
+        return "Communication records"
+    return table.replace("_", " ").capitalize()
+
+
+def show_evidence_source(name, *, source, count=None, role=None):
+    """Render the same source card for uploaded files and connected tables."""
+    icon, title, action = SOURCE_STYLES.get(source, (":material/description:", "Evidence added", "available"))
     with st.container(border=True):
-        st.markdown(f"{ICON} **Table obtained from Snowflake**")
+        if role:
+            st.markdown(f"**{html.escape(role)}**")
+        st.markdown(f"{icon} **{title}**")
         st.markdown(
             f'<div style="font-family:monospace;font-weight:650;overflow-wrap:anywhere">'
             f'{html.escape(name)}</div>',
             unsafe_allow_html=True,
         )
         if count is not None:
-            st.caption(f"{count:,} records imported")
+            st.caption(f"{count:,} records {action}")
 
 
-def review_columns(headers, fields, name, count, prefix, *, from_snowflake=False):
-    if from_snowflake:
-        show_snowflake_source(name, count)
-        st.caption("Check the sample below for correct dates, identifiers and values.")
-    else:
-        st.markdown(f"**Review your data** · `{name}`")
-        st.caption(f"{count:,} records · Check the sample below for correct dates, identifiers and values.")
+def show_snowflake_source(name, count=None):
+    show_evidence_source(name, source="snowflake", count=count)
+
+
+def show_attached_evidence(attached, table, remove_key, on_remove, *, restored):
+    """Show the evidence role, provider, source name and record count together."""
+    if not attached:
+        return
+    file_type = Path(attached.parser_filename).suffix.lower().lstrip(".")
+    provider = attached.metadata.get("source")
+    source = file_type if provider in (None, "uploaded") else provider
+    count = None
+    if file_type == "csv":
+        try:
+            rows = csv.reader(StringIO(attached.getvalue().decode("utf-8-sig"), newline=""))
+            next(rows, None)
+            count = sum(1 for row in rows if any(row))
+        except (UnicodeError, csv.Error):
+            pass  # Validation below reports unreadable files.
+    show_evidence_source(attached.name, source=source, count=count, role=evidence_role_name(table))
+    if provider in {"snowflake", "databricks"} or restored:
+        st.button(f"Remove {evidence_role_name(table).lower()}", key=remove_key, on_click=on_remove)
+
+
+def review_columns(headers, fields, name, count, prefix, *, table):
+    role = evidence_role_name(table)
     missing = [label for key, label, required in fields if required and key not in headers]
-    if missing:
-        st.warning("Choose the columns that contain " + ", ".join(missing))
-    else:
-        st.success("All required column names matched. Check that the values look right.")
     mapping = {}
-    with st.expander("Choose or correct the columns used for this file", expanded=bool(missing)):
-        st.caption("For each item the test needs, select its column in your file. For example, Contact time might be called Call Date.")
+    with st.expander(f"Column mapping · {role}", expanded=bool(missing)):
+        st.caption(f"Source · {name} · {count:,} records")
+        if missing:
+            st.warning("Choose the columns for " + ", ".join(missing))
+        else:
+            st.caption("All required column names matched. Check the preview to verify the values.")
         cols = st.columns(2)
         for index, (key, label, required) in enumerate(fields):
             options = ["— Select column —" if required else "— Not used —", *headers]

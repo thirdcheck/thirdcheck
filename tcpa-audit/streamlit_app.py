@@ -29,8 +29,9 @@ from audit_period_view import engagement_period, future_notice
 from regaudit.planning import citations, potential_sources
 from regaudit.temporal import instant
 from regaudit.workspace import read_table, csv_bytes, review_record
-from guided_evidence import evidence_guide, review_columns, show_snowflake_source
+from guided_evidence import evidence_guide, evidence_role_name, review_columns, show_attached_evidence, show_evidence_source, show_snowflake_source
 from workflow_state import (
+    ordered_test_ids,
     evidence_roles, fingerprint, state_label, invalidate_test, utc_now, engagement_zip,
 )
 
@@ -313,12 +314,8 @@ def snowflake_manifest(proc_id):
 def _show_saved_upload(proc_id, slot, uploaded, label):
     """Restore a saved CSV and let the auditor remove it."""
     attached = remember_upload(ss, proc_id, slot, uploaded)
-    if attached and uploaded is None:
-        note, action = st.columns([5, 1])
-        note.caption(f"Snowflake snapshot · `{attached.name}`" if attached.from_snowflake else f"Attached {label}: `{attached.name}`")
-        if action.button("Remove", key=f"proc_remove_{proc_id}_{slot}"):
-            clear_upload(ss, proc_id, slot)
-            rerun()
+    show_attached_evidence(attached, label, f"proc_remove_{proc_id}_{slot}",
+                           lambda: clear_upload(ss, proc_id, slot), restored=uploaded is None)
     return attached
 
 
@@ -328,27 +325,24 @@ def render_scope_notice(proc_id, *, row_level=False):
     apply_scope = False
     scope_ref = ""
     if decision["can_inherit"]:
-        doc_note = f", {decision['supporting_doc']}" if decision["supporting_doc"] else ""
+        st.info(f"**Audit Planning confirmed that {proc_id} is in scope.**")
+        if decision["supporting_doc"]:
+            st.caption(f"Scope documentation · {decision['supporting_doc']}")
         if row_level:
-            st.info(
-                f"**{proc_id}** is in scope (`{decision['scope_ref']}`{doc_note}). "
-                "Blank rows count as in scope. Rows marked no or unknown are left alone."
-            )
             inherit_label = "Treat blank rows as in scope"
             scope_mode = st.radio(
                 "How should blank rows be handled?",
-                [
-                    inherit_label,
-                    "Leave blank rows for review",
-                ],
+                [inherit_label, "Leave blank rows for review"],
                 horizontal=True,
                 key=f"proc_scope_mode_{proc_id}",
+                help="A blank row is one with no scope decision for this test. Existing row decisions are kept.",
             )
             if scope_mode == inherit_label:
                 apply_scope = True
                 scope_ref = decision["scope_ref"]
-        else:
-            st.info(f"**{proc_id}** is in scope (`{decision['scope_ref']}`{doc_note}).")
+                st.caption("Rows with no scope decision will be checked. Rows marked No or Unknown keep their original decisions.")
+            else:
+                st.caption("Rows with no scope decision will be left for review. Existing row decisions are kept.")
         return apply_scope, scope_ref
     if not decision["approved"]:
         reason_msg = "TCPA-01 scope has not been confirmed in Audit Planning."
@@ -390,11 +384,11 @@ def render_csv_procedure(proc_id):
                 if item["table"] == "calendar":
                     item["optional"] = True
     evidence_guide(proc_id, spec)
-    st.subheader("Upload your audit data")
+    st.subheader("Add your audit data")
     population_table = spec.get("population_table", "communications")
     up_comm = evidence_input(proc_id, "primary", population_table,
                              human(population_table) + " (required)", key=f"proc_comm_csv_{proc_id}")
-    up_comm = _show_saved_upload(proc_id, "primary", up_comm, "population CSV")
+    up_comm = _show_saved_upload(proc_id, "primary", up_comm, population_table)
     supp_table = spec.get("supporting_table")
     up_supp = None
     supp_complete = True
@@ -433,7 +427,7 @@ def render_csv_procedure(proc_id):
     if supp_table:
         up_supp = evidence_input(proc_id, "supporting", supp_table,
                                  human(supp_table) + " (required)", key=f"proc_supp_csv_{proc_id}")
-        up_supp = _show_saved_upload(proc_id, "supporting", up_supp, spec["supporting_label"])
+        up_supp = _show_saved_upload(proc_id, "supporting", up_supp, supp_table)
         if up_supp:
             supp_complete = True
             supp_ref = f"{'snowflake' if up_supp.from_snowflake else 'upload'}://{up_supp.name}"
@@ -448,7 +442,7 @@ def render_csv_procedure(proc_id):
             evidence_input(proc_id, f"extra_{file_spec['table']}", file_spec["table"],
                            f"{file_spec['label']} ({'optional' if file_spec.get('optional') else 'required'})",
                            key=f"proc_extra_{proc_id}_{file_spec['table']}"),
-            file_spec["label"],
+            file_spec["table"],
         )
     apply_scope, scope_ref = render_scope_notice(
         proc_id, row_level=spec.get("unit") == "communication"
@@ -465,7 +459,7 @@ def render_csv_procedure(proc_id):
         return
     comm_stamp = hashlib.sha256(up_comm.getvalue()).hexdigest()[:12]
     st.subheader("Review the data we will test")
-    comm_mapping = review_columns(comm_headers, spec["primary_fields"], up_comm.name, len(comm_records), f"proc_map_{proc_id}_{comm_stamp}", from_snowflake=up_comm.from_snowflake)
+    comm_mapping = review_columns(comm_headers, spec["primary_fields"], up_comm.name, len(comm_records), f"proc_map_{proc_id}_{comm_stamp}", table=population_table)
     prepared_comm = None
     comm_map_error = None
     try:
@@ -475,7 +469,7 @@ def render_csv_procedure(proc_id):
     if comm_map_error:
         st.info(comm_map_error)
     elif prepared_comm is not None:
-        st.markdown(f"**Preview mapped rows from `{up_comm.name}`**")
+        st.markdown(f"**Preview · {evidence_role_name(population_table)}**")
         st.dataframe(pd.DataFrame(prepared_comm).head(8), hide_index=True, width="stretch")
     prepared_supp = []
     supp_map_error = None
@@ -487,7 +481,7 @@ def render_csv_procedure(proc_id):
             st.info(f"Could not read `{up_supp.name}`: {supp_map_error}")
         else:
             supp_stamp = hashlib.sha256(up_supp.getvalue()).hexdigest()[:12]
-            supp_mapping = review_columns(supp_headers, spec["supporting_fields"], up_supp.name, len(supp_records), f"proc_smap_{proc_id}_{supp_stamp}", from_snowflake=up_supp.from_snowflake)
+            supp_mapping = review_columns(supp_headers, spec["supporting_fields"], up_supp.name, len(supp_records), f"proc_smap_{proc_id}_{supp_stamp}", table=supp_table)
             try:
                 prepared_supp = prepare_procedure_rows(supp_records, supp_mapping, spec["supporting_fields"])
             except ValueError as exc:
@@ -495,7 +489,7 @@ def render_csv_procedure(proc_id):
             if supp_map_error:
                 st.info(supp_map_error)
             elif prepared_supp:
-                st.markdown(f"**Preview mapped rows from `{up_supp.name}`**")
+                st.markdown(f"**Preview · {evidence_role_name(supp_table)}**")
                 st.dataframe(pd.DataFrame(prepared_supp).head(8), hide_index=True, width="stretch")
             elif not supp_records:
                 st.caption(f"`{up_supp.name}` has headers but no data rows.")
@@ -516,12 +510,12 @@ def render_csv_procedure(proc_id):
             extra_headers, extra_records = read_table(uploaded.getvalue(), uploaded.parser_filename)
             extra_stamp = hashlib.sha256(uploaded.getvalue()).hexdigest()[:12]
             extra_mapping = review_columns(extra_headers, file_spec["fields"], uploaded.name, len(extra_records),
-                                           f"proc_emap_{proc_id}_{file_spec['table']}_{extra_stamp}", from_snowflake=uploaded.from_snowflake)
+                                           f"proc_emap_{proc_id}_{file_spec['table']}_{extra_stamp}", table=file_spec["table"])
             prepared_extra[file_spec["table"]] = prepare_procedure_rows(
                 extra_records, extra_mapping, file_spec["fields"],
             )
             if prepared_extra[file_spec["table"]]:
-                st.markdown(f"**Preview mapped rows from `{uploaded.name}`**")
+                st.markdown(f"**Preview · {evidence_role_name(file_spec['table'])}**")
                 st.dataframe(
                     pd.DataFrame(prepared_extra[file_spec["table"]]).head(8),
                     hide_index=True,
@@ -785,10 +779,9 @@ def choose_table(test_id, role, index, single=False):
             headers, rows = read_table(data, item["name"])
         required_fields = [(key, label) for key, label, required in fields if required]
         auto_matched = sum(key in headers for key, _ in required_fields)
-        if item.get("source") == "snowflake":
-            show_snowflake_source(display_name, len(rows))
-        else:
-            st.markdown("**Review the data we will test**")
+        show_evidence_source(display_name, source=item.get("source") if item.get("source") in
+                             {"snowflake", "databricks"} else Path(item["name"]).suffix.lower().lstrip("."),
+                             count=len(rows), role=evidence_role_name(table))
         count_col, found_col = st.columns(2)
         count_col.metric("Records in this file", f"{len(rows):,}")
         found_col.metric("Required information found", f"{auto_matched} of {len(required_fields)}")
@@ -799,7 +792,7 @@ def choose_table(test_id, role, index, single=False):
             st.warning("We could not identify: " + ", ".join(missing_labels) + ". Tell us where to find it below.")
         st.caption("Sample rows from your original file. Check that dates, identifiers and other values look right.")
         st.dataframe(pd.DataFrame(rows).head(8), hide_index=True, width="stretch")
-        with st.expander(f"Something looks wrong? Correct how we read `{display_name}`",
+        with st.expander(f"Column mapping · {evidence_role_name(table)}",
                          expanded=auto_matched != len(required_fields)):
             st.write(
                 f"For each item the test needs, choose the column in `{display_name}` that contains it. "
@@ -2200,7 +2193,7 @@ def show_period(test_id):
 
 
 def render_test():
-    fieldwork_tests = [k for k in ss.selected_tests if k != "TCPA-01"]
+    fieldwork_tests = ordered_test_ids(k for k in ss.selected_tests if k != "TCPA-01")
     if not fieldwork_tests:
         st.info("TCPA-01 is performed in Audit Planning. Select or recommend tests in Audit Planning to begin Fieldwork.")
         st.button("Open Audit Planning", on_click=open_tcpa01_scoping)
@@ -2257,7 +2250,7 @@ def render_workpapers():
         st.info("No test work has been recorded yet. Open a procedure to begin.")
         st.button("Go to audit planning", type="primary", on_click=navigate, args=("Audit Planning",))
         return
-    keys = list(dict.fromkeys(ss.selected_tests + list(ss.runs) + list(ss.conclusions)))
+    keys = ordered_test_ids([*ss.selected_tests, *ss.runs, *ss.conclusions])
     planned = [k for k in keys if k != "TCPA-01"]
     recorded = sum(k in ss.conclusions for k in planned)
     unresolved = [k for k in planned if k not in ss.conclusions or ss.conclusions[k]["disposition"] in

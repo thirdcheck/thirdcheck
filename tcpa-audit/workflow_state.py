@@ -3,11 +3,24 @@
 import hashlib
 import io
 import json
+import re
 import zipfile
 from datetime import datetime, timezone
 
 from regaudit.workspace import export_workpapers
 from regaudit.planning import citations, potential_sources
+
+
+def ordered_test_ids(keys):
+    """Sort numbered TCPA procedures first, followed by custom procedures."""
+    def sort_key(key):
+        match = re.fullmatch(r"TCPA-(\d+)", key)
+        if match:
+            return 0, int(match[1]), key
+        prefix, sep, suffix = key.rpartition("-")
+        return 1, prefix.casefold(), int(suffix) if sep and suffix.isdigit() else -1, key.casefold(), key
+
+    return sorted(dict.fromkeys(keys), key=sort_key)
 
 
 def fingerprint(value):
@@ -62,7 +75,7 @@ def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, note
              "auditor_notes": notes.get(key, ""),
              "status": "Review recorded" if key in conclusions else
                        "Awaiting review" if key in runs else "Not started"}
-            for key in selected]
+            for key in ordered_test_ids(selected)]
     for item in plan:
         details = (coverage or {}).get(item["test_id"])
         if details:
