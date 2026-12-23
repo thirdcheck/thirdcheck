@@ -6,7 +6,7 @@ from datetime import date
 
 import streamlit as st
 
-from thirdcheck.app.audit_period_view import engagement_period, future_notice
+from thirdcheck.app.audit_period_view import future_notice
 from thirdcheck.app.engagement_ui import persist_engagement, rerun
 from thirdcheck.app.scoping import (
     BUSINESS_UNIT_OPTIONS,
@@ -32,7 +32,8 @@ STYLE = """<style>
 .planning-step {flex:1;border:1px solid #dce6eb;background:#fff;border-radius:12px;padding:13px 15px;color:#637884;font-size:.9rem;}
 .planning-step.active {background:#e7f5f2;border-color:#208278;color:#12574f;}
 .planning-step.done {background:#f0f6f7;color:#245b65;}
-.planning-step strong {display:block;font-size:.92rem;}
+.planning-step strong {display:block;font-size:.88rem;font-weight:550;}
+.planning-step.active strong {font-size:1rem;font-weight:700;}
 .planning-step small {display:block;margin-top:3px;font-size:.78rem;}
 .regulation-card {border:1px solid #cbdfe3;background:#eff7f8;border-radius:12px;padding:15px 18px;margin-bottom:18px;}
 .regulation-card b {color:#14525c;}
@@ -273,7 +274,7 @@ def _setup(ss, archive_work):
                     "Lead auditor / reviewer", value=draft.get("reviewer", ""),
                     placeholder="Name of the person responsible for this engagement",
                 )
-                st.markdown("**Review your engagement**")
+                st.markdown("#### Review your engagement")
                 st.write(f"**{draft['name']}**")
                 st.write(draft["organization"])
                 st.write(f"TCPA · {draft['start']:%b %d, %Y} – {draft['end']:%b %d, %Y}")
@@ -695,13 +696,6 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
         with st.container(key="next_scope"):
             _render_scope_section(ss, tests, archive_work)
         return
-    if ss.planning_view in ("tests", "plan"):
-        by_gap = {}
-        for key in ss.selected_tests:
-            for gap in engagement_period(tests[key], e)["unverified_periods"]:
-                by_gap.setdefault(gap, []).append(key)
-        for gap, keys in by_gap.items():
-            st.caption(f"🟠 Verify historical requirements · {gap} · " + ", ".join(keys))
     if ss.planning_view == "tests":
         st.subheader("Select & Edit Tests")
         status_filter = "All"
