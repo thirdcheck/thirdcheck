@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from .catalog import load_catalog
-from .periods import bounds, rule_for, split_population, result_version
+from .periods import bounds, result_version, rule_for, split_population
 from .tables import TABLES, VIRTUAL_COMPLETENESS
 from .temporal import EvidenceIssue, instant, interval, text_field, zone
 from .wave1 import WAVE1_EXECUTORS

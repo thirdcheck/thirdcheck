@@ -1,10 +1,10 @@
 """Read-only Snowflake evidence selection for the local workspace."""
-from base64 import b64encode
 import csv
 import hashlib
 import io
-from pathlib import Path
 import re
+from base64 import b64encode
+from pathlib import Path
 
 import streamlit as st
 

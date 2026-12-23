@@ -7,8 +7,8 @@ import re
 import zipfile
 from datetime import datetime, timezone
 
-from regaudit.workspace import export_workpapers
 from regaudit.planning import citations, potential_sources
+from regaudit.workspace import export_workpapers
 
 
 def ordered_test_ids(keys):
@@ -106,6 +106,7 @@ def engagement_zip(engagement, selected, tests, runs, conclusions, reviews, note
                 "sample": run.get("sample", False), "source": run.get("source"),
                 "run_at": run.get("run_at"), "procedure_notes": run.get("procedure_notes", ""),
                 "evidence_manifest": run.get("evidence_manifest", []),
+                "result_exports": run.get("result_exports", []),
                 "procedure_snapshot": run.get("procedure_snapshot"),
                 "test_id": test_id}, indent=2))
     return buffer.getvalue()

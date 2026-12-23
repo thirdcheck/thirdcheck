@@ -1,7 +1,7 @@
 """Shared evidence instructions and file review for analytical procedures."""
 import csv
-from io import StringIO
 import html
+from io import StringIO
 from pathlib import Path
 
 import streamlit as st

@@ -32,7 +32,7 @@ Saved engagements can retain files and review decisions on local disk. Use ficti
 
 ## Try the archived command-line example
 
-Python 3.9+ with an IANA timezone database is required. macOS and most Linux environments provide one; on Windows, install the `tzdata` package if needed.
+Python 3.11+ with an IANA timezone database is required. macOS and most Linux environments provide one; on Windows, install the `tzdata` package if needed.
 
 From the repository directory, no installation is necessary:
 

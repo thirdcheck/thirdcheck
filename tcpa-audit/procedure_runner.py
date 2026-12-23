@@ -3068,6 +3068,7 @@ def run_procedure_batch(
 def summarize_tcpa02_reconciliation(bundle: dict, report: dict) -> dict:
     """Compute the 8-metric TCPA-02 population reconciliation summary."""
     from collections import Counter
+
     from regaudit.wave1 import instant, iso_date, zone
 
     comms = bundle.get("communications") or []

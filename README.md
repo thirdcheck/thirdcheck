@@ -114,7 +114,7 @@ python3 -m venv .venv
 .venv/bin/python -m streamlit run streamlit_app.py --server.port 8502
 ```
 
-Open http://127.0.0.1:8502. Sample tables for each implemented procedure are in `tcpa-audit/examples/`. The engine alone, including on Python 3.9+:
+Open http://127.0.0.1:8502. Sample tables for each implemented procedure are in `tcpa-audit/examples/`. The engine alone:
 
 ```bash
 cd tcpa-audit

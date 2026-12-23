@@ -2,8 +2,11 @@
 
 import html
 from copy import deepcopy
+from datetime import date
 
 import streamlit as st
+
+from audit_period_view import engagement_period, future_notice
 from engagement_ui import persist_engagement, rerun
 from scoping import (
     BUSINESS_UNIT_OPTIONS,
@@ -19,9 +22,6 @@ from scoping import (
 )
 from test_design_view import render_test_design
 from workflow_state import ordered_test_ids, utc_now
-from datetime import date
-from audit_period_view import engagement_period, future_notice
-
 
 STYLE = """<style>
 .planning-banner {background:linear-gradient(115deg,#103c4b,#176773);border-radius:16px;padding:22px 26px;color:white;margin:0 0 20px;}
@@ -454,7 +454,7 @@ def _select_recommendations(ss, *, open_tests=True):
 
 
 def _scroll_hint(step, *, show_intro=False, jump=False):
-    """Jump to the action without changing the selection or submitting the plan."""
+    """Guide the auditor to the next action on the current screen."""
     label = {
         "tests": "Scroll down to confirm procedures and view your audit plan",
         "plan": "Scroll down to continue to Fieldwork",
@@ -467,6 +467,16 @@ def _scroll_hint(step, *, show_intro=False, jump=False):
         "review": "Scroll down to record your review",
         "report": "Scroll down to download workpapers",
     }[step]
+    state = st.session_state
+    # Reloads from inputs and filters keep the current scroll position.
+    view = (
+        state.get("nav"), step,
+        state.get("active_test") if state.get("nav") == "Fieldwork" else None,
+        state.get("engagement_step") if step == "setup" else None,
+        state.get("planning_action") if step == "edit" else None,
+    )
+    reset = state.get("_scroll_hint_view") != view
+    state["_scroll_hint_view"] = view
     # Only fixed UI copy is passed to this script. No engagement data is interpolated.
     st.html("""
     <style>
@@ -490,48 +500,83 @@ def _scroll_hint(step, *, show_intro=False, jump=False):
         .planning-jump {right:.5rem;bottom:.5rem;max-width:min(15rem,94vw);font-size:.78rem}
     }
     </style>
+    <span id="end-STEP" aria-hidden="true" style="display:block;height:1px"></span>
     <button type="button" class="planning-jump" id="jump-STEP" hidden>
         LABEL <span aria-hidden="true">↓</span>
     </button>
     <script>
     (() => {
         const cue = document.getElementById("jump-STEP");
-        const actions = [...document.querySelectorAll(".st-key-next_STEP button[kind]")]
-            .filter(button => (button.getAttribute("kind") === "primary" ||
-                               button.getAttribute("kind") === "primaryFormSubmit") &&
-                              button.getClientRects().length && !button.closest("details:not([open])"));
-        const action = actions.at(-1);
-        if (!cue || !action) return;
-        if (SHOW_INTRO) {
-            requestAnimationFrame(() => {
+        const end = document.getElementById("end-STEP");
+        const main = document.getElementById("stMain") || document.querySelector('[data-testid="stMain"]');
+        if (!cue || !end) return;
+        cue.disposeScrollHint?.();
+
+        let target = null;
+        let frame = null;
+        const observer = new IntersectionObserver(entries => {
+            const entry = entries.find(entry => entry.target === target);
+            if (entry) {
+                cue.hidden = entry.isIntersecting ||
+                    entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0);
+            }
+        }, {root:main});
+        const refresh = () => {
+            frame = null;
+            if (!cue.isConnected) {
+                dispose();
+                return;
+            }
+            const actions = [...document.querySelectorAll(".st-key-next_STEP button[kind]")]
+                .filter(button => ["primary", "primaryFormSubmit", "primaryDownload"]
+                    .includes(button.getAttribute("kind")) &&
+                    button.getClientRects().length && !button.closest("details:not([open])"));
+            const next = actions.at(-1) || end;
+            if (target !== next) {
+                observer.disconnect();
+                target = next;
+                observer.observe(target);
+            }
+        };
+        const changes = new MutationObserver(() => {
+            if (frame === null) frame = requestAnimationFrame(refresh);
+        });
+        const initialScroll = requestAnimationFrame(() => {
+            if (!cue.isConnected) return;
+            if (SHOW_INTRO) {
                 const intro = document.getElementById("plan-review");
                 intro?.focus({preventScroll:true});
                 intro?.scrollIntoView({block:"center", behavior:"instant"});
-            });
-        }
-        const observer = new IntersectionObserver(([entry]) => {
-            if (!cue.isConnected || !action.isConnected) {
-                observer.disconnect();
-                return;
+            } else if (AUTO_JUMP) {
+                if (!target.disabled) target.focus({preventScroll:true});
+                target.scrollIntoView({block:"end", behavior:"instant"});
+            } else if (RESET_SCROLL) {
+                main?.scrollTo({top:0, behavior:"instant"});
+                window.scrollTo({top:0, behavior:"instant"});
             }
-            cue.hidden = entry.isIntersecting || entry.boundingClientRect.top < 0;
         });
-        observer.observe(action);
-        if (AUTO_JUMP) {
-            requestAnimationFrame(() => {
-                action.focus({preventScroll:true});
-                action.scrollIntoView({block:"end", behavior:"instant"});
-            });
-        }
+        const dispose = () => {
+            observer.disconnect();
+            changes.disconnect();
+            if (frame !== null) cancelAnimationFrame(frame);
+            cancelAnimationFrame(initialScroll);
+        };
+        cue.disposeScrollHint = dispose;
+        changes.observe(main || document.body, {
+            subtree:true, childList:true, attributes:true, attributeFilter:["open"]
+        });
+        refresh();
         cue.onclick = () => {
+            if (!target || !target.isConnected) return;
             const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-            action.focus({preventScroll:true});
-            action.scrollIntoView({block:"center", behavior:reduced ? "instant" : "smooth"});
+            if (!target.disabled) target.focus({preventScroll:true});
+            target.scrollIntoView({block:"center", behavior:reduced ? "instant" : "smooth"});
         };
     })();
     </script>
     """.replace("STEP", step).replace("LABEL", label).replace("SHOW_INTRO", "true" if show_intro else "false")
-       .replace("AUTO_JUMP", "true" if jump else "false"),
+       .replace("AUTO_JUMP", "true" if jump else "false")
+       .replace("RESET_SCROLL", "true" if reset else "false"),
             unsafe_allow_javascript=True)
 
 
