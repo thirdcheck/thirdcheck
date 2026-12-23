@@ -63,11 +63,8 @@ def is_packaged_example(uploaded):
     if name != uploaded.name or not name.startswith("tcpa-"):
         return False
     digest = hashlib.sha256(uploaded.getvalue()).digest()
-    for folder in (EXAMPLES_DIR, EXAMPLES_DIR / "archive"):
-        path = folder / name
-        if path.is_file() and hashlib.sha256(path.read_bytes()).digest() == digest:
-            return True
-    return False
+    path = EXAMPLES_DIR / name
+    return path.is_file() and hashlib.sha256(path.read_bytes()).digest() == digest
 
 
 def map_procedure_upload(uploaded, fields, key_prefix, table):

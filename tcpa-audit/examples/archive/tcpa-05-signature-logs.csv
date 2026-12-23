@@ -1,3 +1,0 @@
-id,consent_id,signed_at,evidence_ref
-SIG-ON,ONTIME,2026-02-01T00:00:00Z,sig://on
-SIG-AFTER,AFTER,2026-02-01T00:00:01Z,sig://after

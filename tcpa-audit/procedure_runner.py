@@ -2655,8 +2655,6 @@ def sample_csv_downloads(test_id: str) -> list[tuple[str, str, bytes]]:
         loaded = []
         for label, fname in file_map[test_id]:
             path = EXAMPLES_DIR / fname
-            if not path.exists():
-                path = EXAMPLES_DIR / "archive" / fname
             if path.exists():
                 loaded.append((label, fname, path.read_bytes()))
         if len(loaded) == len(file_map[test_id]):

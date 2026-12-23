@@ -1,4 +1,0 @@
-id,account_token,event_type,occurred_at,evidence_ref
-EVT-OK,ACCT-1,fraud_alert,2026-10-15T14:00:00Z,evt://ok
-EVT-AFTER,ACCT-1,fraud_alert,2026-10-15T16:00:00Z,evt://after
-EVT-TYPE,ACCT-1,collections,2026-10-15T14:00:00Z,evt://type

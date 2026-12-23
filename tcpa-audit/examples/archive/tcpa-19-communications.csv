@@ -1,4 +1,0 @@
-id,caller_id,recipient_id,channel,purpose,occurred_at,exemption_basis,evidence_ref
-C-SAME,BANK-A,CUST-1,sms,servicing,2026-10-15T12:00:00Z,fraud_alert,msg://same
-C-LATER,BANK-A,CUST-2,sms,servicing,2026-10-15T12:00:01Z,fraud_alert,msg://later
-C-PLAIN,BANK-A,CUST-1,sms,marketing,2026-10-15T13:00:00Z,,msg://plain

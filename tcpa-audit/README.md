@@ -32,7 +32,7 @@ Open http://127.0.0.1:8501. On Windows, use `.venv\Scripts\python` instead of `.
 
 Saved engagements can retain files and review decisions on local disk. Use fictional data and keep the prototype local. It is not configured for shared bank deployment.
 
-## Try the archived command-line example
+## Try the command-line example
 
 Python 3.11+ with an IANA timezone database is required. macOS and most Linux environments provide one; on Windows, install the `tzdata` package if needed.
 
@@ -42,7 +42,7 @@ From the repository directory, no installation is necessary:
 python3 -m regaudit catalog
 python3 -m regaudit catalog --implemented
 python3 -m regaudit show TCPA-04
-python3 -m regaudit run --input examples/archive/tcpa-bank.json --output audit-output
+python3 -m regaudit run --input examples/tcpa-bank.json --output audit-output
 python3 -m unittest discover -s tests -v
 ```
 
@@ -57,7 +57,7 @@ The synthetic bank example contains eight contacts. Its expected findings includ
 
 ## What can be tested across a population?
 
-| Audit area | Approach | Covered by the archived example |
+| Audit area | Approach | Covered by the example |
 |---|---|---|
 | Recipient-local calling hours | Deterministic timestamp and timezone comparison | Yes |
 | Prior consent | Match reviewed permission history before each contact; inspect artifacts separately | Metadata check |
@@ -80,7 +80,7 @@ from pathlib import Path
 from regaudit import list_tests, run_audit
 
 tests = list_tests("tcpa", implemented_only=True)
-bundle = json.loads(Path("examples/archive/tcpa-bank.json").read_text())
+bundle = json.loads(Path("examples/tcpa-bank.json").read_text())
 report = run_audit(bundle)
 print(report["unique_contacts_with_potential_exceptions"])
 ```
@@ -118,7 +118,7 @@ The catalog is a proposed, scoped bank audit program. It is not an exhaustive in
 
 ## Design and next steps
 
-The [project design](docs/design.md) covers the complete engagement workflow, regulation-pack model, AI boundaries and delivery roadmap. The prototype handles catalog discovery → prepared data → analytics → session-based reviewer dispositions → evidence exports. Source-system integrations, persistent engagements, manual workpaper completion, legal-pack approval and remediation tracking remain future work.
+The [main README](../README.md#product-vision) covers the audit workflow, AI boundaries, what works today and what is planned. Legal-pack approval and remediation tracking remain future work.
 
 The runtime is in-memory and unbenchmarked for large bank populations. Production adoption should add a validated SQL/DuckDB execution layer, partition-level reconciliation, access controls and reviewer workflow. Do not assume changing the compute backend preserves the audit semantics without equivalence tests.
 

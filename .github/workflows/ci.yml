@@ -62,7 +62,7 @@ jobs:
       - run: python -m pip install .
       # Installed without the app extra, so only the engine's own tests run here.
       - run: python -m unittest -v tests.test_engine tests.test_cli tests.test_workspace
-      - run: regaudit run --input examples/archive/tcpa-bank.json --output audit-output
+      - run: regaudit run --input examples/tcpa-bank.json --output audit-output
 
   tcpa-app:
     name: TCPA app / ${{ matrix.os }}

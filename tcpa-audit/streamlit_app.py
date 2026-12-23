@@ -697,11 +697,8 @@ def audit_files():
 def packaged_example_path(name):
     if name != Path(name).name or not name.startswith("tcpa-"):
         return None
-    for folder in (ROOT / "examples", ROOT / "examples" / "archive"):
-        path = folder / name
-        if path.is_file():
-            return path
-    return None
+    path = ROOT / "examples" / name
+    return path if path.is_file() else None
 
 
 def is_packaged_example(name, data):
@@ -908,8 +905,6 @@ def evidence(test_id):
                 name = ("tcpa-13-upload-practice-1000.csv" if test_id == "TCPA-13"
                         else f"tcpa-{number}-large-{role['table'].replace('_', '-')}.csv")
                 path = ROOT / "examples" / name
-                if not path.is_file():
-                    path = ROOT / "examples" / "archive" / name
                 if path.is_file():
                     st.download_button(f"Download {human(role['table']).lower()} CSV", path.read_bytes(),
                                        name, "text/csv", key=f"practice_download_{test_id}_{role['table']}")

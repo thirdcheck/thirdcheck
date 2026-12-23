@@ -76,7 +76,6 @@ def build():
     write("tcpa-09-large-suppressions.csv", list(suppressions[0]), suppressions)
     write("tcpa-11-large-communications.csv", list(contacts11[0]), contacts11)
     write("tcpa-11-large-dnc-checks.csv", list(checks[0]), checks)
-    write("tcpa-13-large-communications.csv", list(contacts13[0]), contacts13)
     upload13 = [{**row, "source_system": "DIALER-EAST" if number % 2 else "DIALER-WEST",
                  "campaign_id": f"CMP-{1 + number % 8:02d}",
                  "extract_batch": "DEMO-2026-10"}
