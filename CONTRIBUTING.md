@@ -23,7 +23,7 @@
 
 2. Commit and push to your dev branch (or a `feature/*` branch off it).
 3. Open a pull request into `main`. Keep it focused on one phase step or fix.
-4. CI (`ruff`, `ruff format --check`, `mypy`, `pytest`) must pass, and the other developer approves.
+4. CI must pass, and the other developer approves.
 5. Merge with **squash and merge**, using a descriptive PR title as the commit message.
 6. After a merge, bring `main` back into both dev branches (`git merge origin/main`) before continuing.
 
@@ -38,8 +38,14 @@
 ### Before opening a pull request
 
 ```bash
+# TCPA app and engine, after the install steps in the README
+cd tcpa-audit
+uvx ruff@0.16.9 check .
+.venv/bin/python -m unittest discover -s tests
+
+# Evidence model, if you changed it
+cd ../audit-llm
 uv run ruff check . && uv run ruff format --check .
-uv run mypy
 uv run pytest
 ```
 

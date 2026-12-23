@@ -546,4 +546,6 @@ These procedures stay `manual`. The checks add readiness rows and report section
 
 ## Relationship to `plan.md` Track A
 
+`plan.md` and `audit_core/` are archived under the Git tag `archive/original-app`.
+
 `plan.md` Phase 2 calls for allowlisted rule operators in `audit_core/rules.py`. The executors here are the reference behavior for those rules. Each one maps to a small set of operators: interval match, window count, business-day delta, set difference, and partition reconcile. Track A can port them with equivalence tests against these fixtures, rather than redefining the semantics.
