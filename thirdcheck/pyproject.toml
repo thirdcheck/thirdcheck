@@ -10,11 +10,21 @@ readme = "PYPI.md"
 requires-python = ">=3.11"
 dependencies = ["snowflake-connector-python>=3.15,<5"]
 license = {text = "Apache-2.0"}
+authors = [
+  {name = "Santosh Vasudevan"},
+  {name = "Arunprakash Nagarajan"},
+  {name = "Velu Natarajan"},
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Programming Language :: Python :: 3",
   "Topic :: Office/Business :: Financial",
 ]
+
+[project.urls]
+Homepage = "https://github.com/thirdcheck/thirdcheck"
+Documentation = "https://github.com/thirdcheck/thirdcheck/tree/main/website"
+Issues = "https://github.com/thirdcheck/thirdcheck/issues"
 
 [project.scripts]
 thirdcheck = "thirdcheck.cli:main"

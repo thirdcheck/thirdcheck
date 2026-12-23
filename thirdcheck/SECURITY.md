@@ -6,4 +6,4 @@ The core package reads local JSON and writes local workpapers. The optional Stre
 
 Use tokenized customer and account identifiers. Keep reversible token maps and source artifacts in approved bank systems. Outputs still reveal contact patterns, case tokens and internal reference paths and need appropriate access controls. The prototype does not provide encryption, authentication, role-based review, digital signatures or retention enforcement.
 
-The repository's example is synthetic. Do not submit customer data, production evidence or credentials in issues, pull requests or fixtures. Before public release, maintainers should configure a private vulnerability reporting channel; none is configured in this local starter repository.
+The repository's example is synthetic. Do not submit customer data, production evidence or credentials in issues, pull requests or fixtures. Report security problems privately, as described in [the security policy](../SECURITY.md).

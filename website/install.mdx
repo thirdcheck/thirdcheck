@@ -3,9 +3,39 @@ title: "Install"
 description: "Get ThirdCheck running on your computer."
 ---
 
-You need **Python 3.11 or later**. To check, run `python3 --version` on a Mac or Linux computer, or `py --version` on Windows.
+## 1. Check your Python version
 
-## Install and start
+You need **Python 3.11 or later**. Many computers have an older version, so check first:
+
+<Tabs>
+  <Tab title="Mac or Linux">
+    ```bash
+    python3 --version
+    ```
+  </Tab>
+  <Tab title="Windows">
+    ```powershell
+    py --version
+    ```
+  </Tab>
+</Tabs>
+
+If it shows 3.10 or lower, install a newer version from [python.org](https://www.python.org/downloads/), then open a new terminal window. If you installed Python 3.12, use `python3.12` in place of `python3` below, or `py -3.12` in place of `py` on Windows.
+
+<Accordion title="I use Conda">
+  If your prompt starts with `(base)`, you can add a newer Python without changing your existing one:
+
+  ```bash
+  conda create -y -n thirdcheck python=3.12
+  conda activate thirdcheck
+  python -m pip install --pre "thirdcheck[app]"
+  thirdcheck app
+  ```
+
+  You can then skip step 2. To start ThirdCheck again later, run the `conda activate` line, then `thirdcheck app`.
+</Accordion>
+
+## 2. Install and start
 
 <Tabs>
   <Tab title="Mac or Linux">
@@ -40,7 +70,7 @@ Your browser opens ThirdCheck at `http://127.0.0.1:8501`. That address works onl
 | `Port 8501 is already in use` | ThirdCheck may already be open in another window. Close it, or run `thirdcheck app --port 8502`. |
 | `The app needs extra components` | Install with `[app]` in the name, as shown above. |
 | `command not found: thirdcheck` | Run the `activate` command again, then retry. |
-| `No matching distribution found` | Check that Python is 3.11 or later, and that you included `--pre`. |
+| `No matching distribution found` | Your Python is probably older than 3.11. See [step 1](#1-check-your-python-version). Also check that you included `--pre`. |
 
 ## Update or remove
 

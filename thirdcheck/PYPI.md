@@ -8,7 +8,7 @@ ThirdCheck is an open-source tool that guides internal auditors from a regulator
 
 ## Try it
 
-You need Python 3.11 or later.
+You need **Python 3.11 or later**. Check with `python3 --version` first, or `py --version` on Windows. With an older version, the install fails with "No matching distribution found".
 
 ```sh
 python -m pip install --pre "thirdcheck[app]"
@@ -44,5 +44,15 @@ thirdcheck run --input sample.json --output audit-output
 ## Where your work is saved
 
 `thirdcheck app` prints the folder when it starts. To choose another, set `THIRDCHECK_DATA_DIR`. Removing the package does not delete saved work.
+
+## Source and help
+
+The code is on [GitHub](https://github.com/thirdcheck/thirdcheck). Report problems or suggest improvements in [Issues](https://github.com/thirdcheck/thirdcheck/issues). Never include customer data.
+
+## Contributors
+
+- Santosh Vasudevan
+- [Arunprakash Nagarajan](https://www.linkedin.com/in/arunprakashfbg/)
+- [Velu Natarajan](https://www.linkedin.com/in/velunatarajan/)
 
 Licensed under Apache 2.0.

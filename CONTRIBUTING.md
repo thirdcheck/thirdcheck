@@ -24,18 +24,27 @@
 
 To release, open a pull request from `dev` into `main` and merge it the same way.
 
+## Set up
+
+Use Python 3.11 or later. With an older version, the install fails with a message about `setup.py`.
+
+```bash
+cd thirdcheck
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[app]' ruff
+.venv/bin/thirdcheck app
+```
+
 ## Before you open a pull request
 
 ```bash
-# App and engine, after the install steps in the README
-cd thirdcheck
-uvx ruff@0.16.9 check .
+.venv/bin/python -m ruff check .
 .venv/bin/python -m unittest discover -s tests
-
-# Evidence model, if you changed it
-cd ../audit-llm
-uv run ruff check . && uv run ruff format --check .
-uv run pytest
+.venv/bin/python docs/build_site_reference.py
 ```
 
-Never commit real customer data, workpapers, passwords, tokens or `.streamlit/secrets.toml`. Contributions are licensed under [Apache 2.0](LICENSE).
+The last command updates the website pages that come from the test catalog.
+
+For new audit tests and rules, read [the rule guidelines](thirdcheck/CONTRIBUTING.md).
+
+Never commit customer data, real workpapers, passwords or tokens. Use fictional data in tests and examples. Contributions are licensed under [Apache 2.0](LICENSE).

@@ -8,12 +8,6 @@ ThirdCheck connects a regulatory provision to a proposed audit procedure, requir
 
 The Streamlit workspace offers **29 proposed TCPA procedures**. Of these, **25 have executable checks on uploaded tables**, including procedures that also require human review. The Python core uses the standard library. The workspace can optionally use the local evidence model for TCPA-03 and TCPA-07. The auditor determines applicability and approves conclusions.
 
-[See the product vision, workflow diagram and roadmap](../README.md#product-vision).
-
-## Location in the shared repository
-
-This independent TCPA audit prototype lives in `thirdcheck/`. From the repository root, run `cd thirdcheck` before using the commands below.
-
 ## Open the auditor workspace
 
 The Streamlit app guides auditors through Audit Planning, Fieldwork and Reporting. It supports CSV and Excel uploads, column mapping, readiness checks, reviewer decisions and downloadable workpapers.
@@ -31,10 +25,6 @@ Your browser opens http://127.0.0.1:8501. On Windows, use `.venv\Scripts\` inste
 **Start with fictional data.** In Audit Planning, create an engagement and include TCPA-13. In Fieldwork, download the practice CSV for that test, upload it through the audit data workflow and review the mapped fields before running the check.
 
 A source checkout saves engagements in `audit-data/`. An installed copy uses your own application folder, which `thirdcheck app` prints when it starts. Saved engagements can retain files and review decisions on local disk. Use fictional data and keep the prototype local. It is not configured for shared bank deployment.
-
-### If you used it before the rename
-
-The folder was `tcpa-audit/` and the package was `regaudit`. Create a new `.venv` in `thirdcheck/`. Engagements saved in `tcpa-audit/audit-data/` still open. To keep everything in one place, close the app and move that folder to `thirdcheck/audit-data/`. The older `REGAUDIT_DATA_DIR` setting still works.
 
 ## Try the command-line example
 
@@ -122,7 +112,7 @@ The catalog is a proposed, scoped bank audit program. It is not an exhaustive in
 
 ## Design and next steps
 
-The [main README](../README.md#product-vision) covers the audit workflow, AI boundaries, what works today and what is planned. Legal-pack approval and remediation tracking remain future work.
+Legal-pack approval and remediation tracking remain future work.
 
 The runtime is in-memory and unbenchmarked for large bank populations. Production adoption should add a validated SQL/DuckDB execution layer, partition-level reconciliation, access controls and reviewer workflow. Do not assume changing the compute backend preserves the audit semantics without equivalence tests.
 

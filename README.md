@@ -2,114 +2,51 @@
 
 **Augmenting the third line, from regulation to workpaper.**
 
-ThirdCheck is an open-source Python project that guides auditors from a regulatory requirement to a documented conclusion. It starts with the **Telephone Consumer Protection Act (TCPA)**. The auditor decides what applies, which evidence is sufficient and what to report.
+ThirdCheck is an open-source tool that guides internal auditors from a regulatory requirement, through testing and evidence, to a draft workpaper. It currently covers the US **Telephone Consumer Protection Act (TCPA)** for banks. More regulations are planned.
 
-[Open the TCPA workspace instructions](#run-the-tcpa-procedure-workspace) · [Browse the test catalog](thirdcheck/docs/tcpa-test-catalog.md)
+> **Early version: use fictional data only.** ThirdCheck has no login and stores saved work unencrypted on your computer. Do not use it with customer data.
 
-## Product vision
+![Results of a contact-hours test, grouped by outcome, using fictional data](website/images/results.png)
 
-For every test, an auditor should be able to answer **What did we check? What evidence supports the result? What did we leave untested?** The diagram shows the target workflow, including planned capabilities.
+## Try it
 
-![Audit workflow from regulation and test selection through data analytics and shared RAG evidence review to auditor approval and the final engagement report](docs/product-workflow.png)
+You need **Python 3.11 or later**. Check with `python3 --version` first, or `py --version` on Windows. With an older version, the install fails with "No matching distribution found".
 
-### What works today
+```sh
+python -m pip install --pre "thirdcheck[app]"
+thirdcheck app
+```
 
-The [TCPA workspace](thirdcheck/) has **29 proposed procedures**. Of these, **25 can run checks on uploaded tables**. Many still require judgment. TCPA-01, TCPA-24, TCPA-28 and TCPA-29 are reviewer-led. Running a check does not establish that the entire audit objective was met.
+Your browser opens the workspace. Follow [your first audit](website/first-audit.mdx) with the fictional practice files.
 
-| Area | Available in this branch | Planned additions |
-| --- | --- | --- |
-| Planning | Engagement setup, scope questions, editable test selection, custom tests and saved local engagements | Import prior audits, compare coverage and manage regulation updates across packs |
-| Fieldwork | CSV and Excel uploads, field mapping, readiness checks, rule execution and result review | Snowflake and Databricks connections, independent method selection and explicit reporting of skipped analytics |
-| AI assistance | Optional local classification for TCPA-03 and TCPA-07 with auditor review | Shared retrieval, cited document assessments and organization-hosted model support |
-| Reporting | Reviewer decisions, workpaper preview and downloadable outputs | AI-drafted test narratives, consolidated engagement workpaper and formal sign-off |
+## How it works
 
-### 1. Audit planning
+1. **Plan.** Describe what the bank does and get a recommended set of tests.
+2. **Test.** Upload CSV or Excel files. Fixed rules check each record you supply.
+3. **Review.** See why each item was flagged and record your decision.
+4. **Report.** Download draft workpapers that show the work done and what is still open.
 
-Start a new engagement or resume one. Select the regulation and the version covering the audit period, then identify the business activities, products and channels in scope. A reviewed catalog proposes tests with objectives, applicability, steps, source references, required data and evidence requests. Auditors can edit criteria, add procedures or explain exclusions. The approved criteria govern subsequent testing.
+Of the 29 proposed tests, 25 have automated checks and many still need judgment. The same data gives the same results. **The auditor decides what applies and what to conclude.**
 
-When a prior audit is available, compare its procedures with the current plan. Highlight new requirements, changed criteria and previously tested areas that are now omitted. Ask the auditor to resolve differences before confirming scope.
+## Limits
 
-### 2. Choose how to test each objective
+The tests are proposals, not a complete list of TCPA requirements, and have not had a formal legal review. A check that finds no exception does not show compliance. ThirdCheck does not give legal advice, certify compliance or have any regulator's endorsement. [Read all the limits](website/limits.mdx).
 
-| Method | Auditor's question | Example |
-| --- | --- | --- |
-| Control and evidence review | Is the control documented, and what shows it operated? | **TCPA-24** — Compare procedures with training records and evidence of staff readiness. |
-| Data analytics | Which supplied records meet or fail a defined rule? | **TCPA-13** — Compare contact time in the recipient's time zone with the applicable window. |
-| Both | Do the records corroborate the documented process? | **TCPA-07** — Review how revocation requests are recognized and check how incoming messages were classified. |
+## In this repository
 
-If an auditor reviews a procedure but skips available analytics, the workpaper should say **Analytics not performed**, record the reason and explain the limit on coverage. A policy can describe a control without proving that staff followed it.
-
-### 3. Execute tests and trace the evidence
-
-**Structured data.** Show required files, fields and examples before upload or connection. Map columns, check missing values and duplicates, and reconcile totals against the source population. Explain the rule, exclusions and exception criteria before showing results. Each flag should lead back to the input records and rule version. Processing every supplied row alone cannot establish population completeness.
-
-**AI-assisted analytics.** A local model can suggest communication purpose for TCPA-03 or flag possible revocation language for TCPA-07. The auditor reviews ambiguous labels and can correct them. Deterministic rules use the reviewed values. A label alone does not establish a finding.
-
-**Document review.** Use a local model or an organization-approved model to assess each approved criterion. Show **Supported**, **Potential gap** or **Insufficient evidence** with an explanation, the applicable regulatory provision and relevant document page or section. If evidence is missing, identify what was reviewed and what to request. Never invent a supporting citation.
-
-#### Why share retrieval across tests?
-
-Retrieval-augmented generation (RAG) gives the model relevant passages to read before it answers. Keep versioned regulatory material separate from each engagement's private evidence. Reuse the same retrieval process across tests, filtering by regulation version, scope and approved criteria. Prefer direct links for known clauses. Search longer documents for supporting or conflicting passages and let the auditor open the sources.
-
-For example, TCPA-24 could retrieve the staff training requirement from a bank procedure and compare it with a training roster. If the roster is missing, the model can cite the procedure and explain why completion remains unverified. A straightforward TCPA-13 timestamp comparison needs neither retrieval nor a model. Start with direct references and a base model, then measure retrieval and citation accuracy before considering fine-tuning.
-
-### 4. Review and resolve results
-
-Separate records with no exception detected from potential exceptions, missing or invalid evidence, items requiring judgment and out-of-scope records. Auditors can inspect the evidence, request more information, rerun affected checks and document why they accepted or changed a result. Preserve the original output alongside the review decision.
-
-### 5. Draft and approve workpapers
-
-Draft each test workpaper from its approved objective, methods performed, evidence references, population or sample size, exceptions, limitations and auditor conclusion. Use the local model to consolidate approved workpapers into an engagement report. Carry forward skipped tests and unresolved gaps, link findings back to their evidence and require auditor approval before release.
-
-**Across the workflow**, preserve engagement progress, isolate private evidence, record regulation and model versions, and retain a history of edits and approvals. Use fictional data in the prototype until the required security and access controls are in place.
-
-## Repository guide
-
-The repository contains two projects. The TCPA workspace can optionally use the evidence model.
-
-| Path | What it is |
+| Folder | Contents |
 | --- | --- |
-| `thirdcheck/` | TCPA catalog and deterministic procedure engine, plus its own Streamlit workspace. 25 of 29 procedures run on uploaded tables. TCPA-01, TCPA-24, TCPA-28, and TCPA-29 stay with the reviewer. |
-| `audit-llm/` | Track B evidence model (Santosh). Classifies revocation intent (TCPA-07) and message purpose (TCPA-03). Training data, benchmarks, and local inference live here. |
-| `docs/slm-fine-tuning-plan.md` | Phase plan and acceptance gates for the evidence model. |
+| [`thirdcheck/`](thirdcheck/) | The package: rules engine, app, practice files and tests |
+| [`website/`](website/) | The documentation site |
 
-`thirdcheck/thirdcheck` uses the Python standard library only. It does not import `audit-llm`. The evidence model returns a suggested label through `analyze_evidence(...)`. The `thirdcheck` workspace can show that suggestion for TCPA-03 and TCPA-07; the auditor accepts or rejects it. Model weights stay on Hugging Face, not in git.
+To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
-An earlier app that reviewed uploaded lists of possible exceptions, and its engineering plan, are kept in Git under the tag `archive/original-app`.
+## Contributors
 
-## Run the TCPA procedure workspace
+- Santosh Vasudevan
+- [Arunprakash Nagarajan](https://www.linkedin.com/in/arunprakashfbg/)
+- [Velu Natarajan](https://www.linkedin.com/in/velunatarajan/)
 
-From `thirdcheck/`. Python 3.11+ is required.
+Built with help from Claude Code.
 
-```bash
-cd thirdcheck
-python3 -m venv .venv
-.venv/bin/python -m pip install -e '.[app]'
-.venv/bin/thirdcheck app
-```
-
-Your browser opens http://127.0.0.1:8501. Sample tables for each implemented procedure are in `thirdcheck/thirdcheck/examples/`. The engine alone:
-
-```bash
-cd thirdcheck
-python3 -m thirdcheck catalog --implemented
-python3 -m unittest discover -s tests
-```
-
-Details, the data contract, and the procedure catalog are in [thirdcheck/README.md](thirdcheck/README.md).
-
-## Run the evidence model
-
-From `audit-llm/`. This install is separate from `thirdcheck`.
-
-```bash
-cd audit-llm
-uv sync
-uv run pytest
-```
-
-See [audit-llm/README.md](audit-llm/README.md) for the inference, training, and baseline extras.
-
-## License
-
-Everything in this repository is licensed under [Apache 2.0](LICENSE).
+Licensed under [Apache 2.0](LICENSE).
