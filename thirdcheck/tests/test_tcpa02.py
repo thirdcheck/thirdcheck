@@ -8,12 +8,12 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import (
+from thirdcheck.app.procedure_runner import (
     run_procedure_batch,
     summarize_tcpa02_reconciliation,
 )
 
-APP = str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
+APP = str(Path(__file__).resolve().parents[1] / "thirdcheck/app/streamlit_app.py")
 
 
 class Tcpa02Tests(unittest.TestCase):
@@ -123,7 +123,7 @@ class Tcpa02Tests(unittest.TestCase):
         self.assertTrue(any("independent totals" in x.value for x in app.caption))
 
     def test_attached_csv_survives_understand_and_execute_navigation(self):
-        root = Path(__file__).resolve().parents[1] / "examples"
+        root = Path(__file__).resolve().parents[1] / "thirdcheck/examples"
         population = (root / "tcpa-02-communications.csv").read_bytes()
         controls = (root / "tcpa-02-control-totals.csv").read_bytes()
         app = AppTest.from_file(APP, default_timeout=90)

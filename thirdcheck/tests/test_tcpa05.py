@@ -10,7 +10,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import (
+from thirdcheck.app.procedure_runner import (
     PROCEDURE_SPECS,
     prepare_procedure_rows,
     run_procedure_batch,
@@ -19,7 +19,7 @@ from procedure_runner import (
 from thirdcheck.workspace import read_table
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = str(ROOT / "streamlit_app.py")
+APP = str(ROOT / "thirdcheck/app/streamlit_app.py")
 
 
 class Tcpa05PracticeTests(unittest.TestCase):
@@ -110,7 +110,7 @@ class Tcpa05PracticeTests(unittest.TestCase):
             ("tcpa-05-form-versions.csv", 1200),
             ("tcpa-05-signature-logs.csv", 1200),
         ):
-            with (ROOT / "examples" / name).open(newline="", encoding="utf-8") as handle:
+            with (ROOT / "thirdcheck/examples" / name).open(newline="", encoding="utf-8") as handle:
                 self.assertEqual(sum(1 for _ in csv.DictReader(handle)), expected)
 
     def test_execute_page_records_form_completeness_from_the_upload(self):
@@ -129,15 +129,15 @@ class Tcpa05PracticeTests(unittest.TestCase):
             "TCPA-05": {
                 "primary": {
                     "name": "tcpa-05-consents.csv",
-                    "bytes": (ROOT / "examples" / "tcpa-05-consents.csv").read_bytes(),
+                    "bytes": (ROOT / "thirdcheck/examples" / "tcpa-05-consents.csv").read_bytes(),
                 },
                 "supporting": {
                     "name": "tcpa-05-form-versions.csv",
-                    "bytes": (ROOT / "examples" / "tcpa-05-form-versions.csv").read_bytes(),
+                    "bytes": (ROOT / "thirdcheck/examples" / "tcpa-05-form-versions.csv").read_bytes(),
                 },
                 "extra_signature_logs": {
                     "name": "tcpa-05-signature-logs.csv",
-                    "bytes": (ROOT / "examples" / "tcpa-05-signature-logs.csv").read_bytes(),
+                    "bytes": (ROOT / "thirdcheck/examples" / "tcpa-05-signature-logs.csv").read_bytes(),
                 },
             }
         }

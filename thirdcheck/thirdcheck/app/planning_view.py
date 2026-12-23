@@ -6,9 +6,9 @@ from datetime import date
 
 import streamlit as st
 
-from audit_period_view import future_notice
-from engagement_ui import persist_engagement, rerun
-from scoping import (
+from thirdcheck.app.audit_period_view import future_notice
+from thirdcheck.app.engagement_ui import persist_engagement, rerun
+from thirdcheck.app.scoping import (
     BUSINESS_UNIT_OPTIONS,
     CHANNEL_OPTIONS,
     PURPOSE_OPTIONS,
@@ -20,8 +20,8 @@ from scoping import (
     recommend_tests,
     validate_scope_answers,
 )
-from test_design_view import render_test_design
-from workflow_state import ordered_test_ids, utc_now
+from thirdcheck.app.test_design_view import render_test_design
+from thirdcheck.app.workflow_state import ordered_test_ids, utc_now
 
 STYLE = """<style>
 .planning-banner {background:linear-gradient(115deg,#103c4b,#176773);border-radius:16px;padding:22px 26px;color:white;margin:0 0 20px;}

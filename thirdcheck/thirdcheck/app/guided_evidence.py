@@ -6,9 +6,9 @@ from pathlib import Path
 
 import streamlit as st
 
-from procedure_runner import sample_csv_downloads
-from snowflake_source import ICON
-from workflow_state import evidence_roles
+from thirdcheck.app.procedure_runner import sample_csv_downloads
+from thirdcheck.app.snowflake_source import ICON
+from thirdcheck.app.workflow_state import evidence_roles
 
 
 def historical_hours_sample():
@@ -17,7 +17,7 @@ def historical_hours_sample():
     import io
     from datetime import date, timedelta
     from pathlib import Path
-    path = Path(__file__).parent / "examples" / "tcpa-13-communications.csv"
+    path = Path(__file__).resolve().parents[1] / "examples" / "tcpa-13-communications.csv"
     out = io.StringIO()
     with path.open(newline="") as handle:
         rows = csv.DictReader(handle)

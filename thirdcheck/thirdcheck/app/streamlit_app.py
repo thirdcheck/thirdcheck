@@ -10,9 +10,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from audit_period_view import engagement_period, future_notice
-from engagement_store import data_directory
-from engagement_ui import (
+from thirdcheck import load_catalog
+from thirdcheck.app.audit_period_view import engagement_period, future_notice
+from thirdcheck.app.engagement_store import data_directory
+from thirdcheck.app.engagement_ui import (
     configure_storage,
     home_required,
     persist_engagement,
@@ -21,7 +22,7 @@ from engagement_ui import (
     render_storage_sidebar,
     rerun,
 )
-from guided_evidence import (
+from thirdcheck.app.guided_evidence import (
     evidence_guide,
     evidence_role_name,
     review_columns,
@@ -29,7 +30,7 @@ from guided_evidence import (
     show_evidence_source,
     show_snowflake_source,
 )
-from procedure_runner import (
+from thirdcheck.app.procedure_runner import (
     PROCEDURE_GUIDANCE,
     PROCEDURE_SPECS,
     prepare_procedure_rows,
@@ -37,22 +38,33 @@ from procedure_runner import (
     subject_of,
     summarize_tcpa02_reconciliation,
 )
-from result_output import render_result_output, result_csv_bytes, show_output_columns
-from scoping import default_scope_assessment, procedure_phase, scope_decision_for
-from snowflake_source import (
+from thirdcheck.app.result_output import (
+    render_result_output,
+    result_csv_bytes,
+    show_output_columns,
+)
+from thirdcheck.app.scoping import (
+    default_scope_assessment,
+    procedure_phase,
+    scope_decision_for,
+)
+from thirdcheck.app.snowflake_source import (
     ICON,
     choose_snowflake_file,
     connect_sidebar,
     evidence_input,
 )
-from test_design_view import render_test_design
-from testing_methods import BOTH, CONTROL, DATA, available, chosen, coverage
-from thirdcheck import load_catalog
-from thirdcheck.planning import citations, potential_sources
-from thirdcheck.temporal import instant
-from thirdcheck.workspace import read_table, review_record
-from upload_state import clear_upload, remember_upload
-from workflow_state import (
+from thirdcheck.app.test_design_view import render_test_design
+from thirdcheck.app.testing_methods import (
+    BOTH,
+    CONTROL,
+    DATA,
+    available,
+    chosen,
+    coverage,
+)
+from thirdcheck.app.upload_state import clear_upload, remember_upload
+from thirdcheck.app.workflow_state import (
     engagement_zip,
     evidence_roles,
     fingerprint,
@@ -61,8 +73,11 @@ from workflow_state import (
     state_label,
     utc_now,
 )
+from thirdcheck.planning import citations, potential_sources
+from thirdcheck.temporal import instant
+from thirdcheck.workspace import read_table, review_record
 
-ROOT = Path(__file__).resolve().parent
+PACKAGE = Path(__file__).resolve().parents[1]
 PACK = load_catalog()
 TESTS = {test["id"]: test for test in PACK["tests"]}
 MANUAL = {"TCPA-01", "TCPA-24", "TCPA-28", "TCPA-29"}
@@ -221,10 +236,10 @@ for key, value in DEFAULTS.items():
         st.session_state[key] = deepcopy(value)
 ss = st.session_state
 source_hash = hashlib.sha256()
-for source_file in sorted((ROOT / "thirdcheck").glob("*.py")):
+for source_file in sorted(PACKAGE.glob("*.py")):
     source_hash.update(source_file.name.encode())
     source_hash.update(source_file.read_bytes())
-configure_storage(data_directory(ROOT),
+configure_storage(data_directory(),
                   {"pack": fingerprint(PACK), "engine": source_hash.hexdigest()})
 # Preserve navigation for an already-open session after this label update.
 ss.nav = {"Audit plan": "Audit Planning", "Perform test": "Fieldwork", "Workpapers": "Reporting"}.get(ss.nav, ss.nav)
@@ -318,7 +333,7 @@ def test_status(test_id):
 
 
 def render_plan():
-    from planning_view import render_planning
+    from thirdcheck.app.planning_view import render_planning
     render_planning(ss, TESTS, PACK, MANUAL, procedure_sources, save_procedure, archive_work, navigate, test_status)
 
 
@@ -676,7 +691,7 @@ def is_bundled_practice(item):
     if item.get("source") == "uploaded":
         return False
     name = item.get("name", "")
-    path = ROOT / "examples" / name
+    path = PACKAGE / "examples" / name
     return (name.startswith("tcpa-") and "-large-" in name and path.is_file()
             and hashlib.sha256(path.read_bytes()).hexdigest() == hashlib.sha256(item["bytes"]).hexdigest())
 
@@ -688,13 +703,13 @@ def audit_files():
 def packaged_example_path(name):
     if name != Path(name).name or not name.startswith("tcpa-"):
         return None
-    path = ROOT / "examples" / name
+    path = PACKAGE / "examples" / name
     return path if path.is_file() else None
 
 
 def is_packaged_example(name, data):
     if name == "tcpa-13-2025-practice.csv":
-        from guided_evidence import historical_hours_sample
+        from thirdcheck.app.guided_evidence import historical_hours_sample
         return data == historical_hours_sample()
     path = packaged_example_path(name)
     return bool(path) and hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(data).digest()
@@ -895,7 +910,7 @@ def evidence(test_id):
             for role in evidence_roles(PROCEDURE_SPECS[test_id]):
                 name = ("tcpa-13-upload-practice-1000.csv" if test_id == "TCPA-13"
                         else f"tcpa-{number}-large-{role['table'].replace('_', '-')}.csv")
-                path = ROOT / "examples" / name
+                path = PACKAGE / "examples" / name
                 if path.is_file():
                     st.download_button(f"Download {human(role['table']).lower()} CSV", path.read_bytes(),
                                        name, "text/csv", key=f"practice_download_{test_id}_{role['table']}")
@@ -1013,7 +1028,7 @@ def execute_test(test_id):
     spec = PROCEDURE_SPECS.get(test_id)
     if spec and spec.get("runner") != "manual" and spec.get("primary_fields"):
         if test_id in {"TCPA-03", "TCPA-07"}:
-            from model_review_view import render_slm_review
+            from thirdcheck.app.model_review_view import render_slm_review
 
             def _scored(output, pipeline, proc_id=test_id):
                 record_run(
@@ -2267,7 +2282,7 @@ def render_test():
         col.button(f"{n}. {stage_labels[stage]}", key=f"step_{stage}", type="primary" if ss.stage == stage else "secondary",
                    width="stretch", on_click=go, args=(stage,))
     st.divider()
-    from planning_view import _scroll_hint
+    from thirdcheck.app.planning_view import _scroll_hint
 
     target = {"Understand": "overview", "Execute Test": "execute", "Review": "review"}[ss.stage]
     with st.container(key=f"next_{target}"):
@@ -2370,7 +2385,7 @@ def render_workpapers():
 
     with st.container(key="next_report"):
         st.download_button("Download engagement workpapers", payload, "thirdcheck-engagement-workpapers.zip", "application/zip", type="primary")
-    from planning_view import _scroll_hint
+    from thirdcheck.app.planning_view import _scroll_hint
 
     _scroll_hint("report")
 

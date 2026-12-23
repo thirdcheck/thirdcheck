@@ -4,7 +4,12 @@ from datetime import datetime, timezone
 
 import streamlit as st
 
-from engagement_store import STATE_KEYS, EngagementStore, recovery_json, state_digest
+from thirdcheck.app.engagement_store import (
+    STATE_KEYS,
+    EngagementStore,
+    recovery_json,
+    state_digest,
+)
 
 
 def configure_storage(root, context):
@@ -114,7 +119,8 @@ def render_engagement_home():
     ss = st.session_state
     st.markdown('<div class="eyebrow">YOUR ENGAGEMENTS</div>', unsafe_allow_html=True)
     st.title("Pick up where you left off.")
-    st.write("Continue saved audit work or create a new engagement. Your work is saved locally on this Mac.")
+    st.write("Continue saved audit work or create a new engagement. Your work is saved locally on this computer.")
+    st.caption("Early version · Use fictional data only. There is no login, and saved work is not encrypted.")
     if ss.get("save_error"):
         st.error("Your current session has unsaved changes: " + ss.save_error)
         st.download_button("Download unsaved session for recovery", recovery_json(ss),

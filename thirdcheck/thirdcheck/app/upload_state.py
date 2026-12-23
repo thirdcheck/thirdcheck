@@ -11,7 +11,7 @@ def _invalidate_upload(state, proc_id):
     # Keep the audit trail without presenting prior AI decisions for reused record IDs.
     previous = [r for r in state.get("slm_reviews", []) if r.get("tcpa_test_id") == proc_id]
     if previous:
-        from workflow_state import utc_now
+        from thirdcheck.app.workflow_state import utc_now
         state.setdefault("archived_work", []).append({
             "test_id": proc_id, "archived_at": utc_now(), "reason": "Source files changed",
             "slm_reviews": previous,

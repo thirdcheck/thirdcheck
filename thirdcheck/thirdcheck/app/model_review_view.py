@@ -15,13 +15,13 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from guided_evidence import (
+from thirdcheck.app.guided_evidence import (
     evidence_guide,
     evidence_role_name,
     review_columns,
     show_attached_evidence,
 )
-from procedure_runner import (
+from thirdcheck.app.procedure_runner import (
     PROCEDURE_SPECS,
     STATUS_TITLES,
     prepare_procedure_rows,
@@ -29,7 +29,7 @@ from procedure_runner import (
     run_procedure_batch,
     subject_of,
 )
-from slm_demo import (
+from thirdcheck.app.slm_demo import (
     SLM_CHANNELS,
     SLM_DISPOSITIONS,
     apply_review_decisions,
@@ -44,16 +44,16 @@ from slm_demo import (
     slm_available,
     summary_cards_html,
 )
-from snowflake_source import evidence_input
+from thirdcheck.app.snowflake_source import evidence_input
+from thirdcheck.app.upload_state import clear_upload, remember_upload
 from thirdcheck.workspace import read_table
-from upload_state import clear_upload, remember_upload
 
 if "combined_pipeline" not in st.session_state:
     st.session_state.combined_pipeline = {}
 if "slm_reviews" not in st.session_state:
     st.session_state.slm_reviews = []
 
-EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
+EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 
 
 def is_packaged_example(uploaded):
@@ -209,7 +209,7 @@ def render_slm_review(task_id, on_scored=None):
             with st.expander("Setup details"):
                 st.text(str(exc))
     else:
-        st.warning("Local AI is unavailable. Install the audit-llm inference package to analyze messages.")
+        st.warning("Local AI is unavailable. The local model is not included in this early version. You can classify messages yourself.")
     signature = None
     st.subheader(copy["step1"])
     st.caption(copy["step1_help"])

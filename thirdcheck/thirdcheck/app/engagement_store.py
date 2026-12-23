@@ -5,11 +5,15 @@ import hashlib
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+# The folder that holds the package: the project folder in a source checkout.
+PROJECT = Path(__file__).resolve().parents[2]
 
 STATE_KEYS = (
     "nav", "selected_tests", "active_test", "stage", "engagement", "library",
@@ -26,13 +30,31 @@ class SaveConflict(ValueError):
     pass
 
 
-def data_directory(app_root, environ=os.environ):
-    """Choose where engagements are saved, still finding work saved before the rename."""
+def user_data_directory(environ=os.environ, platform=sys.platform, home=None):
+    """The usual per-user application folder on this operating system."""
+    home = Path(home or Path.home())
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "ThirdCheck"
+    if platform == "win32":
+        return Path(environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "ThirdCheck"
+    return Path(environ.get("XDG_DATA_HOME") or home / ".local" / "share") / "thirdcheck"
+
+
+def data_directory(project=PROJECT, environ=os.environ):
+    """Choose where engagements are saved.
+
+    An installed copy uses the user's own folder, so upgrading or removing the
+    package leaves saved work alone. A source checkout keeps using its local
+    folder, including one created before the rename to ThirdCheck.
+    """
     configured = environ.get("THIRDCHECK_DATA_DIR") or environ.get("REGAUDIT_DATA_DIR")
     if configured:
         return Path(configured)
-    current = Path(app_root) / "audit-data"
-    previous = Path(app_root).parent / "tcpa-audit" / "audit-data"
+    project = Path(project)
+    if not (project / "pyproject.toml").is_file():
+        return user_data_directory(environ)
+    current = project / "audit-data"
+    previous = project.parent / "tcpa-audit" / "audit-data"
     if not (current / "engagements.sqlite").exists() and (previous / "engagements.sqlite").exists():
         return previous
     return current

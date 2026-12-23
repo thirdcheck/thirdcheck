@@ -12,9 +12,9 @@ from zipfile import ZipFile
 
 from streamlit.testing.v1 import AppTest
 
-from guided_evidence import historical_hours_sample
-from procedure_runner import SINGLE_SAMPLES, run_procedure_batch
 from thirdcheck import load_catalog
+from thirdcheck.app.guided_evidence import historical_hours_sample
+from thirdcheck.app.procedure_runner import SINGLE_SAMPLES, run_procedure_batch
 from thirdcheck.periods import period_info
 from thirdcheck.workspace import export_workpapers
 
@@ -50,7 +50,7 @@ class HistoricalPeriods(unittest.TestCase):
         self.assertEqual(scoped["report"]["summary"]["NOT_APPLICABLE"],4)
 
     def test_early_approved_non_revocation(self):
-        path = ROOT / "examples/tcpa-07-inbound-messages.csv"
+        path = ROOT / "thirdcheck/examples/tcpa-07-inbound-messages.csv"
         with path.open() as f:
             row = next(csv.DictReader(f))
         row["received_at"] = "2025-02-10T13:00:00Z"
@@ -68,7 +68,7 @@ class HistoricalPeriods(unittest.TestCase):
 
     def test_full_year_ui(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,THIRDCHECK_DATA_DIR=tmp):
-            app = AppTest.from_file(str(ROOT/"streamlit_app.py"),default_timeout=30)
+            app = AppTest.from_file(str(ROOT/"thirdcheck/app/streamlit_app.py"),default_timeout=30)
             for k,v in dict(engagement_started=True,engagement_saved=True,
                             engagement=dict(name="2025",organization="Bank",reviewer="Reviewer",start=START,end=END),
                             nav="Fieldwork",active_test="TCPA-13",selected_tests=["TCPA-13"],stage="Execute Test",
@@ -161,7 +161,7 @@ class HistoricalPeriods(unittest.TestCase):
             check("2025-04-11",17,"POTENTIAL_EXCEPTION")
 
     def test_practice_roll_back_to_2025(self):
-        from procedure_runner import run_procedure_single
+        from thirdcheck.app.procedure_runner import run_procedure_single
         self.assertEqual(len(SINGLE_SAMPLES),25)
         for key, examples in SINGLE_SAMPLES.items():
             with self.subTest(key=key):
@@ -176,7 +176,7 @@ class HistoricalPeriods(unittest.TestCase):
 
     def test_all_selected_no_2025_warnings(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,THIRDCHECK_DATA_DIR=tmp):
-            app=AppTest.from_file(str(ROOT/"streamlit_app.py"),default_timeout=30)
+            app=AppTest.from_file(str(ROOT/"thirdcheck/app/streamlit_app.py"),default_timeout=30)
             for k,v in dict(engagement_saved=True,planning_view="tests",
                             engagement=dict(name="2025",organization="Bank",reviewer="Reviewer",start=START,end=END),
                             selected_tests=[t["id"] for t in load_catalog()["tests"] if t["id"]!="TCPA-01"]).items():

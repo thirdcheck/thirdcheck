@@ -30,7 +30,7 @@ class CliTests(unittest.TestCase):
                 [
                     "run",
                     "--input",
-                    str(ROOT / "examples/tcpa-bank.json"),
+                    str(ROOT / "thirdcheck/examples/tcpa-bank.json"),
                     "--output",
                     temp,
                 ]
@@ -69,7 +69,7 @@ class CliTests(unittest.TestCase):
     def test_output_cannot_overwrite_input(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "audit.json"
-            original = (ROOT / "examples/tcpa-bank.json").read_text()
+            original = (ROOT / "thirdcheck/examples/tcpa-bank.json").read_text()
             path.write_text(original)
             code, _, stderr = self.invoke(
                 ["run", "--input", str(path), "--output", temp]
@@ -85,7 +85,7 @@ class CliTests(unittest.TestCase):
                 [
                     "run",
                     "--input",
-                    str(ROOT / "examples/tcpa-bank.json"),
+                    str(ROOT / "thirdcheck/examples/tcpa-bank.json"),
                     "--output",
                     str(output),
                 ]
@@ -95,7 +95,7 @@ class CliTests(unittest.TestCase):
                 [
                     "reproduce",
                     "--input",
-                    str(ROOT / "examples/tcpa-bank.json"),
+                    str(ROOT / "thirdcheck/examples/tcpa-bank.json"),
                     "--report",
                     str(output / "audit.json"),
                 ]
@@ -109,7 +109,7 @@ class CliTests(unittest.TestCase):
                 [
                     "reproduce",
                     "--input",
-                    str(ROOT / "examples/tcpa-bank.json"),
+                    str(ROOT / "thirdcheck/examples/tcpa-bank.json"),
                     "--report",
                     str(output / "audit.json"),
                 ]

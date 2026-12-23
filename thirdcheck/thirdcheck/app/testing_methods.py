@@ -1,5 +1,5 @@
 """Engagement-specific choices. Catalog capabilities never change."""
-from procedure_runner import PROCEDURE_SPECS
+from thirdcheck.app.procedure_runner import PROCEDURE_SPECS
 
 CONTROL = "Control testing"
 DATA = "Analytics"
