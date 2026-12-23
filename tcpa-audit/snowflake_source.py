@@ -149,7 +149,7 @@ def connect_sidebar():
             st.session_state["_snowflake"] = dict(connection=connection, account=account.strip())
             st.rerun()
         except ImportError:
-            st.error("Install the Workpaper Snowflake extra to enable this connector.")
+            st.error("Update your Workpaper installation in the Python environment running the app, then restart.")
         except Exception:
             if connection:
                 connection.close()

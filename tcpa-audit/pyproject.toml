@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Evidence-first regulatory audit catalogs and population analytics"
 readme = "README.md"
 requires-python = ">=3.9"
+dependencies = ["snowflake-connector-python>=3.15,<5"]
 license = {text = "MIT"}
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -20,7 +21,6 @@ regaudit = "regaudit.cli:main"
 
 [project.optional-dependencies]
 app = ["streamlit>=1.66,<2", "pandas>=2.2,<3", "openpyxl>=3.1,<4"]
-snowflake = ["snowflake-connector-python>=3.15,<5"]
 slm = ["audit-llm"]
 
 [tool.setuptools.packages.find]
