@@ -42,14 +42,13 @@ class TestingMethods(unittest.TestCase):
         app = self.start("tests")
         app.button(key="bulk_True").click().run()
         self.assertFalse(app.exception)
-        for key in filter(available, ids):
-            self.assertEqual(app.selectbox(key=f"method_planning_{key}").options, [CONTROL, DATA, BOTH])
+        self.assertFalse(any(box.label == "Testing method" for box in app.selectbox))
 
     def test_control_and_resume(self):
         app = self.start("tests")
-        app.selectbox(key="method_planning_TCPA-13").select(CONTROL).run()
+        app.session_state["testing_methods"] = {KEY: CONTROL}
         app.radio(key="nav").set_value("Fieldwork").run()
-        self.assertEqual(app.selectbox(key="method_fieldwork_TCPA-13").value, CONTROL)
+        self.assertFalse(any(box.label == "Testing method" for box in app.selectbox))
         self.click(app, "Continue to Execute Test →")
         self.assertFalse(app.get("file_uploader"))
         app.text_area[0].set_value("Policy 3 p. 4")
@@ -77,8 +76,8 @@ class TestingMethods(unittest.TestCase):
     def test_both(self):
         app = self.start()
         app.button(key="open_TCPA-13").click().run()
-        picker = "method_fieldwork_TCPA-13"
-        app.selectbox(key=picker).select(BOTH).run()
+        app.session_state["testing_methods"] = {KEY: BOTH}
+        app.run()
         self.click(app, "Continue to Execute Test →")
         app.text_area[0].set_value("Reviewed SOP section 3.")
         self.click(app, "Save evidence references")
@@ -92,13 +91,3 @@ class TestingMethods(unittest.TestCase):
         self.assertEqual(app.session_state["stage"], "Review")
         self.assertEqual(len(app.session_state["runs"][KEY]["report"]["results"]), len(path.read_text().splitlines()) - 1)
         self.assertTrue(any(b.label == "Save procedure review" for b in app.button))
-        app.button(key="step_Understand").click().run()
-        app.selectbox(key=picker).select(CONTROL).run()
-        self.assertIn(KEY, app.session_state["runs"])
-        self.click(app, "Apply method change")
-        self.assertNotIn(KEY, app.session_state["runs"])
-        self.assertIn(KEY, app.session_state["manual_evidence"])
-        self.assertTrue(app.session_state["archived_work"][-1]["run"])
-        app.button(key="step_Review").click().run()
-        self.assertFalse(any(b.label == "Save procedure review" for b in app.button))
-        self.assertTrue(any("explain why" in i.value for i in app.info))

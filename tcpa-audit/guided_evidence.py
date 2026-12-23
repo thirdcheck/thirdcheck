@@ -4,6 +4,7 @@ import html
 import streamlit as st
 
 from procedure_runner import sample_csv_downloads
+from snowflake_source import ICON
 from workflow_state import evidence_roles
 
 
@@ -54,10 +55,27 @@ def evidence_guide(test_id, spec):
         st.caption("Only one file is needed. Check the row count and preview after upload.")
 
 
-def review_columns(headers, fields, name, count, prefix):
-    st.markdown(f"**Review your data · {name}**")
+def show_snowflake_source(name, count=None):
+    """Give the qualified table name its own line and room to wrap."""
+    with st.container(border=True):
+        st.markdown(f"{ICON} **Table obtained from Snowflake**")
+        st.markdown(
+            f'<div style="font-family:monospace;font-weight:650;overflow-wrap:anywhere">'
+            f'{html.escape(name)}</div>',
+            unsafe_allow_html=True,
+        )
+        if count is not None:
+            st.caption(f"{count:,} records imported")
+
+
+def review_columns(headers, fields, name, count, prefix, *, from_snowflake=False):
+    if from_snowflake:
+        show_snowflake_source(name, count)
+        st.caption("Check the sample below for correct dates, identifiers and values.")
+    else:
+        st.markdown(f"**Review your data** · `{name}`")
+        st.caption(f"{count:,} records · Check the sample below for correct dates, identifiers and values.")
     missing = [label for key, label, required in fields if required and key not in headers]
-    st.caption(f"{count:,} records · Check the sample below for correct dates, identifiers and values.")
     if missing:
         st.warning("Choose the columns that contain " + ", ".join(missing))
     else:

@@ -69,9 +69,9 @@ def is_packaged_example(uploaded):
 
 
 def map_procedure_upload(uploaded, fields, key_prefix):
-    headers, records = read_table(uploaded.getvalue(), uploaded.name)
+    headers, records = read_table(uploaded.getvalue(), uploaded.parser_filename)
     stamp = hashlib.sha256(uploaded.getvalue()).hexdigest()[:12]
-    mapping = review_columns(headers, fields, uploaded.name, len(records), f"{key_prefix}_{stamp}")
+    mapping = review_columns(headers, fields, uploaded.name, len(records), f"{key_prefix}_{stamp}", from_snowflake=uploaded.from_snowflake)
     prepared = prepare_procedure_rows(records, mapping, fields)
     if prepared:
         st.markdown(f"**Preview mapped rows from `{uploaded.name}`**")
@@ -227,7 +227,7 @@ def render_slm_review(task_id, on_scored=None):
     )
     if up_primary and st.session_state.get(f"combined_primary_{task_id}") is None:
         note, action = st.columns([5, 1])
-        note.caption(f"Attached population CSV: `{up_primary.name}`")
+        note.caption(f"Snowflake snapshot · `{up_primary.name}`" if up_primary.from_snowflake else f"Attached population file: `{up_primary.name}`")
         if action.button("Remove", key=f"combined_remove_primary_{task_id}"):
             clear_upload(st.session_state, task_id, "primary")
             st.rerun()
@@ -251,7 +251,7 @@ def render_slm_review(task_id, on_scored=None):
                 st.rerun()
         if up_supp:
             supp_complete = True
-            supp_ref = f"upload://{up_supp.name}"
+            supp_ref = f"{'snowflake' if up_supp.from_snowflake else 'upload'}://{up_supp.name}"
         elif task_id == "TCPA-07":
             supp_complete = False
             supp_ref = ""
@@ -271,7 +271,7 @@ def render_slm_review(task_id, on_scored=None):
 
     if up_primary:
         try:
-            headers, records = read_table(up_primary.getvalue(), up_primary.name)
+            headers, records = read_table(up_primary.getvalue(), up_primary.parser_filename)
         except (ValueError, UnicodeError) as exc:
             st.error(str(exc))
         else:
@@ -280,7 +280,7 @@ def render_slm_review(task_id, on_scored=None):
             else:
                 stamp = hashlib.sha256(up_primary.getvalue()).hexdigest()[:12]
                 field_specs = combined_population_fields(spec["primary_fields"], task_id)
-                mapping = review_columns(headers, field_specs, up_primary.name, len(records), f"combined_map_{task_id}_{stamp}")
+                mapping = review_columns(headers, field_specs, up_primary.name, len(records), f"combined_map_{task_id}_{stamp}", from_snowflake=up_primary.from_snowflake)
                 text_options = ["— Select message text —"] + headers
                 text_default = 0
                 for candidate in ("message_text", "message_body", "text"):

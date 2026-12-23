@@ -22,14 +22,14 @@ from engagement_ui import (configure_storage, home_required, render_engagement_h
 from scoping import default_scope_assessment, procedure_phase, scope_decision_for
 from test_design_view import render_test_design
 from snowflake_source import ICON, choose_snowflake_file, connect_sidebar, evidence_input
-from testing_methods import CONTROL, DATA, BOTH, chosen, coverage, available, method_picker
+from testing_methods import CONTROL, DATA, BOTH, chosen, coverage, available
 from upload_state import clear_upload, remember_upload
 from regaudit import load_catalog
 from audit_period_view import engagement_period, future_notice
 from regaudit.planning import citations, potential_sources
 from regaudit.temporal import instant
 from regaudit.workspace import read_table, csv_bytes, review_record
-from guided_evidence import evidence_guide, review_columns
+from guided_evidence import evidence_guide, review_columns, show_snowflake_source
 from workflow_state import (
     evidence_roles, fingerprint, state_label, invalidate_test, utc_now, engagement_zip,
 )
@@ -105,7 +105,7 @@ def human(table):
     return TABLE_NAMES.get(table, table.replace("_", " ").capitalize())
 
 
-st.set_page_config(page_title="RegAudit · Audit workspace", page_icon="◈", layout="wide")
+st.set_page_config(page_title="AuditLens · Audit workspace", page_icon="◈", layout="wide")
 st.markdown("""<style>
 .stApp {background:#f7f9fb;color:#182c3b;}
 .stMainBlockContainer {max-width:1200px;padding-top:2.5rem;padding-bottom:4rem;}
@@ -302,7 +302,7 @@ def snowflake_manifest(proc_id):
     slots = {"primary": spec.get("population_table", "communications"),
              "supporting": spec.get("supporting_table")}
     return [
-        {"file": item["name"], "table": slots.get(slot, slot.removeprefix("extra_")),
+        {"file": item["name"].removesuffix(".csv"), "table": slots.get(slot, slot.removeprefix("extra_")),
          "sha256": hashlib.sha256(item["bytes"]).hexdigest(),
          **{key: item[key] for key in ("source", "source_table", "source_account", "query_id")}}
         for slot, item in ss.procedure_uploads.get(proc_id, {}).items()
@@ -315,7 +315,7 @@ def _show_saved_upload(proc_id, slot, uploaded, label):
     attached = remember_upload(ss, proc_id, slot, uploaded)
     if attached and uploaded is None:
         note, action = st.columns([5, 1])
-        note.caption(f"Attached {label}: `{attached.name}`")
+        note.caption(f"Snowflake snapshot · `{attached.name}`" if attached.from_snowflake else f"Attached {label}: `{attached.name}`")
         if action.button("Remove", key=f"proc_remove_{proc_id}_{slot}"):
             clear_upload(ss, proc_id, slot)
             rerun()
@@ -436,7 +436,7 @@ def render_csv_procedure(proc_id):
         up_supp = _show_saved_upload(proc_id, "supporting", up_supp, spec["supporting_label"])
         if up_supp:
             supp_complete = True
-            supp_ref = f"upload://{up_supp.name}"
+            supp_ref = f"{'snowflake' if up_supp.from_snowflake else 'upload'}://{up_supp.name}"
         else:
             supp_complete = False
             supp_ref = ""
@@ -456,7 +456,7 @@ def render_csv_procedure(proc_id):
     if not up_comm:
         return
     try:
-        comm_headers, comm_records = read_table(up_comm.getvalue(), up_comm.name)
+        comm_headers, comm_records = read_table(up_comm.getvalue(), up_comm.parser_filename)
     except (ValueError, UnicodeError) as exc:
         st.error(str(exc))
         return
@@ -465,7 +465,7 @@ def render_csv_procedure(proc_id):
         return
     comm_stamp = hashlib.sha256(up_comm.getvalue()).hexdigest()[:12]
     st.subheader("Review the data we will test")
-    comm_mapping = review_columns(comm_headers, spec["primary_fields"], up_comm.name, len(comm_records), f"proc_map_{proc_id}_{comm_stamp}")
+    comm_mapping = review_columns(comm_headers, spec["primary_fields"], up_comm.name, len(comm_records), f"proc_map_{proc_id}_{comm_stamp}", from_snowflake=up_comm.from_snowflake)
     prepared_comm = None
     comm_map_error = None
     try:
@@ -481,13 +481,13 @@ def render_csv_procedure(proc_id):
     supp_map_error = None
     if supp_table and up_supp:
         try:
-            supp_headers, supp_records = read_table(up_supp.getvalue(), up_supp.name)
+            supp_headers, supp_records = read_table(up_supp.getvalue(), up_supp.parser_filename)
         except (ValueError, UnicodeError) as exc:
             supp_map_error = str(exc)
             st.info(f"Could not read `{up_supp.name}`: {supp_map_error}")
         else:
             supp_stamp = hashlib.sha256(up_supp.getvalue()).hexdigest()[:12]
-            supp_mapping = review_columns(supp_headers, spec["supporting_fields"], up_supp.name, len(supp_records), f"proc_smap_{proc_id}_{supp_stamp}")
+            supp_mapping = review_columns(supp_headers, spec["supporting_fields"], up_supp.name, len(supp_records), f"proc_smap_{proc_id}_{supp_stamp}", from_snowflake=up_supp.from_snowflake)
             try:
                 prepared_supp = prepare_procedure_rows(supp_records, supp_mapping, spec["supporting_fields"])
             except ValueError as exc:
@@ -513,10 +513,10 @@ def render_csv_procedure(proc_id):
         if not uploaded or extra_error:
             continue
         try:
-            extra_headers, extra_records = read_table(uploaded.getvalue(), uploaded.name)
+            extra_headers, extra_records = read_table(uploaded.getvalue(), uploaded.parser_filename)
             extra_stamp = hashlib.sha256(uploaded.getvalue()).hexdigest()[:12]
             extra_mapping = review_columns(extra_headers, file_spec["fields"], uploaded.name, len(extra_records),
-                                           f"proc_emap_{proc_id}_{file_spec['table']}_{extra_stamp}")
+                                           f"proc_emap_{proc_id}_{file_spec['table']}_{extra_stamp}", from_snowflake=uploaded.from_snowflake)
             prepared_extra[file_spec["table"]] = prepare_procedure_rows(
                 extra_records, extra_mapping, file_spec["fields"],
             )
@@ -719,7 +719,8 @@ def add_files(test_id):
         st.markdown('<div class="evidence-section">Saved audit files in this engagement</div>', unsafe_allow_html=True)
         for digest, item in available.items():
             label, action = st.columns([5, 1])
-            label.caption(f"📄 {item['name']} · {'Snowflake snapshot' if item.get('source') == 'snowflake' else 'Fictional practice file' if item.get('fictional') else 'Uploaded evidence'} · Available for reuse")
+            name = item['name'].removesuffix('.csv') if item.get('source') == 'snowflake' else item['name']
+            label.caption(f"📄 {name} · {'Snowflake snapshot' if item.get('source') == 'snowflake' else 'Fictional practice file' if item.get('fictional') else 'Uploaded evidence'} · Available for reuse")
             action.button("Remove", key=f"remove_{digest}", on_click=remove_audit_file,
                           args=(digest,), width="stretch", help=f"Remove {item['name']} from this engagement")
     else:
@@ -752,7 +753,6 @@ def choose_table(test_id, role, index, single=False):
         selected = ss.get(selection_key) or saved_file
         if available.get(selected, {}).get("source") != "snowflake":
             return None, None
-        st.caption(f"Snowflake snapshot · {available[selected]['name']}")
     else:
         available = {key: item for key, item in available.items() if item.get("source") != "snowflake"}
         if single and not available:
@@ -773,6 +773,7 @@ def choose_table(test_id, role, index, single=False):
     item = available[selected]
     try:
         data = item["bytes"]
+        display_name = item["name"].removesuffix(".csv") if item.get("source") == "snowflake" else item["name"]
         if item["name"].lower().endswith(".xlsx"):
             from io import BytesIO
             book = pd.ExcelFile(BytesIO(data))
@@ -784,7 +785,10 @@ def choose_table(test_id, role, index, single=False):
             headers, rows = read_table(data, item["name"])
         required_fields = [(key, label) for key, label, required in fields if required]
         auto_matched = sum(key in headers for key, _ in required_fields)
-        st.markdown("**Review the data we will test**")
+        if item.get("source") == "snowflake":
+            show_snowflake_source(display_name, len(rows))
+        else:
+            st.markdown("**Review the data we will test**")
         count_col, found_col = st.columns(2)
         count_col.metric("Records in this file", f"{len(rows):,}")
         found_col.metric("Required information found", f"{auto_matched} of {len(required_fields)}")
@@ -795,10 +799,10 @@ def choose_table(test_id, role, index, single=False):
             st.warning("We could not identify: " + ", ".join(missing_labels) + ". Tell us where to find it below.")
         st.caption("Sample rows from your original file. Check that dates, identifiers and other values look right.")
         st.dataframe(pd.DataFrame(rows).head(8), hide_index=True, width="stretch")
-        with st.expander(f"Something looks wrong? Correct how we read `{item['name']}`",
+        with st.expander(f"Something looks wrong? Correct how we read `{display_name}`",
                          expanded=auto_matched != len(required_fields)):
             st.write(
-                f"For each item the test needs, choose the column in `{item['name']}` that contains it. "
+                f"For each item the test needs, choose the column in `{display_name}` that contains it. "
                 "For example, your 'Call Date' column may contain the contact time."
             )
             mapping = {}
@@ -818,7 +822,7 @@ def choose_table(test_id, role, index, single=False):
         if role["primary"] and not prepared:
             st.warning("The primary file has no data rows. Choose a populated file.")
             return None, None
-        return prepared, {"file": item["name"], "sha256": selected, "table": table, "mapping": mapping,
+        return prepared, {"file": display_name, "sha256": selected, "table": table, "mapping": mapping,
                           **{key: item[key] for key in ("source", "source_table", "source_account", "query_id") if key in item}}
     except (ValueError, TypeError, UnicodeError, ImportError) as exc:
         st.error(f"Could not prepare {human(table).lower()}: {exc}")
@@ -2220,15 +2224,9 @@ def render_test():
                 f"Inherited TCPA-02 population status: **{pop_conc['disposition']}** — {pop_conc.get('note', '')}"
             )
     method = chosen(ss, test_id)
-    st.caption(f"{test_id}  ·  {procedure_phase(test_id)}  ·  {method}  ·  {test_status(test_id)}")
-    if ss.stage == "Understand":
-        with st.container(border=True):
-            method_picker(ss, test_id, "fieldwork")
-    elif method == CONTROL and available(test_id):
+    st.caption(f"{test_id}  ·  {procedure_phase(test_id)}  ·  {test_status(test_id)}")
+    if method == CONTROL and available(test_id):
         st.warning("Analytics not performed · This review covers control evidence only.")
-    elif method == BOTH:
-        status = coverage(ss, test_id)
-        st.caption(f"Control testing · {status['control']}   /   Analytics · {status['analytics']}")
     show_period(test_id)
     stages = ["Understand", "Execute Test", "Review"]
     stage_labels = {
@@ -2289,7 +2287,7 @@ def render_workpapers():
     skipped = [k for k in keys if details[k]["analytics"] == "Analytics not performed"]
     if skipped:
         st.warning("Analytics not performed · " + ", ".join(skipped) + ". Control testing alone does not establish population coverage.")
-    rows = [{"Test": k, "Procedure": TESTS[k]["title"], "Method": details[k]["method"], "Status": test_status(k),
+    rows = [{"Test": k, "Procedure": TESTS[k]["title"], "Status": test_status(k),
              "Control testing": details[k]["control"], "Analytics": details[k]["analytics"],
              "Rule coverage": details[k]["rule_coverage"]["status"], "Held for review": details[k]["rules_used"].get("UNVERIFIED", 0),
              "Reason skipped": details[k].get("skip_reason", ""),
@@ -2305,7 +2303,6 @@ def render_workpapers():
             st.caption(f"{len(ss.archived_work)} superseded work record(s) included in the export.")
     for key in keys:
         with st.expander(f"{key} · {TESTS[key]['title']}"):
-            st.write("**Planned method**", details[key]["method"])
             show_period(key)
             st.caption(f"Control testing · {details[key]['control']}   /   Analytics · {details[key]['analytics']}")
             if details[key].get("skip_reason"):
@@ -2313,7 +2310,14 @@ def render_workpapers():
             render_test_design(TESTS[key])
             if key in ss.runs:
                 run = ss.runs[key]
-                st.write("**Evidence file** · " + str(run.get("source", "See evidence references")))
+                source = str(run.get("source", "See evidence references"))
+                snowflake = next((item for item in run.get("evidence_manifest", [])
+                                  if item.get("source") == "snowflake" and
+                                  item.get("file", "").removesuffix(".csv") == source.removesuffix(".csv")), None)
+                if snowflake:
+                    show_snowflake_source(source.removesuffix(".csv"))
+                else:
+                    st.write("**Evidence source** · " + source)
                 st.caption(" · ".join(f"{LABELS.get(k, k)} · {v:,}" for k, v in run["report"]["summary"].items() if v))
             if key in ss.manual_evidence:
                 st.text(ss.manual_evidence[key])
@@ -2344,7 +2348,7 @@ if home_required():
     st.stop()
 
 with st.sidebar:
-    st.markdown("## ◈ Workpaper")
+    st.markdown("## ◈ AuditLens")
     st.radio("Navigation", ["Audit Planning", "Fieldwork", "Reporting"], key="nav", label_visibility="collapsed")
     st.divider()
     st.markdown(f"**{html.escape(ss.engagement['name'])}**")

@@ -1,8 +1,8 @@
-# RegAudit
+# AuditLens
 
 An open-source Python foundation for **regulation-specific audit programs and population analytics**, initially for bank and financial-services internal audit.
 
-RegAudit connects a regulatory provision to a proposed audit procedure, required data, evidence, automation potential and reviewer disposition. It helps answer: **What should we test, which tests can cover the population, and what remains untested?**
+AuditLens connects a regulatory provision to a proposed audit procedure, required data, evidence, automation potential and reviewer disposition. It helps answer: **What should we test, which tests can cover the population, and what remains untested?**
 
 The Streamlit workspace offers **29 proposed TCPA procedures**. Of these, **25 have executable checks on uploaded tables**, including procedures that also require human review. The Python core uses the standard library. The workspace can optionally use the local evidence model for TCPA-03 and TCPA-07. The auditor determines applicability and approves conclusions.
 
@@ -10,7 +10,7 @@ The Streamlit workspace offers **29 proposed TCPA procedures**. Of these, **25 h
 
 ## Location in the shared repository
 
-This independent TCPA audit prototype lives in `tcpa-audit/`. From the repository root, run `cd tcpa-audit` before using the commands below. The existing Workpaper application has its own setup and entry point.
+This independent TCPA audit prototype lives in `tcpa-audit/`. From the repository root, run `cd tcpa-audit` before using the commands below.
 
 ## Open the auditor workspace
 

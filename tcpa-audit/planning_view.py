@@ -18,11 +18,10 @@ from scoping import (
     recommend_tests,
     validate_scope_answers,
 )
-from test_design_view import method_label, render_test_design
+from test_design_view import render_test_design
 from workflow_state import utc_now
 from datetime import date
 from audit_period_view import engagement_period, future_notice
-from testing_methods import chosen, method_picker
 
 
 STYLE = """<style>
@@ -717,10 +716,9 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                     st.markdown(f'<span class="test-tag">{html.escape(key)} · {html.escape(phase)}</span>', unsafe_allow_html=True)
                     st.markdown(f"**{test['title']}**")
                     st.caption(test["objective"])
-                    status = "Edited" if key in ss.test_overrides else "Custom" if key in ss.custom_tests else "Catalog method · " + method_label(test)
-                    st.caption(status + rec_text)
-                    if key in ss.selected_tests:
-                        method_picker(ss, key, "planning")
+                    status = "Edited" if key in ss.test_overrides else "Custom" if key in ss.custom_tests else ""
+                    if status or rec:
+                        st.caption((status + rec_text).removeprefix(" · "))
                     if ov:
                         st.text_input(
                             "Auditor override reason (optional)",
@@ -787,7 +785,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
                         left, right = st.columns([4, 1.2])
                         left.markdown(f"**{key} · {test['title']}**")
                         left.caption(test["objective"])
-                        left.caption(f"Planned method · {chosen(ss, key)}{rec_badge} · Applies to: {test.get('applicability', 'Auditor-defined scope')}")
+                        left.caption(f"Applies to: {test.get('applicability', 'Auditor-defined scope')}{rec_badge}")
                         left.caption(f"{test_status(key)} · version {ss.test_versions.get(key, 1)}")
                         right.button("Open test", key=f"open_{key}", width="stretch", on_click=navigate,
                                      args=("Fieldwork", key, "Understand"))
@@ -852,7 +850,7 @@ def _procedure_form(ss, tests, manual, sources, save_procedure):
     with st.form(f"edit_procedure_{key}_{ss.test_versions.get(key, 1)}"):
         title = st.text_input("Procedure title", value=test["title"])
         objective = st.text_area("Audit objective", value=test["objective"])
-        st.caption(f"Planned method · {chosen(ss, key)}. Editing the procedure does not change automated rules.")
+        st.caption("Editing the procedure does not change automated rules.")
         applicability = st.text_area("Applies to", value=test.get("applicability", ""))
         steps = st.text_area("Test steps · one per line", value="\n".join(test["steps"]), height=180)
         required_data = st.text_area("Required data · one item per line", value="\n".join(test.get("required_data", [])))

@@ -33,9 +33,17 @@ class AttachedFile:
     """Minimal stand-in for a Streamlit upload after the widget is unmounted."""
 
     def __init__(self, name: str, data: bytes, metadata=None):
-        self.name = name
+        self.parser_filename = name
         self._data = data
         self.metadata = metadata or {}
+
+    @property
+    def from_snowflake(self):
+        return self.metadata.get("source") == "snowflake"
+
+    @property
+    def name(self):
+        return self.parser_filename.removesuffix(".csv") if self.from_snowflake else self.parser_filename
 
     def getvalue(self) -> bytes:
         return self._data
@@ -47,11 +55,12 @@ def remember_upload(state, proc_id: str, slot: str, uploaded):
     slots = store.setdefault(proc_id, {})
     if uploaded is not None:
         data = uploaded.getvalue()
-        incoming = {"name": uploaded.name, "bytes": data, **getattr(uploaded, "metadata", {})}
+        filename = getattr(uploaded, "parser_filename", uploaded.name)
+        incoming = {"name": filename, "bytes": data, **getattr(uploaded, "metadata", {})}
         if slots.get(slot) != incoming:
             _invalidate_upload(state, proc_id)
         slots[slot] = incoming
-        return AttachedFile(uploaded.name, data, getattr(uploaded, "metadata", {}))
+        return AttachedFile(filename, data, getattr(uploaded, "metadata", {}))
     saved = slots.get(slot)
     if saved:
         return AttachedFile(saved["name"], saved["bytes"],

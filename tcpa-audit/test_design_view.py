@@ -22,13 +22,8 @@ def render_test_design(test):
     """Show the same scope, procedure, evidence, and authority throughout the app."""
     st.markdown("**Objective**")
     st.write(test["objective"])
-    method, scope = st.columns([1, 2])
-    with method:
-        st.markdown("**Catalog method**")
-        st.write(method_label(test))
-    with scope:
-        st.markdown("**Applies to**")
-        st.write(test.get("applicability", "Defined by the auditor for this engagement."))
+    st.markdown("**Applies to**")
+    st.write(test.get("applicability", "Defined by the auditor for this engagement."))
     st.markdown("**Audit test steps**")
     for index, step in enumerate(test["steps"], 1):
         st.write(f"{index}. {step}")
