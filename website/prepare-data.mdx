@@ -1,0 +1,422 @@
+---
+title: "Prepare your data"
+description: "File rules, and the columns each test needs."
+---
+
+<Warning>
+Use fictional data only in this version. The easiest way to start is with the practice files, which you can download inside each test.
+</Warning>
+
+## File rules
+
+- Use **CSV or Excel (.xlsx)**, up to 20 MB per file.
+- In Excel, only the **first worksheet** is read. Use values, not formulas.
+- Put column names in the first row. If yours differ, you can match them to the expected fields after uploading.
+- Include a UTC offset with every date and time, such as `2026-10-09T07:59:00-04:00`.
+- Give every record its own ID, and store IDs as text.
+
+## Columns for each test
+
+Practice files show the expected layout. Required columns are listed first.
+
+<AccordionGroup>
+  <Accordion title="TCPA-02 · Population completeness and accuracy">
+    **Main file**
+
+    - Required: `id`, `source_system`, `caller_id`, `recipient_id`, `channel`, `occurred_at`
+    - Optional: `evidence_ref`
+
+    **Partition control totals CSV**
+
+    - Required: `id`, `source_system`, `caller_id`, `day`, `channel`, `expected_count`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-02-communications.csv`, `tcpa-02-control-totals.csv`
+  </Accordion>
+  <Accordion title="TCPA-03 · Purpose and technology classification">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `technology`
+    - Optional: `campaign_id`, `purpose_label`, `purpose_review_status`, `evidence_ref`
+
+    **Campaigns CSV**
+
+    - Required: `id`, `caller_id`, `is_telemarketing`, `predictive_dialer`, `prerecorded`
+    - Optional: `registered_purpose`, `registered_technology`, `evidence_ref`
+
+    Practice files: `tcpa-03-communications.csv`, `tcpa-03-campaigns.csv`
+  </Accordion>
+  <Accordion title="TCPA-04 · Prior consent evidence and timing">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `required_consent`
+    - Optional: `evidence_ref`, `TCPA-04_decision`, `TCPA-04_evidence_ref`
+
+    **Consent history CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`, `level`, `review_status`
+    - Optional: `valid_to`, `evidence_ref`
+
+    Practice files: `tcpa-04-communications.csv`, `tcpa-04-consents.csv`
+  </Accordion>
+  <Accordion title="TCPA-05 · Consent disclosure and signature review">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`, `level`, `review_status`, `form_version_id`
+    - Optional: `valid_to`, `signature_log_id`, `evidence_ref`
+
+    **Form versions CSV**
+
+    - Required: `id`, `effective_from`, `disclosure_review_status`
+    - Optional: `effective_to`, `evidence_ref`
+
+    **Signature logs CSV**
+
+    - Required: `id`, `consent_id`, `signed_at`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-05-consents.csv`, `tcpa-05-form-versions.csv`, `tcpa-05-signature-logs.csv`
+  </Accordion>
+  <Accordion title="TCPA-06 · Lead and consent provenance">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`, `level`, `review_status`, `source_type`
+    - Optional: `valid_to`, `lead_batch_id`, `evidence_ref`
+
+    **Lead batches CSV**
+
+    - Required: `id`, `vendor_id`, `received_at`, `claimed_count`
+    - Optional: `evidence_ref`
+
+    **Consent chain CSV**
+
+    - Required: `id`, `consent_id`, `seller_id`, `captured_at`, `artifact_ref`
+
+    **Affiliate mapping CSV**
+
+    - Required: `id`, `caller_id`
+    - Optional: `covered_caller_ids`, `evidence_ref`
+
+    Practice files: `tcpa-06-consents.csv`, `tcpa-06-lead-batches.csv`, `tcpa-06-consent-chain.csv`, `tcpa-06-affiliate-mapping.csv`
+  </Accordion>
+  <Accordion title="TCPA-07 · Revocation intake and recognition">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `received_at`
+    - Optional: `evidence_ref`, `revocation_label`, `revocation_review_status`, `revocation_evidence_ref`, `revocation_scope`, `requested_channels`, `method_review`, `method_evidence_ref`, `original_purpose`, `information_category`
+
+    **Revocation cases CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `received_at`
+    - Optional: `inbound_message_id`, `channels`, `purposes`, `is_fi_exempt`, `evidence_ref`
+
+    Practice files: `tcpa-07-inbound-messages.csv`, `tcpa-07-revocations.csv`
+  </Accordion>
+  <Accordion title="TCPA-08 · Revocation processing timeliness">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `received_at`
+    - Optional: `request_type`, `inbound_message_id`, `channels`, `purposes`, `is_fi_exempt`, `evidence_ref`
+
+    **Suppression updates CSV**
+
+    - Required: `id`, `revocation_id`, `system`, `applied_at`
+    - Optional: `evidence_ref`
+
+    **Destination systems CSV**
+
+    - Required: `id`, `caller_id`, `system`, `required`
+    - Optional: `evidence_ref`
+
+    **Business calendar CSV**
+
+    - Required: `id`, `date`, `is_business_day`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-08-revocations.csv`, `tcpa-08-suppression-updates.csv`, `tcpa-08-destination-systems.csv`, `tcpa-08-calendar.csv`
+  </Accordion>
+  <Accordion title="TCPA-09 · Contacts after effective suppression">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`
+    - Optional: `evidence_ref`, `TCPA-09_decision`, `TCPA-09_evidence_ref`
+
+    **Suppression history CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`
+    - Optional: `valid_to`, `evidence_ref`
+
+    Practice files: `tcpa-09-communications.csv`, `tcpa-09-suppressions.csv`
+  </Accordion>
+  <Accordion title="TCPA-10 · National do-not-call screening">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`
+    - Optional: `evidence_ref`, `TCPA-10_decision`, `TCPA-10_evidence_ref`
+
+    **Historical DNC checks CSV**
+
+    - Required: `id`, `contact_id`, `snapshot_at`, `checked_at`, `is_listed`, `exception_status`
+    - Optional: `exception_evidence_ref`, `evidence_ref`
+
+    Practice files: `tcpa-10-communications.csv`, `tcpa-10-dnc-checks.csv`
+  </Accordion>
+  <Accordion title="TCPA-11 · National registry snapshot freshness">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`
+    - Optional: `evidence_ref`, `TCPA-11_decision`, `TCPA-11_evidence_ref`
+
+    **Historical DNC checks CSV**
+
+    - Required: `id`, `contact_id`, `snapshot_at`, `checked_at`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-11-communications.csv`, `tcpa-11-dnc-checks.csv`
+  </Accordion>
+  <Accordion title="TCPA-12 · Internal do-not-call history and scope">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `requested_at`, `valid_from`
+    - Optional: `valid_to`, `end_reason`, `end_approval_ref`, `evidence_ref`
+
+    **Affiliate mapping CSV**
+
+    - Required: `id`, `caller_id`, `covered_caller_ids`
+    - Optional: `evidence_ref`
+
+    **Suppressions CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`
+    - Optional: `valid_to`, `evidence_ref`
+
+    **Migration logs CSV**
+
+    - Required: `id`, `system_from`, `system_to`, `migrated_at`, `count_out`, `count_in`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-12-internal-dnc-history.csv`, `tcpa-12-affiliate-mapping.csv`, `tcpa-12-suppressions.csv`, `tcpa-12-migration-logs.csv`
+  </Accordion>
+  <Accordion title="TCPA-13 · Recipient-local contact hours">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `recipient_timezone`, `timezone_evidence_ref`
+    - Optional: `evidence_ref`, `TCPA-13_decision`, `TCPA-13_evidence_ref`
+
+    Practice files: `tcpa-13-communications.csv`
+  </Accordion>
+  <Accordion title="TCPA-14 · Caller identification and callback">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `displayed_number_token`, `callback_number_token`, `message_variant_id`
+    - Optional: `evidence_ref`
+
+    **Callback numbers CSV**
+
+    - Required: `id`, `number_token`, `caller_id`, `valid_from`
+    - Optional: `valid_to`, `evidence_ref`
+
+    **Message variants CSV**
+
+    - Required: `id`, `disclosure_review_status`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-14-communications.csv`, `tcpa-14-callback-numbers.csv`, `tcpa-14-message-variants.csv`
+  </Accordion>
+  <Accordion title="TCPA-15 · Interactive opt-out operation">
+    **Main file**
+
+    - Required: `id`, `campaign_id`, `event_type`, `at`, `caller_id`, `recipient_id`
+    - Optional: `communication_id`, `call_ended_at`, `evidence_ref`
+
+    **Campaigns CSV**
+
+    - Required: `id`, `caller_id`, `is_telemarketing`, `predictive_dialer`, `prerecorded`, `opt_out_review_status`
+    - Optional: `evidence_ref`
+
+    **Suppressions CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`
+    - Optional: `valid_to`, `evidence_ref`
+
+    Practice files: `tcpa-15-ivr-events.csv`, `tcpa-15-campaigns.csv`, `tcpa-15-suppressions.csv`
+  </Accordion>
+  <Accordion title="TCPA-16 · Residential exempt-message conditions">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `exemption_basis`
+    - Optional: `account_token`, `event_id`, `campaign_id`, `evidence_ref`
+
+    **Exemption register CSV**
+
+    - Required: `id`, `exemption_code`, `caller_id`, `count_unit`, `max_count`, `period_days`, `requires_opt_out_mechanism`, `approval_ref`
+    - Optional: `source_id`, `evidence_ref`
+
+    **Campaigns CSV**
+
+    - Required: `id`, `caller_id`, `is_telemarketing`, `predictive_dialer`, `prerecorded`
+    - Optional: `opt_out_review_status`, `evidence_ref`
+
+    Practice files: `tcpa-16-communications.csv`, `tcpa-16-exemption-register.csv`, `tcpa-16-campaigns.csv`
+  </Accordion>
+  <Accordion title="TCPA-17 · Financial-institution exempt-message eligibility">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `exemption_basis`, `account_token`, `event_id`, `number_source`, `charged_to_recipient`, `purpose_label`, `purpose_review_status`
+    - Optional: `number_source_ref`, `evidence_ref`
+
+    **Qualifying events CSV**
+
+    - Required: `id`, `account_token`, `event_type`, `occurred_at`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-17-communications.csv`, `tcpa-17-event-records.csv`
+  </Accordion>
+  <Accordion title="TCPA-18 · Financial-institution exempt-message frequency">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `exemption_basis`, `account_token`, `event_id`, `event_started_at`
+    - Optional: `event_type`, `evidence_ref`
+
+    Practice files: `tcpa-18-communications.csv`
+  </Accordion>
+  <Accordion title="TCPA-19 · Financial-institution exempt-message opt-outs">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `received_at`, `exemption`
+    - Optional: `vendor_ids`, `evidence_ref`
+
+    **Vendor acknowledgements CSV**
+
+    - Required: `id`, `opt_out_id`, `vendor_id`, `acknowledged_at`
+    - Optional: `evidence_ref`
+
+    **Later communications CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`
+    - Optional: `exemption_basis`, `evidence_ref`
+
+    **Notification queue CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `scheduled_at`
+    - Optional: `cancelled_at`, `evidence_ref`
+
+    Practice files: `tcpa-19-opt-out-events.csv`, `tcpa-19-vendor-acknowledgments.csv`, `tcpa-19-communications.csv`, `tcpa-19-notification-queue.csv`
+  </Accordion>
+  <Accordion title="TCPA-20 · Reassigned-number risk and evidence">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `required_consent`
+    - Optional: `evidence_ref`
+
+    **RND queries CSV**
+
+    - Required: `id`, `recipient_id`, `queried_at`, `input_date`, `response`
+    - Optional: `evidence_ref`
+
+    **Consents CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`, `level`, `review_status`
+    - Optional: `valid_to`, `evidence_ref`
+
+    **Complaints CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `received_at`, `category`, `communication_id`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-20-communications.csv`, `tcpa-20-rnd-queries.csv`, `tcpa-20-consents.csv`, `tcpa-20-complaints.csv`
+  </Accordion>
+  <Accordion title="TCPA-21 · Abandonment and connection latency">
+    **Main file**
+
+    - Required: `id`, `campaign_id`, `answer_type`
+    - Optional: `communication_id`, `greeting_end_at`, `agent_connect_at`, `fallback_message_played`, `evidence_ref`
+
+    **Campaigns CSV**
+
+    - Required: `id`, `caller_id`, `is_telemarketing`, `predictive_dialer`, `prerecorded`
+    - Optional: `opt_out_review_status`, `evidence_ref`
+
+    Practice files: `tcpa-21-answer-events.csv`, `tcpa-21-campaigns.csv`
+  </Accordion>
+  <Accordion title="TCPA-22 · Unanswered calls and multiline dialing">
+    **Main file**
+
+    - Required: `id`, `line_token`, `answered`
+    - Optional: `communication_id`, `ring_started_at`, `disconnected_at`, `evidence_ref`
+
+    **Business line groups CSV**
+
+    - Required: `id`, `group_id`, `line_token`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-22-dial-events.csv`, `tcpa-22-business-line-groups.csv`
+  </Accordion>
+  <Accordion title="TCPA-23 · Fax advertising">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`, `is_advertisement`
+    - Optional: `notice_review_status`, `fax_scope`, `evidence_ref`
+
+    **Fax permissions CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`, `level`, `review_status`
+    - Optional: `valid_to`, `evidence_ref`
+
+    **Fax opt-outs CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`
+    - Optional: `valid_to`, `evidence_ref`
+
+    Practice files: `tcpa-23-communications.csv`, `tcpa-23-consents.csv`, `tcpa-23-suppressions.csv`
+  </Accordion>
+  <Accordion title="TCPA-25 · Third-party operating controls">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`
+    - Optional: `vendor_id`, `evidence_ref`
+
+    **Vendor inventory CSV**
+
+    - Required: `id`, `vendor_id`, `in_scope`
+    - Optional: `contract_ref`, `evidence_ref`
+
+    **Suppressions CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channels`, `purposes`, `valid_from`
+    - Optional: `valid_to`, `evidence_ref`
+
+    **Suppression propagation CSV**
+
+    - Required: `id`, `suppression_id`, `vendor_id`, `acknowledged_at`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-25-communications.csv`, `tcpa-25-vendor-inventory.csv`, `tcpa-25-suppressions.csv`, `tcpa-25-suppression-propagation.csv`
+  </Accordion>
+  <Accordion title="TCPA-26 · Complaint and remediation feedback">
+    **Main file**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `received_at`, `category`, `communication_id`
+    - Optional: `evidence_ref`
+
+    **Communications CSV**
+
+    - Required: `id`, `caller_id`, `recipient_id`, `channel`, `purpose`, `occurred_at`
+    - Optional: `evidence_ref`
+
+    Practice files: `tcpa-26-complaints.csv`, `tcpa-26-communications.csv`
+  </Accordion>
+  <Accordion title="TCPA-27 · Evidence retention and integrity">
+    **Main file**
+
+    - Required: `id`, `evidence_ref`, `record_type`, `recorded_sha256`, `observed_sha256`, `created_at`
+    - Optional: `deleted_at`
+
+    **Retention schedule CSV**
+
+    - Required: `record_type`, `min_retention_days`
+    - Optional: `source_ref`
+
+    Practice files: `tcpa-27-artifact-index.csv`, `tcpa-27-retention-schedule.csv`
+  </Accordion>
+</AccordionGroup>
