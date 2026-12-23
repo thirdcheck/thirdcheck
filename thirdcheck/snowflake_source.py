@@ -1,6 +1,7 @@
 """Read-only Snowflake evidence selection for the local workspace."""
 import csv
 import hashlib
+from html import escape
 import io
 import re
 from base64 import b64encode
@@ -208,9 +209,15 @@ def evidence_input(test_id, slot, table, label, *, key):
     saved = state.get("procedure_uploads", {}).get(test_id, {}).get(slot, {})
     role_label = re.sub(r"\b(?:CSV|Excel)\b", "", label, flags=re.IGNORECASE)
     role_label = " ".join(role_label.removeprefix("Upload ").split())
+    heading, separator, suffix = role_label.rpartition(" (")
+    status = suffix[:-1] if separator and suffix in {"required)", "optional)"} else ""
+    title = heading if status else role_label
+    badge = (f'<span class="evidence-input-status {status}">{status.title()}</span>'
+             if status else "")
+    st.html(f'<h4 class="evidence-input-title">{escape(title[:1].upper() + title[1:])}{badge}</h4>')
     source = st.radio(role_label, ["Upload CSV or Excel", "Snowflake"],
                       index=int(saved.get("source") == "snowflake"),
-                      horizontal=True, key=f"{key}_source",
+                      horizontal=True, key=f"{key}_source", label_visibility="collapsed",
                       format_func=lambda value: f"{ICON} Snowflake" if value == "Snowflake" else value)
     if source == "Snowflake":
         imported = choose_snowflake_file(test_id, table)
@@ -220,4 +227,5 @@ def evidence_input(test_id, slot, table, label, *, key):
             return AttachedFile(item["name"], item["bytes"], metadata)
         return None
     return st.file_uploader(f"Upload {role_label[0].lower() + role_label[1:]}", type=["csv", "xlsx"], key=key,
+                            label_visibility="collapsed",
                             on_change=upload_changed, args=(state, test_id, slot, key))
