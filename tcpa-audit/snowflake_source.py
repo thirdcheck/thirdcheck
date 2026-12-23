@@ -149,7 +149,7 @@ def connect_sidebar():
             st.session_state["_snowflake"] = dict(connection=connection, account=account.strip())
             st.rerun()
         except ImportError:
-            st.error("Update your AuditLens installation in the Python environment running the app, then restart.")
+            st.error("Update your ThirdCheck installation in the Python environment running the app, then restart.")
         except Exception:
             if connection:
                 connection.close()

@@ -1,6 +1,8 @@
-# AuditLens
+# ThirdCheck
 
-AuditLens is an open-source Python project that guides auditors from a regulatory requirement to a documented conclusion. It starts with the **Telephone Consumer Protection Act (TCPA)**. The auditor decides what applies, which evidence is sufficient and what to report.
+**Augmenting the third line, from regulation to workpaper.**
+
+ThirdCheck is an open-source Python project that guides auditors from a regulatory requirement to a documented conclusion. It starts with the **Telephone Consumer Protection Act (TCPA)**. The auditor decides what applies, which evidence is sufficient and what to report.
 
 [Open the TCPA workspace instructions](#run-the-tcpa-procedure-workspace) · [Browse the test catalog](tcpa-audit/docs/tcpa-test-catalog.md) · [Read the engineering plan](plan.md)
 

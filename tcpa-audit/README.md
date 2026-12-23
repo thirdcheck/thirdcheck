@@ -1,8 +1,10 @@
-# AuditLens
+# ThirdCheck
+
+**Augmenting the third line, from regulation to workpaper.**
 
 An open-source Python foundation for **regulation-specific audit programs and population analytics**, initially for bank and financial-services internal audit.
 
-AuditLens connects a regulatory provision to a proposed audit procedure, required data, evidence, automation potential and reviewer disposition. It helps answer: **What should we test, which tests can cover the population, and what remains untested?**
+ThirdCheck connects a regulatory provision to a proposed audit procedure, required data, evidence, automation potential and reviewer disposition. It helps answer: **What should we test, which tests can cover the population, and what remains untested?**
 
 The Streamlit workspace offers **29 proposed TCPA procedures**. Of these, **25 have executable checks on uploaded tables**, including procedures that also require human review. The Python core uses the standard library. The workspace can optionally use the local evidence model for TCPA-03 and TCPA-07. The auditor determines applicability and approves conclusions.
 

@@ -133,7 +133,7 @@ def human(table):
     return TABLE_NAMES.get(table, table.replace("_", " ").capitalize())
 
 
-st.set_page_config(page_title="AuditLens · Audit workspace", page_icon="◈", layout="wide")
+st.set_page_config(page_title="ThirdCheck · Audit workspace", page_icon="◈", layout="wide")
 st.markdown("""<style>
 /* A consistent hierarchy for titles, prompts, and primary actions. */
 .stApp :is(h1, h2, h3, h4, h5, h6),
@@ -2395,7 +2395,7 @@ if home_required():
     st.stop()
 
 with st.sidebar:
-    st.markdown("## ◈ AuditLens")
+    st.markdown("## ◈ ThirdCheck")
     st.radio("Navigation", ["Audit Planning", "Fieldwork", "Reporting"], key="nav", label_visibility="collapsed")
     st.divider()
     st.markdown(f"**{html.escape(ss.engagement['name'])}**")
