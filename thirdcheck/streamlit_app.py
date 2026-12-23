@@ -135,22 +135,46 @@ def human(table):
 
 st.set_page_config(page_title="ThirdCheck · Audit workspace", page_icon="◈", layout="wide")
 st.markdown("""<style>
-/* A consistent hierarchy for titles, prompts, and primary actions. */
-.stApp :is(h1, h2, h3, h4, h5, h6),
-.stApp :is(strong, b),
-.stApp [data-testid="stExpander"] summary,
-.stApp [data-testid="stExpander"] summary p,
-.stApp [data-testid="stWidgetLabel"] p,
-.stApp [data-testid="stStatusWidget"] summary p,
-.stApp button:is([kind="primary"], [kind="primaryFormSubmit"], [kind="primaryDownload"]),
-.stApp button:is([kind="primary"], [kind="primaryFormSubmit"], [kind="primaryDownload"]) p {
-  font-weight:700;
-}
 .stApp {background:#f7f9fb;color:#182c3b;}
 .stMainBlockContainer {max-width:1200px;padding-top:2.5rem;padding-bottom:4rem;}
 [data-testid="stSidebar"] {background:#edf2f5;border-right:1px solid #dce4ea;}
-h1,h2,h3 {letter-spacing:-.035em;}
-h1 {font-size:2.2rem!important;}
+/* Page titles, working sections and field labels have different jobs. */
+.stMainBlockContainer h1 {
+  font-size:clamp(1.9rem, 4vw, 2.65rem);
+  font-weight:750; line-height:1.12; letter-spacing:-.036em;
+}
+.stMainBlockContainer :is(h2,h3) {
+  font-size:clamp(1.4rem, 2.6vw, 1.65rem);
+  font-weight:700; line-height:1.25; letter-spacing:-.022em;
+}
+.stMainBlockContainer h4 {
+  font-size:1.18rem; font-weight:650; line-height:1.35; letter-spacing:-.012em;
+}
+.stApp [data-testid="stWidgetLabel"] p {
+  font-size:.875rem; font-weight:500;
+}
+.stApp [data-testid="stExpander"] summary p {
+  font-size:.95rem; font-weight:550;
+}
+.stApp button:is([kind="primary"], [kind="primaryFormSubmit"], [kind="primaryDownload"]) p {
+  font-weight:650;
+}
+.stMainBlockContainer .st-key-results_export [data-testid="stExpander"]:first-child summary p {
+  font-size:1.15rem; font-weight:650;
+}
+.stMainBlockContainer .st-key-results_export [data-testid="stExpander"] [data-testid="stExpander"] summary p {
+  font-size:.95rem; font-weight:550;
+}
+.stMainBlockContainer .evidence-input-title {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .75rem;
+  padding:.55rem 0 .2rem; color:#143a47;
+  font-size:1.3rem; font-weight:700;
+}
+.evidence-input-status {
+  display:inline-block; padding:.16rem .55rem; border-radius:999px;
+  background:#eaf0f4; color:#455963; font-size:.78rem; font-weight:600; letter-spacing:0;
+}
+.evidence-input-status.required {background:#dff3ee;color:#12574f;}
 [data-testid="stMetric"] {background:white;border:1px solid #dde6eb;border-radius:12px;padding:16px 20px;}
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius:12px;}
 .eyebrow {font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#39717b;font-weight:700;}
@@ -165,7 +189,6 @@ div.stButton>button[kind="primary"] {background:#176d73;border-color:#176d73;}
 .evidence-card {background:#fff;border:1px solid #dbe6e9;border-radius:12px;padding:13px 16px;margin:5px 0 13px;}
 .evidence-card strong {color:#143a47;}
 .evidence-card small {display:block;color:#617581;margin-top:4px;line-height:1.45;}
-.evidence-section {color:#174e58;font-size:.82rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase;margin:18px 0 8px;}
 .st-key-review_categories button {
   width:100%;
   justify-content:flex-start;
@@ -364,31 +387,25 @@ def _show_saved_upload(proc_id, slot, uploaded, label):
     return attached
 
 
-def render_scope_notice(proc_id, *, row_level=False):
-    """Show the confirmed TCPA-01 scope for this test. Returns (apply_scope, scope_ref)."""
+def render_row_scope(proc_id, rows):
+    """Ask how to handle records that have no test-level scope decision."""
+    key = f"{proc_id}_decision"
+    blank_count = sum(not str(row.get(key) or "").strip() for row in rows)
+    if not blank_count:
+        return False, ""
+
     decision = scope_decision_for(ss.get("scope_assessment"), proc_id)
-    apply_scope = False
-    scope_ref = ""
     if decision["can_inherit"]:
-        st.info(f"**Audit Planning confirmed that {proc_id} is in scope.**")
-        if decision["supporting_doc"]:
-            st.caption(f"Scope documentation · {decision['supporting_doc']}")
-        if row_level:
-            inherit_label = "Treat blank rows as in scope"
-            scope_mode = st.radio(
-                "How should blank rows be handled?",
-                [inherit_label, "Leave blank rows for review"],
-                horizontal=True,
-                key=f"proc_scope_mode_{proc_id}",
-                help="A blank row is one with no scope decision for this test. Existing row decisions are kept.",
-            )
-            if scope_mode == inherit_label:
-                apply_scope = True
-                scope_ref = decision["scope_ref"]
-                st.caption("Rows with no scope decision will be checked. Rows marked No or Unknown keep their original decisions.")
-            else:
-                st.caption("Rows with no scope decision will be left for review. Existing row decisions are kept.")
-        return apply_scope, scope_ref
+        inherit_label = "Include them using the approved scope"
+        scope_mode = st.radio(
+            f"How should we handle records with no scope decision ({blank_count:,})?",
+            [inherit_label, "Leave them for review"],
+            horizontal=True,
+            key=f"proc_scope_mode_{proc_id}",
+            help="This choice applies only to blank scope decisions. Existing row decisions are kept.",
+        )
+        return (True, decision["scope_ref"]) if scope_mode == inherit_label else (False, "")
+
     if not decision["approved"]:
         reason_msg = "TCPA-01 scope has not been confirmed in Audit Planning."
     elif decision["status"] == "Review needed":
@@ -397,24 +414,16 @@ def render_scope_notice(proc_id, *, row_level=False):
         reason_msg = f"TCPA-01 marked **{proc_id}** as **Exclude** ({decision['reason']})."
     else:
         reason_msg = f"No confirmed TCPA-01 scope decision was found for **{proc_id}**."
-    if not decision["approved"]:
-        if row_level:
-            st.warning(
-                f"{reason_msg} Blank rows will not count as in scope. "
-                "Map applicability from the file, or confirm TCPA-01 in Audit Planning."
-            )
-        else:
-            st.warning(f"{reason_msg} Confirm TCPA-01 in Audit Planning.")
-    elif row_level:
-        st.warning(f"{reason_msg} Blank rows will not count as in scope. Map applicability from the file.")
-    else:
-        st.warning(reason_msg)
+    st.warning(
+        f"{reason_msg} Records with no scope decision ({blank_count:,}) will be left for review. "
+        "Map the scope column from the file or review the test's scope in Audit Planning."
+    )
     st.button(
         "Open TCPA-01 scoping in Audit Planning",
         key=f"open_scope_{proc_id}",
         on_click=open_tcpa01_scoping,
     )
-    return apply_scope, scope_ref
+    return False, ""
 
 
 def render_csv_procedure(proc_id):
@@ -489,9 +498,6 @@ def render_csv_procedure(proc_id):
                            key=f"proc_extra_{proc_id}_{file_spec['table']}"),
             file_spec["table"],
         )
-    apply_scope, scope_ref = render_scope_notice(
-        proc_id, row_level=spec.get("unit") == "communication"
-    )
     if not up_comm:
         return
     try:
@@ -583,24 +589,6 @@ def render_csv_procedure(proc_id):
         and not missing_extra
         and (not supp_table or bool(up_supp))
     )
-    if ready:
-        if spec.get("unit") == "communication" and apply_scope:
-            dec_key = f"{proc_id}_decision"
-            row_no = sum(1 for r in prepared_comm if str(r.get(dec_key) or "").strip().lower() == "no")
-            row_uncertain = sum(
-                1 for r in prepared_comm
-                if str(r.get(dec_key) or "").strip().lower() not in {"", "yes", "no"}
-            )
-            row_blank = sum(1 for r in prepared_comm if not str(r.get(dec_key) or "").strip())
-            if row_no or row_uncertain:
-                kept = []
-                if row_no:
-                    kept.append(f"{row_no} row(s) marked no stay out of scope")
-                if row_uncertain:
-                    kept.append(f"{row_uncertain} row(s) marked unknown stay unresolved")
-                st.warning(
-                    f"{'. '.join(kept)}. The {row_blank} blank row(s) count as in scope."
-                )
     uploaded_files = [up_comm]
     if up_supp:
         uploaded_files.append(up_supp)
@@ -609,6 +597,9 @@ def render_csv_procedure(proc_id):
         is_packaged_example(item.name, item.getvalue()) for item in uploaded_files
     )
     st.subheader("Before you run")
+    apply_scope, scope_ref = False, ""
+    if ready and population_table == "communications" and spec.get("unit") == "communication":
+        apply_scope, scope_ref = render_row_scope(proc_id, prepared_comm)
     st.caption("Check the dates and counts against an independent source. Matching column names alone cannot establish completeness.")
     is_practice_upload = packaged or st.checkbox(
         "Label this run as a fictional / practice dataset (not real engagement evidence)",
@@ -752,7 +743,7 @@ def add_files(test_id):
         ss[f"_recent_upload_{test_id}"] = digest
     available = audit_files()
     if available:
-        st.markdown('<div class="evidence-section">Saved audit files in this engagement</div>', unsafe_allow_html=True)
+        st.markdown("#### Saved audit files in this engagement")
         for digest, item in available.items():
             label, action = st.columns([5, 1])
             name = item['name'].removesuffix('.csv') if item.get('source') == 'snowflake' else item['name']
@@ -920,22 +911,22 @@ def evidence(test_id):
     st.markdown('<div class="evidence-intro"><strong>Add your audit data</strong>'
                 '<span>Upload a file or choose a Snowflake table for each dataset. We will show a 10-row preview and match column names before running the check.</span></div>',
                 unsafe_allow_html=True)
-    st.markdown('<div class="evidence-section">Files this test needs</div>', unsafe_allow_html=True)
+    st.markdown("#### Files this test needs")
     for role in evidence_roles(spec):
         required = [label.replace(" (required)", "") for _, label, needed in role["fields"] if needed]
         st.markdown(f'<div class="evidence-card"><strong>{html.escape(human(role["table"]))}</strong>'
                     f'<small>{"Main population" if role["primary"] else "Supporting evidence"} · '
                     f'{len(required)} required columns: {html.escape(", ".join(required))}</small></div>',
                     unsafe_allow_html=True)
-    st.markdown('<div class="evidence-section">Upload files</div>', unsafe_allow_html=True)
+    st.subheader("Upload files")
     add_files(test_id)
     tables, manifests = {}, []
     roles = evidence_roles(spec)
     if len(roles) > 1:
-        st.markdown('<div class="evidence-section">Review each file before testing</div>', unsafe_allow_html=True)
+        st.subheader("Review each file before testing")
         st.caption("First identify which file contains each type of record. Then check the sample rows and any missing information for that file.")
     else:
-        st.markdown('<div class="evidence-section">Review your file before testing</div>', unsafe_allow_html=True)
+        st.subheader("Review your file before testing")
         st.caption("Confirm that the right file is selected, then check its record count and sample rows. We will ask about anything we cannot identify.")
     for i, role in enumerate(roles):
         if len(roles) > 1:
@@ -956,7 +947,7 @@ def evidence(test_id):
     files_ready = len(manifests) == len(roles) and primary in tables and bool(tables[primary])
     fictional_upload = any(ss.library[item["sha256"]].get("fictional") for item in manifests)
     practice_only = files_ready and all(ss.library[item["sha256"]].get("fictional") for item in manifests)
-    st.markdown('<div class="evidence-section">Before you run</div>', unsafe_allow_html=True)
+    st.subheader("Before you run")
     complete, reference, apply_scope, scope_ref = False, "", False, ""
     if not files_ready:
         st.info("Finish uploading and reviewing the required files first.")
@@ -971,10 +962,12 @@ def evidence(test_id):
                                   placeholder="For example: dialer control totals, WP-13",
                                   key=f"recon_{test_id}")
         st.caption("A file with the right columns may still omit records. Check its counts against an independent source before confirming.")
-        if spec["unit"] == "communication":
-            with st.expander("Optional: include every uploaded row in this test"):
-                st.write("Use this only when the audit team has approved that every row belongs in this test. Otherwise, the check reads the applicability information in the file.")
-                apply_scope = st.checkbox("Every uploaded row is in scope", key=f"scope_{test_id}")
+        if spec["unit"] == "communication" and any(
+            not str(row.get(f"{test_id}_decision") or "").strip() for row in tables[primary]
+        ):
+            with st.expander("Optional: apply scope to records with no decision"):
+                st.write("Use this only when the audit team has approved that the records with no scope decision belong in this test.")
+                apply_scope = st.checkbox("Include records with no scope decision", key=f"scope_{test_id}")
                 if apply_scope:
                     scope_ref = st.text_input("Where is that scope decision recorded?", key=f"scope_ref_{test_id}")
     timezone = "UTC"
@@ -1003,8 +996,6 @@ def execute_test(test_id):
         render_test_design(TESTS[test_id])
     method = chosen(ss, test_id)
     if method != DATA:
-        if method == CONTROL:
-            render_scope_notice(test_id)
         if method == BOTH:
             st.markdown("#### 1 · Control testing")
         if not evidence(test_id):
@@ -1032,12 +1023,10 @@ def execute_test(test_id):
                     sample=bool(pipeline.get("sample")),
                 )
 
-            render_scope_notice(test_id)
             render_slm_review(test_id, on_scored=_scored)
             return
         render_csv_procedure(test_id)
         return
-    render_scope_notice(test_id)
     ready = evidence(test_id)
     if ready:
         st.divider()
@@ -2083,7 +2072,7 @@ def render_generic_review(test_id, run):
         return
 
     st.divider()
-    st.markdown("**Record an auditor decision**")
+    st.subheader("Record an auditor decision")
     row_key = review_key(result)
     previous = ss.result_reviews.get(test_id, {}).get(row_key, {})
     with st.form(f"result_review_{test_id}_{row_key}"):
@@ -2140,7 +2129,7 @@ def review(test_id):
         st.button("Open Execute Test →", type="primary", on_click=go, args=("Execute Test",))
         return
     st.divider()
-    st.markdown("**Procedure review note**")
+    st.markdown("#### Procedure review note")
     st.caption("Record what you actually performed and what remains. This note is not an independent sign-off or proof of complete coverage.")
     previous = ss.conclusions.get(test_id, {})
     with st.form(f"conclusion_{test_id}"):
@@ -2340,6 +2329,7 @@ def render_workpapers():
             st.caption("Older results are retained for traceability, not presented as current assessments.")
             st.json(ss.procedure_history)
             st.caption(f"{len(ss.archived_work)} superseded work record(s) included in the export.")
+    st.subheader("Workpapers by test")
     for key in keys:
         with st.expander(f"{key} · {TESTS[key]['title']}"):
             show_period(key)

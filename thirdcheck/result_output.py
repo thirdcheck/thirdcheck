@@ -208,7 +208,7 @@ def render_result_output(test_id, run):
     icons = {name: SOURCE_STYLES[key][0]
              for name, key in (("CSV", "csv"), ("Snowflake", "snowflake"), ("Databricks", "databricks"))}
     base = _destination_name(test_id)
-    with st.expander("Write test results"):
+    with st.container(key="results_export"), st.expander("Write test results"):
         st.caption(f"{len(rows):,} results · Potential exception is Y when flagged, otherwise N. "
                    "The Outcome column shows missing evidence and items still needing review.")
         st.caption("See Output columns for the values kept from your inputs and the columns ThirdCheck adds.")

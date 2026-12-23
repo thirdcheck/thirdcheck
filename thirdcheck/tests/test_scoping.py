@@ -1,5 +1,7 @@
 """Tests for TCPA-01 guided scoping, scope inheritance safeguards, and planning lifecycle."""
 
+import csv
+import io
 import os
 import tempfile
 import unittest
@@ -7,7 +9,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import run_procedure_batch
+from procedure_runner import run_procedure_batch, sample_csv_downloads
 from scoping import (
     default_scope_assessment,
     demo_scope_answers,
@@ -15,6 +17,7 @@ from scoping import (
     scope_decision_for,
     validate_scope_answers,
 )
+from tests.ui_support import click, execute, start
 
 APP = str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
 
@@ -133,6 +136,49 @@ class ScopingTests(unittest.TestCase):
         self.assertEqual(by_id["C002"], "NOT_APPLICABLE")
         self.assertEqual(by_id["C003"], "REVIEW_REQUIRED")
         self.assertEqual(by_id["C004"], "NO_EXCEPTION")
+
+    def test_execute_asks_about_scope_only_for_records_missing_a_decision(self):
+        test_id = "TCPA-13"
+        app = start(test_id)
+        answers = demo_scope_answers()
+        app.session_state["scope_assessment"] = {
+            "approved": True, "version": 1, "answers": answers,
+            "recommendations": recommend_tests(answers),
+        }
+        execute(app, test_id)
+
+        def check_no_banner():
+            for item in [*app.info, *app.caption]:
+                self.assertNotIn("Audit Planning confirmed that", item.value)
+                self.assertNotIn(answers["supporting_doc"], item.value)
+
+        scope_key = f"proc_scope_mode_{test_id}"
+        check_no_banner()
+        self.assertNotIn(scope_key, [radio.key for radio in app.radio])
+
+        _, name, data = sample_csv_downloads(test_id)[0]
+        reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig")))
+        rows = [next(reader), next(reader)]
+
+        def load_records():
+            buffer = io.StringIO()
+            writer = csv.DictWriter(buffer, fieldnames=reader.fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+            app.file_uploader[0].set_value((name, buffer.getvalue().encode(), "text/csv")).run()
+            self.assertFalse(app.exception)
+            check_no_banner()
+
+        load_records()
+        self.assertNotIn(scope_key, [radio.key for radio in app.radio])
+        rows[0][f"{test_id}_decision"] = ""
+        rows[0][f"{test_id}_evidence_ref"] = ""
+        load_records()
+        self.assertIn("(1)", app.radio(key=scope_key).label)
+        app.radio(key=scope_key).set_value("Leave them for review").run()
+        click(app, f"proc_run_btn_{test_id}")
+        summary = app.session_state["runs"][test_id]["report"]["summary"]
+        self.assertEqual(summary["REVIEW_REQUIRED"], 1)
 
     def test_confirm_without_legal_memo_records_scope_approved_and_reverts_cleanly(self):
         app = AppTest.from_file(APP, default_timeout=90)
