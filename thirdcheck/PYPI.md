@@ -45,4 +45,4 @@ thirdcheck run --input sample.json --output audit-output
 
 `thirdcheck app` prints the folder when it starts. To choose another, set `THIRDCHECK_DATA_DIR`. Removing the package does not delete saved work.
 
-MIT licensed.
+Licensed under Apache 2.0.

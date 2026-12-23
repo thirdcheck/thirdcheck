@@ -126,4 +126,4 @@ The [main README](../README.md#product-vision) covers the audit workflow, AI bou
 
 The runtime is in-memory and unbenchmarked for large bank populations. Production adoption should add a validated SQL/DuckDB execution layer, partition-level reconciliation, access controls and reviewer workflow. Do not assume changing the compute backend preserves the audit semantics without equivalence tests.
 
-MIT licensed. See [contribution guidelines](CONTRIBUTING.md) and [data handling](SECURITY.md).
+Licensed under [Apache 2.0](LICENSE). See [contribution guidelines](CONTRIBUTING.md) and [data handling](SECURITY.md).

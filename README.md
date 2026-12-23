@@ -112,4 +112,4 @@ See [audit-llm/README.md](audit-llm/README.md) for the inference, training, and 
 
 ## License
 
-The root project and `audit-llm/` are Apache-2.0. `thirdcheck/` is MIT. See the `LICENSE` file in each tree.
+Everything in this repository is licensed under [Apache 2.0](LICENSE).

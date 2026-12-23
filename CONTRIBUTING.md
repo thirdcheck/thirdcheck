@@ -1,44 +1,33 @@
 # Contributing
 
-## Branching strategy
+## Branches
 
-`main` is protected. It always passes CI and is only changed through reviewed pull requests; nobody pushes to it directly.
+| Branch | Purpose |
+| --- | --- |
+| `main` | Released code. Changes arrive only from `dev`. |
+| `dev` | The next release. All work is combined and tested here. |
+| `feature/<short-name>` | One focused change, such as `feature/databricks`. Delete it after merging. |
 
-| Branch | Owner | Purpose |
-| --- | --- | --- |
-| `main` | shared | Released, reviewed code. Protected. |
-| `santosh-dev` | Santosh | Santosh's working branch. |
-| `arun-dev` | Arun | Arun's working branch. |
-| `feature/<short-name>` | either | Optional short-lived branch off your dev branch for a larger change. |
+## Make a change
 
-### Workflow
-
-1. Start from an up-to-date dev branch:
+1. Start from the latest `dev`:
 
    ```bash
-   git checkout santosh-dev
-   git fetch origin
-   git merge origin/main
+   git switch dev
+   git pull
+   git switch -c feature/short-name
    ```
 
-2. Commit and push to your dev branch (or a `feature/*` branch off it).
-3. Open a pull request into `main`. Keep it focused on one phase step or fix.
-4. CI must pass, and the other developer approves.
-5. Merge with **squash and merge**, using a descriptive PR title as the commit message.
-6. After a merge, bring `main` back into both dev branches (`git merge origin/main`) before continuing.
+2. Commit your change with tests, then push your branch.
+3. Open a pull request into `dev`. The `ci-ok` check must pass and another contributor must approve.
+4. Merge with a merge commit, so everyone keeps credit for their work.
 
-### Rules on `main`
+To release, open a pull request from `dev` into `main` and merge it the same way.
 
-- Pull request required before merging, with at least one approval.
-- Stale approvals are dismissed when new commits are pushed.
-- The CI checks must pass and the branch must be up to date with `main`.
-- Conversations must be resolved before merging.
-- No force pushes or branch deletion.
-
-### Before opening a pull request
+## Before you open a pull request
 
 ```bash
-# TCPA app and engine, after the install steps in the README
+# App and engine, after the install steps in the README
 cd thirdcheck
 uvx ruff@0.16.9 check .
 .venv/bin/python -m unittest discover -s tests
@@ -49,4 +38,4 @@ uv run ruff check . && uv run ruff format --check .
 uv run pytest
 ```
 
-Never commit real customer data, workpapers, API tokens, or `.streamlit/secrets.toml`.
+Never commit real customer data, workpapers, passwords, tokens or `.streamlit/secrets.toml`. Contributions are licensed under [Apache 2.0](LICENSE).
