@@ -8,9 +8,10 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-import csv
-
-from procedure_runner import run_procedure_batch, sample_csv_downloads, summarize_tcpa02_reconciliation
+from procedure_runner import (
+    run_procedure_batch,
+    summarize_tcpa02_reconciliation,
+)
 
 APP = str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
 

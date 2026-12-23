@@ -2,8 +2,11 @@
 
 import html
 from copy import deepcopy
+from datetime import date
 
 import streamlit as st
+
+from audit_period_view import engagement_period, future_notice
 from engagement_ui import persist_engagement, rerun
 from scoping import (
     BUSINESS_UNIT_OPTIONS,
@@ -19,9 +22,6 @@ from scoping import (
 )
 from test_design_view import render_test_design
 from workflow_state import ordered_test_ids, utc_now
-from datetime import date
-from audit_period_view import engagement_period, future_notice
-
 
 STYLE = """<style>
 .planning-banner {background:linear-gradient(115deg,#103c4b,#176773);border-radius:16px;padding:22px 26px;color:white;margin:0 0 20px;}

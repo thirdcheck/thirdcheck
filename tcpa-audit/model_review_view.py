@@ -8,30 +8,31 @@ from __future__ import annotations
 
 import hashlib
 import json
-import time
 import os
-from guided_evidence import evidence_guide, evidence_role_name, review_columns, show_attached_evidence
+import time
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
+from guided_evidence import (
+    evidence_guide,
+    evidence_role_name,
+    review_columns,
+    show_attached_evidence,
+)
 from procedure_runner import (
     PROCEDURE_SPECS,
     STATUS_TITLES,
     prepare_procedure_rows,
     procedure_result_cards_html,
     run_procedure_batch,
-    sample_csv_downloads,
     subject_of,
 )
 from regaudit.workspace import read_table
-from upload_state import clear_upload, remember_upload
-from snowflake_source import evidence_input
 from slm_demo import (
     SLM_CHANNELS,
     SLM_DISPOSITIONS,
-    SLM_SAMPLES,
     apply_review_decisions,
     batch_summary,
     build_slm_review_record,
@@ -40,11 +41,12 @@ from slm_demo import (
     extraction_batches,
     highlighted_html,
     revocation_intake_csv,
-    run_evidence_analysis,
     score_slm_batch,
     slm_available,
     summary_cards_html,
 )
+from snowflake_source import evidence_input
+from upload_state import clear_upload, remember_upload
 
 if "combined_pipeline" not in st.session_state:
     st.session_state.combined_pipeline = {}

@@ -5,8 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import slm_demo
-from tests.ui_support import click, execute, isolate, start
 from procedure_runner import sample_csv_downloads
+from tests.ui_support import click, execute, isolate, start
 
 try:
     from streamlit.testing.v1 import AppTest

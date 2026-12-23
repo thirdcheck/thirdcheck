@@ -1,21 +1,21 @@
 """Workflow checks for the local auditor-first interface."""
 
 import io
-from datetime import date
 import json
+import os
+import tempfile
 import unittest
 import zipfile
-import tempfile
-import os
-from unittest.mock import patch
+from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
-from tests.ui_support import attach, click, execute
 
 from procedure_runner import PROCEDURE_SPECS, SINGLE_SAMPLES, run_procedure_single
 from regaudit import load_catalog
-from workflow_state import evidence_roles, invalidate_test, engagement_zip, state_label
+from tests.ui_support import attach, click, execute
+from workflow_state import engagement_zip, evidence_roles, invalidate_test, state_label
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -248,6 +248,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_planning_separates_future_dates_and_real_gaps(self):
         from datetime import date
+
         from audit_period_view import engagement_period
         test = next(t for t in load_catalog()["tests"] if t["id"]=="TCPA-07")
         with patch("audit_period_view.today", return_value=date(2026,12,22)):

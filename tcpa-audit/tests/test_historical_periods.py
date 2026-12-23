@@ -2,17 +2,18 @@ import csv
 import io
 import json
 import os
-from datetime import date, timedelta
-from pathlib import Path
 import tempfile
 import unittest
+from copy import deepcopy
+from datetime import date, timedelta
+from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
 from streamlit.testing.v1 import AppTest
+
 from guided_evidence import historical_hours_sample
-from procedure_runner import run_procedure_batch, SINGLE_SAMPLES
-from copy import deepcopy
+from procedure_runner import SINGLE_SAMPLES, run_procedure_batch
 from regaudit import load_catalog
 from regaudit.periods import period_info
 from regaudit.workspace import export_workpapers

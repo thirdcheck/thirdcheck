@@ -1,15 +1,16 @@
 import io
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
+
 from regaudit import load_catalog
-from testing_methods import available, CONTROL, DATA, BOTH
+from testing_methods import BOTH, CONTROL, available
 from workflow_state import engagement_zip
 
 ROOT = Path(__file__).resolve().parents[1]

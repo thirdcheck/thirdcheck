@@ -1,10 +1,9 @@
 """An auditor-first interface over the existing TCPA executors."""
 
-from collections import Counter
 import hashlib
 import html
-import json
 import os
+from collections import Counter
 from copy import deepcopy
 from datetime import date
 from pathlib import Path
@@ -12,27 +11,54 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from procedure_runner import (
-    PROCEDURE_GUIDANCE, PROCEDURE_SPECS,
-    prepare_procedure_rows, run_procedure_batch, summarize_tcpa02_reconciliation,
-    sample_csv_downloads, subject_of,
-)
-from engagement_ui import (configure_storage, home_required, render_engagement_home,
-                           render_storage_sidebar, persist_engagement, render_save_status, rerun)
-from scoping import default_scope_assessment, procedure_phase, scope_decision_for
-from test_design_view import render_test_design
-from snowflake_source import ICON, choose_snowflake_file, connect_sidebar, evidence_input
-from testing_methods import CONTROL, DATA, BOTH, chosen, coverage, available
-from upload_state import clear_upload, remember_upload
-from regaudit import load_catalog
 from audit_period_view import engagement_period, future_notice
+from engagement_ui import (
+    configure_storage,
+    home_required,
+    persist_engagement,
+    render_engagement_home,
+    render_save_status,
+    render_storage_sidebar,
+    rerun,
+)
+from guided_evidence import (
+    evidence_guide,
+    evidence_role_name,
+    review_columns,
+    show_attached_evidence,
+    show_evidence_source,
+    show_snowflake_source,
+)
+from procedure_runner import (
+    PROCEDURE_GUIDANCE,
+    PROCEDURE_SPECS,
+    prepare_procedure_rows,
+    run_procedure_batch,
+    subject_of,
+    summarize_tcpa02_reconciliation,
+)
+from regaudit import load_catalog
 from regaudit.planning import citations, potential_sources
 from regaudit.temporal import instant
-from regaudit.workspace import read_table, csv_bytes, review_record
-from guided_evidence import evidence_guide, evidence_role_name, review_columns, show_attached_evidence, show_evidence_source, show_snowflake_source
+from regaudit.workspace import csv_bytes, read_table, review_record
+from scoping import default_scope_assessment, procedure_phase, scope_decision_for
+from snowflake_source import (
+    ICON,
+    choose_snowflake_file,
+    connect_sidebar,
+    evidence_input,
+)
+from test_design_view import render_test_design
+from testing_methods import BOTH, CONTROL, DATA, available, chosen, coverage
+from upload_state import clear_upload, remember_upload
 from workflow_state import (
+    engagement_zip,
+    evidence_roles,
+    fingerprint,
+    invalidate_test,
     ordered_test_ids,
-    evidence_roles, fingerprint, state_label, invalidate_test, utc_now, engagement_zip,
+    state_label,
+    utc_now,
 )
 
 ROOT = Path(__file__).resolve().parent

@@ -7,8 +7,8 @@ import re
 import zipfile
 from datetime import datetime, timezone
 
-from regaudit.workspace import export_workpapers
 from regaudit.planning import citations, potential_sources
+from regaudit.workspace import export_workpapers
 
 
 def ordered_test_ids(keys):

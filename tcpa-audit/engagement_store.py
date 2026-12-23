@@ -7,10 +7,9 @@ import os
 import sqlite3
 import tempfile
 import uuid
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
-from contextlib import contextmanager
-
 
 STATE_KEYS = (
     "nav", "selected_tests", "active_test", "stage", "engagement", "library",

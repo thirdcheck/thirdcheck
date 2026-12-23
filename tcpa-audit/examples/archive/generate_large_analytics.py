@@ -5,7 +5,6 @@ import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-
 OUT = Path(__file__).resolve().parent
 RNG = random.Random(20261205)
 BASE = datetime(2026, 10, 15, 12, tzinfo=timezone.utc)
