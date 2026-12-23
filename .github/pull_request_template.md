@@ -4,7 +4,7 @@
 
 ## Testing
 
-- [ ] `tcpa-audit`: `ruff check .` and `python -m unittest discover -s tests`
+- [ ] `thirdcheck`: `ruff check .` and `python -m unittest discover -s tests`
 - [ ] `audit-llm`, if changed: `uv run ruff check .` and `uv run pytest`
 
 ## Checklist

@@ -1,4 +1,4 @@
-# Audit_AI product and working principles
+# ThirdCheck product and working principles
 
 We are building an open-source, regulation-driven audit platform that guides
 auditors from regulatory requirements through testing, evidence assessment,
