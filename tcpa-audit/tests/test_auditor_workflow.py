@@ -62,6 +62,25 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(app.title[0].value, "Reporting")
         self.assertEqual(sum(app.dataframe[0].value["Analytics"] == "Practice run"), 2)
 
+    def test_execute_scroll_hint_resets_on_entry_from_overview_and_review(self):
+        app = self.start()
+        key = "TCPA-13"
+
+        def check_hint(reset):
+            hint = next(el.proto.body for el in app.get("html")
+                        if 'id="jump-execute"' in el.proto.body)
+            self.assertIn('id="end-execute"', hint)
+            self.assertIn(f'else if ({str(reset).lower()})', hint)
+
+        execute(app, key)
+        check_hint(reset=True)
+        attach(app, key, limit=20)
+        check_hint(reset=False)
+        click(app, "proc_run_btn_" + key)
+        self.assertEqual(app.session_state["stage"], "Review")
+        click(app, "step_Execute Test")
+        check_hint(reset=True)
+
 
     def test_manual_test_cannot_claim_automated_assessment(self):
         app = self.start()

@@ -28,7 +28,8 @@ from regaudit import load_catalog
 from audit_period_view import engagement_period, future_notice
 from regaudit.planning import citations, potential_sources
 from regaudit.temporal import instant
-from regaudit.workspace import read_table, csv_bytes, review_record
+from regaudit.workspace import read_table, review_record
+from result_output import render_result_output, result_csv_bytes, show_output_columns
 from guided_evidence import evidence_guide, evidence_role_name, review_columns, show_attached_evidence, show_evidence_source, show_snowflake_source
 from workflow_state import (
     ordered_test_ids,
@@ -108,6 +109,17 @@ def human(table):
 
 st.set_page_config(page_title="AuditLens · Audit workspace", page_icon="◈", layout="wide")
 st.markdown("""<style>
+/* A consistent hierarchy for titles, prompts, and primary actions. */
+.stApp :is(h1, h2, h3, h4, h5, h6),
+.stApp :is(strong, b),
+.stApp [data-testid="stExpander"] summary,
+.stApp [data-testid="stExpander"] summary p,
+.stApp [data-testid="stWidgetLabel"] p,
+.stApp [data-testid="stStatusWidget"] summary p,
+.stApp button:is([kind="primary"], [kind="primaryFormSubmit"], [kind="primaryDownload"]),
+.stApp button:is([kind="primary"], [kind="primaryFormSubmit"], [kind="primaryDownload"]) p {
+  font-weight:700;
+}
 .stApp {background:#f7f9fb;color:#182c3b;}
 .stMainBlockContainer {max-width:1200px;padding-top:2.5rem;padding-bottom:4rem;}
 [data-testid="stSidebar"] {background:#edf2f5;border-right:1px solid #dce4ea;}
@@ -128,6 +140,13 @@ div.stButton>button[kind="primary"] {background:#176d73;border-color:#176d73;}
 .evidence-card strong {color:#143a47;}
 .evidence-card small {display:block;color:#617581;margin-top:4px;line-height:1.45;}
 .evidence-section {color:#174e58;font-size:.82rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase;margin:18px 0 8px;}
+.st-key-review_categories button {
+  width:100%;
+  justify-content:flex-start;
+  text-align:left;
+  padding-inline:0.875rem;
+}
+.st-key-review_categories button p { text-align:left; }
 [class*="st-key-outcome_"] button {min-height:6rem;border-radius:14px;border:1px solid transparent;}
 [class*="st-key-outcome_"] button p {font-size:.98rem;line-height:1.45;}
 [class*="st-key-outcome_"] button strong {font-size:1.65rem;}
@@ -1845,13 +1864,14 @@ def review_filters(test_id, results, decisions):
         st.caption("Confirmed exceptions and explained items count as reviewed. Requests for more evidence stay open.")
     if reviewing and total:
         with st.expander(f"Items requiring review · {total:,} — filter by category", expanded=True):
-            for status, action in REVIEW_ACTIONS.items():
-                button, help_text = st.columns([1.2, 1.6], vertical_alignment="center")
-                button.button(f"{outcome_label(status)} · {counts[status]:,}", width="stretch",
-                              key=f"filter_{test_id}_{status}", disabled=not counts[status],
-                              type="primary" if focus == status else "secondary",
-                              on_click=set_result_filter, args=(test_id, status))
-                help_text.caption(action)
+            with st.container(key="review_categories"):
+                for status, action in REVIEW_ACTIONS.items():
+                    button, help_text = st.columns([1.2, 1.6], vertical_alignment="center")
+                    button.button(f"{outcome_label(status)} · {counts[status]:,}", width="stretch",
+                                  key=f"filter_{test_id}_{status}", disabled=not counts[status],
+                                  type="primary" if focus == status else "secondary",
+                                  on_click=set_result_filter, args=(test_id, status))
+                    help_text.caption(action)
         if focus != "REVIEW":
             st.button("Show all items requiring review", on_click=set_result_filter, args=(test_id, "REVIEW"))
     shown = flagged if focus == "REVIEW" else [r for r in results if r["status"] == focus]
@@ -2037,23 +2057,28 @@ def render_generic_review(test_id, run):
             if refs:
                 st.caption("Evidence references: " + ", ".join(refs))
 
-        st.markdown("**Record an auditor decision**")
-        row_key = review_key(result)
-        previous = ss.result_reviews.get(test_id, {}).get(row_key, {})
-        with st.form(f"result_review_{test_id}_{row_key}"):
-            options = ["Open", "Confirmed exception", "Explained / no finding", "More evidence needed"]
-            disposition = st.selectbox("Your decision", options, index=options.index(previous.get("disposition", "Open")))
-            reviewer = st.text_input("Reviewer name", value=previous.get("reviewer", ss.engagement["reviewer"]))
-            note = st.text_area("Reason and supporting evidence", value=previous.get("note", ""))
-            if st.form_submit_button("Save result review"):
-                try:
-                    record = review_record(test_id, subject_of(result), disposition, reviewer, note)
-                    ss.result_reviews.setdefault(test_id, {})[row_key] = record
-                    ss.conclusions.pop(test_id, None)
-                    ss.notice = "Result review saved. Revisit the procedure conclusion if needed."
-                    rerun()
-                except ValueError as exc:
-                    st.error(str(exc))
+    render_result_output(test_id, run)
+    if not displayed:
+        return
+
+    st.divider()
+    st.markdown("**Record an auditor decision**")
+    row_key = review_key(result)
+    previous = ss.result_reviews.get(test_id, {}).get(row_key, {})
+    with st.form(f"result_review_{test_id}_{row_key}"):
+        options = ["Open", "Confirmed exception", "Explained / no finding", "More evidence needed"]
+        disposition = st.selectbox("Your decision", options, index=options.index(previous.get("disposition", "Open")))
+        reviewer = st.text_input("Reviewer name", value=previous.get("reviewer", ss.engagement["reviewer"]))
+        note = st.text_area("Reason and supporting evidence", value=previous.get("note", ""))
+        if st.form_submit_button("Save result review"):
+            try:
+                record = review_record(test_id, subject_of(result), disposition, reviewer, note)
+                ss.result_reviews.setdefault(test_id, {})[row_key] = record
+                ss.conclusions.pop(test_id, None)
+                ss.notice = "Result review saved. Revisit the procedure conclusion if needed."
+                rerun()
+            except ValueError as exc:
+                st.error(str(exc))
 
 
 def render_result_review(test_id, run):
@@ -2321,8 +2346,11 @@ def render_workpapers():
                 if record.get("historical_source"):
                     st.text("Historical source · " + record["historical_source"])
             if key in ss.runs:
-                results = ss.runs[key]["report"]["results"]
-                st.download_button("Download test results", csv_bytes(results, ["test_id", "subject_type", "subject_id", "rule_version", "event_date", "status", "reason", "evidence_refs"]), f"{key}-results.csv", "text/csv", key=f"csv_{key}")
+                show_output_columns()
+                st.download_button(
+                    "Download test results", result_csv_bytes(key, ss.runs[key], st.context.timezone),
+                    f"{key}-results.csv", "text/csv", key=f"csv_{key}",
+                )
             if key == "TCPA-01":
                 st.button("Review scope", on_click=open_tcpa01_scoping)
             else:
