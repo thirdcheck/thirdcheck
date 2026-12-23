@@ -39,7 +39,7 @@
 
 ```bash
 # TCPA app and engine, after the install steps in the README
-cd tcpa-audit
+cd thirdcheck
 uvx ruff@0.16.9 check .
 .venv/bin/python -m unittest discover -s tests
 

@@ -4,7 +4,7 @@
 
 ThirdCheck is an open-source Python project that guides auditors from a regulatory requirement to a documented conclusion. It starts with the **Telephone Consumer Protection Act (TCPA)**. The auditor decides what applies, which evidence is sufficient and what to report.
 
-[Open the TCPA workspace instructions](#run-the-tcpa-procedure-workspace) · [Browse the test catalog](tcpa-audit/docs/tcpa-test-catalog.md)
+[Open the TCPA workspace instructions](#run-the-tcpa-procedure-workspace) · [Browse the test catalog](thirdcheck/docs/tcpa-test-catalog.md)
 
 ## Product vision
 
@@ -14,7 +14,7 @@ For every test, an auditor should be able to answer **What did we check? What ev
 
 ### What works today
 
-The [TCPA workspace](tcpa-audit/) has **29 proposed procedures**. Of these, **25 can run checks on uploaded tables**. Many still require judgment. TCPA-01, TCPA-24, TCPA-28 and TCPA-29 are reviewer-led. Running a check does not establish that the entire audit objective was met.
+The [TCPA workspace](thirdcheck/) has **29 proposed procedures**. Of these, **25 can run checks on uploaded tables**. Many still require judgment. TCPA-01, TCPA-24, TCPA-28 and TCPA-29 are reviewer-led. Running a check does not establish that the entire audit objective was met.
 
 | Area | Available in this branch | Planned additions |
 | --- | --- | --- |
@@ -69,38 +69,38 @@ The repository contains two projects. The TCPA workspace can optionally use the 
 
 | Path | What it is |
 | --- | --- |
-| `tcpa-audit/` | TCPA catalog and deterministic procedure engine, plus its own Streamlit workspace. 25 of 29 procedures run on uploaded tables. TCPA-01, TCPA-24, TCPA-28, and TCPA-29 stay with the reviewer. |
+| `thirdcheck/` | TCPA catalog and deterministic procedure engine, plus its own Streamlit workspace. 25 of 29 procedures run on uploaded tables. TCPA-01, TCPA-24, TCPA-28, and TCPA-29 stay with the reviewer. |
 | `audit-llm/` | Track B evidence model (Santosh). Classifies revocation intent (TCPA-07) and message purpose (TCPA-03). Training data, benchmarks, and local inference live here. |
 | `docs/slm-fine-tuning-plan.md` | Phase plan and acceptance gates for the evidence model. |
 
-`tcpa-audit/regaudit` uses the Python standard library only. It does not import `audit-llm`. The evidence model returns a suggested label through `analyze_evidence(...)`. The `tcpa-audit` workspace can show that suggestion for TCPA-03 and TCPA-07; the auditor accepts or rejects it. Model weights stay on Hugging Face, not in git.
+`thirdcheck/thirdcheck` uses the Python standard library only. It does not import `audit-llm`. The evidence model returns a suggested label through `analyze_evidence(...)`. The `thirdcheck` workspace can show that suggestion for TCPA-03 and TCPA-07; the auditor accepts or rejects it. Model weights stay on Hugging Face, not in git.
 
 An earlier app that reviewed uploaded lists of possible exceptions, and its engineering plan, are kept in Git under the tag `archive/original-app`.
 
 ## Run the TCPA procedure workspace
 
-From `tcpa-audit/`. Python 3.11+ is required.
+From `thirdcheck/`. Python 3.11+ is required.
 
 ```bash
-cd tcpa-audit
+cd thirdcheck
 python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[app]'
 .venv/bin/python -m streamlit run streamlit_app.py
 ```
 
-Open http://127.0.0.1:8501. Sample tables for each implemented procedure are in `tcpa-audit/examples/`. The engine alone:
+Open http://127.0.0.1:8501. Sample tables for each implemented procedure are in `thirdcheck/examples/`. The engine alone:
 
 ```bash
-cd tcpa-audit
-python3 -m regaudit catalog --implemented
+cd thirdcheck
+python3 -m thirdcheck catalog --implemented
 python3 -m unittest discover -s tests
 ```
 
-Details, the data contract, and the procedure catalog are in [tcpa-audit/README.md](tcpa-audit/README.md).
+Details, the data contract, and the procedure catalog are in [thirdcheck/README.md](thirdcheck/README.md).
 
 ## Run the evidence model
 
-From `audit-llm/`. This install is separate from `tcpa-audit`.
+From `audit-llm/`. This install is separate from `thirdcheck`.
 
 ```bash
 cd audit-llm
@@ -112,4 +112,4 @@ See [audit-llm/README.md](audit-llm/README.md) for the inference, training, and 
 
 ## License
 
-The root project and `audit-llm/` are Apache-2.0. `tcpa-audit/` is MIT. See the `LICENSE` file in each tree.
+The root project and `audit-llm/` are Apache-2.0. `thirdcheck/` is MIT. See the `LICENSE` file in each tree.
