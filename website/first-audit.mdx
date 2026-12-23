@@ -1,0 +1,77 @@
+---
+title: "Your first audit"
+description: "Go from a new engagement to a draft workpaper with fictional data."
+---
+
+This walkthrough checks whether a fictional bank contacted people outside permitted hours. You will use test **TCPA-13, Recipient-local contact hours**.
+
+[Install ThirdCheck](/install) first, then run `thirdcheck app`.
+
+<Steps>
+  <Step title="Create an engagement">
+    Choose **Start a new engagement**. Enter an audit name and business unit, keep the example dates of October 1 to 31, 2026, and add yourself as the reviewer.
+
+    Choose **Save engagement & determine scope**.
+  </Step>
+  <Step title="Set the scope">
+    Choose **Load sample bank scope (demo)** to fill in the answers for a fictional bank. Read them, then choose **Recommend applicable tests**.
+
+    <Frame caption="Your answers decide which tests are recommended.">
+      <img src="/images/scope.png" alt="Scope questions filled in with the sample bank's business units, channels, purposes and technologies" />
+    </Frame>
+  </Step>
+  <Step title="Confirm the audit plan">
+    ThirdCheck recommends 27 tests for the sample bank. You can include, exclude or edit any of them. Choose **Confirm & Create Audit Plan**.
+
+    <Frame caption="The plan lists each selected test and its progress.">
+      <img src="/images/audit-plan.png" alt="Audit plan showing 27 selected tests" />
+    </Frame>
+  </Step>
+  <Step title="Get the practice file">
+    Open **Fieldwork** in the sidebar and choose **TCPA-13** under **Current test**. Read **Test Overview** to see the objective and steps.
+
+    Choose **Execute Test**, open **Practice with fictional data**, and download the communications file.
+  </Step>
+  <Step title="Upload and check the data">
+    Upload the file under **Add your audit data**. ThirdCheck shows 1,200 records and matches the columns for you. Check the preview before you continue.
+
+    <Frame caption="Always check the record count and preview.">
+      <img src="/images/add-data.png" alt="An uploaded practice file with 1,200 records and a preview" />
+    </Frame>
+  </Step>
+  <Step title="Run the test">
+    ThirdCheck asks how to handle 6 records with no scope decision. Keep **Include them using the approved scope**, then choose **Run TCPA-13**.
+  </Step>
+  <Step title="Review the results">
+    You should see:
+
+    | Outcome | Records |
+    | --- | ---: |
+    | No exception | 1,136 |
+    | Potential exception | 24 |
+    | Missing or invalid evidence | 36 |
+    | Outside scope | 4 |
+
+    <Frame caption="Choose a group to see its records and the reason for each outcome.">
+      <img src="/images/results.png" alt="Results by outcome, with 60 items requiring review" />
+    </Frame>
+
+    Open a potential exception. The first one was contacted at 7:59 a.m. local time, one minute before the permitted window. Choose a decision, give your reason and save it.
+  </Step>
+  <Step title="Record your conclusion">
+    Under **Procedure review note**, describe the work you did and what remains. This is your conclusion, not the software's.
+  </Step>
+  <Step title="Download the workpapers">
+    Open **Reporting**. It shows what is still outstanding. Choose **Download engagement workpapers** to get a ZIP file.
+
+    <Frame caption="Unfinished work stays visible, so gaps are not hidden.">
+      <img src="/images/reporting.png" alt="Reporting page listing outstanding tests" />
+    </Frame>
+  </Step>
+</Steps>
+
+## What this result means
+
+The 24 potential exceptions are records to investigate. They are **not** confirmed violations. The 1,136 records with no exception passed this one check, which does not show that the bank complied with the TCPA.
+
+Next, see [how testing works](/how-testing-works).

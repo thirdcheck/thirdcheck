@@ -1,0 +1,37 @@
+---
+title: "Data and privacy"
+description: "Where your work is saved, and why to use fictional data."
+---
+
+<Warning>
+Use fictional data only. This version is for trying ThirdCheck out, not for real audits.
+</Warning>
+
+## Where your work is saved
+
+ThirdCheck saves engagements on your own computer, including the files you upload, your notes and your results. `thirdcheck app` prints the location when it starts.
+
+| System | Folder |
+| --- | --- |
+| Mac | `~/Library/Application Support/ThirdCheck` |
+| Windows | `%LOCALAPPDATA%\ThirdCheck` |
+| Linux | `~/.local/share/thirdcheck` |
+
+To use a different folder, set `THIRDCHECK_DATA_DIR` before you start the app.
+
+## What protects it, and what does not
+
+- **The app opens only on your computer.** Other computers on your network cannot reach it.
+- **There is no login.** Anyone using your computer account can open your work.
+- **Files are not encrypted.** Anyone who can open the folder can read them.
+- **Downloaded workpapers include the evidence you tested.** Protect them the same way.
+
+## What leaves your computer
+
+ThirdCheck does not send your audit data anywhere on its own, and Streamlit's usage statistics are turned off.
+
+If you connect to **Snowflake**, ThirdCheck reads the tables you choose using the sign-in details you enter. If you choose to write results to Snowflake, they are saved in your Snowflake account. Replacing an existing table needs a separate confirmation.
+
+## Delete your work
+
+Choose **Delete** beside an engagement on the first screen. This removes its record and evidence files, but not copies you downloaded or backed up. Uninstalling ThirdCheck does not delete saved work.

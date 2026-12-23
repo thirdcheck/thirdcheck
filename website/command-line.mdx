@@ -1,0 +1,35 @@
+---
+title: "Command line"
+description: "Browse the tests and run checks without the app."
+---
+
+Most auditors only need `thirdcheck app`. These commands are useful for automation.
+
+| Command | What it does |
+| --- | --- |
+| `thirdcheck app` | Open the app. Add `--port 8502` to change the port, or `--no-browser` to skip opening the browser. |
+| `thirdcheck catalog` | List all tests. Add `--implemented` for only those with automated checks. |
+| `thirdcheck show TCPA-13` | Show one test in detail |
+| `thirdcheck sample` | Save the fictional sample audit as `tcpa-bank.json` |
+| `thirdcheck run` | Run checks on a JSON file |
+| `thirdcheck reproduce` | Run the checks again and compare them with a saved report |
+| `thirdcheck --version` | Show the installed version |
+
+## Try it with the sample
+
+```bash
+thirdcheck sample --output sample.json
+thirdcheck run --input sample.json --output audit-output
+thirdcheck reproduce --input sample.json --report audit-output/audit.json
+```
+
+The `run` command writes `audit.json` and `audit.md` to the output folder.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The command finished. This does **not** mean there were no exceptions, so check the report. |
+| `2` | The input was invalid, or `reproduce` found a difference |
+
+`reproduce` also reports a difference if the report came from another version of ThirdCheck, even when the results are the same.

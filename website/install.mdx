@@ -1,0 +1,52 @@
+---
+title: "Install"
+description: "Get ThirdCheck running on your computer."
+---
+
+You need **Python 3.11 or later**. To check, run `python3 --version` on a Mac or Linux computer, or `py --version` on Windows.
+
+## Install and start
+
+<Tabs>
+  <Tab title="Mac or Linux">
+    ```bash
+    python3 -m venv thirdcheck-env
+    source thirdcheck-env/bin/activate
+    python -m pip install --pre "thirdcheck[app]"
+    thirdcheck app
+    ```
+  </Tab>
+  <Tab title="Windows">
+    ```powershell
+    py -m venv thirdcheck-env
+    thirdcheck-env\Scripts\activate
+    python -m pip install --pre "thirdcheck[app]"
+    thirdcheck app
+    ```
+    This version has not been tested on Windows.
+  </Tab>
+</Tabs>
+
+The first two commands create a separate space for ThirdCheck, so it does not affect other Python tools. `--pre` is needed because this is an early version.
+
+Your browser opens ThirdCheck at `http://127.0.0.1:8501`. That address works only on your own computer.
+
+**To stop,** press `Ctrl+C` in the terminal. **To start again,** run the `activate` command, then `thirdcheck app`.
+
+## Common problems
+
+| What you see | What to do |
+| --- | --- |
+| `Port 8501 is already in use` | ThirdCheck may already be open in another window. Close it, or run `thirdcheck app --port 8502`. |
+| `The app needs extra components` | Install with `[app]` in the name, as shown above. |
+| `command not found: thirdcheck` | Run the `activate` command again, then retry. |
+| `No matching distribution found` | Check that Python is 3.11 or later, and that you included `--pre`. |
+
+## Update or remove
+
+```bash
+python -m pip install --pre --upgrade "thirdcheck[app]"
+python -m pip uninstall thirdcheck
+```
+
+Neither command deletes your saved work. See [where it is stored](/data-and-privacy).

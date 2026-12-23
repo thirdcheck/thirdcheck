@@ -1,0 +1,15 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "ThirdCheck",
+  "description": "Open-source audit testing for the third line, from regulation to workpaper.",
+  "colors": { "primary": "#176D73", "light": "#4FB3BA", "dark": "#12464B" },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "groups": [
+      { "group": "Get started", "pages": ["index", "install", "first-audit"] },
+      { "group": "Understand", "pages": ["how-testing-works", "data-and-privacy", "limits"] },
+      { "group": "Reference", "pages": ["tcpa-tests", "prepare-data", "command-line"] }
+    ]
+  }
+}
