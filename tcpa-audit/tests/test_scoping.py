@@ -38,6 +38,8 @@ class ScopingTests(unittest.TestCase):
         app.session_state["planning_view"] = "scope"
         app.run()
         app.button(key="tcpa01_load_demo").click().run()
+        self.assertEqual(app.session_state["planning_view"], "scope")
+        next(b for b in app.button if b.label == "Review existing recommendations →").click().run()
         before = set(app.session_state["selected_tests"])
         app.selectbox(key="scope_status_filter").set_value("Exclude").run()
         self.assertEqual([c.key for c in app.checkbox if c.label == "Include"], ["include_TCPA-23"])
@@ -148,6 +150,8 @@ class ScopingTests(unittest.TestCase):
 
         # Load demo, clear supporting doc to prove it is optional, and confirm scope
         app.button(key="tcpa01_load_demo").click().run()
+        self.assertEqual(app.session_state["planning_view"], "scope")
+        next(b for b in app.button if b.label == "Review existing recommendations →").click().run()
         app.session_state["scope_assessment"]["answers"]["supporting_doc"] = ""
         app.button(key="tcpa01_confirm_btn").click().run()
         self.assertFalse(app.exception)
@@ -214,6 +218,8 @@ class ScopingTests(unittest.TestCase):
 
         # Load demo (Voice + SMS -> TCPA-23 Fax recommended Exclude)
         app.button(key="tcpa01_load_demo").click().run()
+        self.assertEqual(app.session_state["planning_view"], "scope")
+        next(b for b in app.button if b.label == "Review existing recommendations →").click().run()
         self.assertEqual(app.session_state["scope_assessment"]["recommendations"]["TCPA-23"]["status"], "Exclude")
 
         # Manually include TCPA-23 from the procedure library and record an optional override reason
@@ -245,6 +251,8 @@ class ScopingTests(unittest.TestCase):
         app.run()
 
         app.button(key="tcpa01_load_demo").click().run()
+        self.assertEqual(app.session_state["planning_view"], "scope")
+        next(b for b in app.button if b.label == "Review existing recommendations →").click().run()
         app.button(key="tcpa01_confirm_btn").click().run()
         self.assertTrue(app.session_state["scope_assessment"]["approved"])
         self.assertEqual(app.session_state["scope_assessment"]["version"], 1)

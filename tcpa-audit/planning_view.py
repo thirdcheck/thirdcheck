@@ -209,7 +209,9 @@ def render_planning(ss, tests, pack, manual, sources, save_procedure, archive_wo
         unsafe_allow_html=True,
     )
     if setup:
-        _setup(ss, archive_work)
+        with st.container(key="next_setup"):
+            _setup(ss, archive_work)
+        _scroll_hint("setup")
     else:
         _test_program(ss, tests, manual, sources, save_procedure, archive_work, navigate, test_status)
 
@@ -317,8 +319,9 @@ def _render_scope_section(ss, tests, archive_work):
             "recommendations": recs,
             "approved": False,
         }
-        _select_recommendations(ss)
-        ss.notice = "Sample scope loaded. Review the proposed tests before confirming."
+        _select_recommendations(ss, open_tests=False)
+        ss.scroll_to_scope_end = True
+        ss.notice = "Sample scope loaded. Review the filled-in scope before continuing."
         rerun()
 
     with st.container(border=True):
@@ -431,12 +434,16 @@ def _render_scope_section(ss, tests, archive_work):
             rerun()
 
 
-    if scope.get("recommendations"):
-        st.button("Review existing recommendations →", on_click=_change_view, args=(ss, "tests"))
-    st.caption("You can also select tests manually from Select & Edit Tests.")
+    with st.container(key="next_scope_end"):
+        if scope.get("recommendations"):
+            st.caption("Check the scope above before reviewing the recommended procedures.")
+            st.button("Review existing recommendations →", on_click=_change_view, args=(ss, "tests"), type="primary")
+        st.caption("You can also select procedures manually from Select & Edit Audit Procedures.")
+    _scroll_hint("scope_end" if scope.get("recommendations") else "scope",
+                 jump=ss.pop("scroll_to_scope_end", False))
 
 
-def _select_recommendations(ss):
+def _select_recommendations(ss, *, open_tests=True):
     scope = ss.scope_assessment
     recs = scope["recommendations"]
     for key, override in scope.get("manual_overrides", {}).items():
@@ -445,14 +452,23 @@ def _select_recommendations(ss):
             recs[key]["reason"] = "Auditor override: " + (override.get("reason") or "Manual selection")
     custom = [k for k in ss.selected_tests if k in ss.custom_tests]
     ss.selected_tests = [k for k, r in recs.items() if k != "TCPA-01" and r["status"] != "Exclude"] + custom
-    ss.planning_view = "tests"
+    if open_tests:
+        ss.planning_view = "tests"
 
 
-def _scroll_hint(step, *, show_intro=False):
+def _scroll_hint(step, *, show_intro=False, jump=False):
     """Jump to the action without changing the selection or submitting the plan."""
     label = {
-        "tests": "Scroll down to confirm tests and view your audit plan",
+        "tests": "Scroll down to confirm procedures and view your audit plan",
         "plan": "Scroll down to continue to Fieldwork",
+        "setup": "Scroll down to continue",
+        "scope": "Scroll down to finish audit scope",
+        "scope_end": "Scroll down to review recommendations",
+        "edit": "Scroll down to save the procedure",
+        "overview": "Scroll down to execute the test",
+        "execute": "Scroll down to continue testing",
+        "review": "Scroll down to record your review",
+        "report": "Scroll down to download workpapers",
     }[step]
     # Only fixed UI copy is passed to this script. No engagement data is interpolated.
     st.html("""
@@ -483,7 +499,11 @@ def _scroll_hint(step, *, show_intro=False):
     <script>
     (() => {
         const cue = document.getElementById("jump-STEP");
-        const action = document.querySelector(".st-key-next_STEP button[kind=primary]");
+        const actions = [...document.querySelectorAll(".st-key-next_STEP button[kind]")]
+            .filter(button => (button.getAttribute("kind") === "primary" ||
+                               button.getAttribute("kind") === "primaryFormSubmit") &&
+                              button.getClientRects().length && !button.closest("details:not([open])"));
+        const action = actions.at(-1);
         if (!cue || !action) return;
         if (SHOW_INTRO) {
             requestAnimationFrame(() => {
@@ -500,6 +520,12 @@ def _scroll_hint(step, *, show_intro=False):
             cue.hidden = entry.isIntersecting || entry.boundingClientRect.top < 0;
         });
         observer.observe(action);
+        if (AUTO_JUMP) {
+            requestAnimationFrame(() => {
+                action.focus({preventScroll:true});
+                action.scrollIntoView({block:"end", behavior:"instant"});
+            });
+        }
         cue.onclick = () => {
             const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
             action.focus({preventScroll:true});
@@ -507,7 +533,8 @@ def _scroll_hint(step, *, show_intro=False):
         };
     })();
     </script>
-    """.replace("STEP", step).replace("LABEL", label).replace("SHOW_INTRO", "true" if show_intro else "false"),
+    """.replace("STEP", step).replace("LABEL", label).replace("SHOW_INTRO", "true" if show_intro else "false")
+       .replace("AUTO_JUMP", "true" if jump else "false"),
             unsafe_allow_javascript=True)
 
 
@@ -615,13 +642,16 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
     )
 
     if ss.planning_action != "browse":
-        _procedure_form(ss, tests, manual, sources, save_procedure)
+        with st.container(key="next_edit"):
+            _procedure_form(ss, tests, manual, sources, save_procedure)
+        _scroll_hint("edit")
         return
 
     recs = (ss.get("scope_assessment") or {}).get("recommendations") or {}
 
     if ss.planning_view == "scope":
-        _render_scope_section(ss, tests, archive_work)
+        with st.container(key="next_scope"):
+            _render_scope_section(ss, tests, archive_work)
         return
     if ss.planning_view in ("tests", "plan"):
         by_gap = {}

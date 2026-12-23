@@ -2241,7 +2241,12 @@ def render_test():
         col.button(f"{n}. {stage_labels[stage]}", key=f"step_{stage}", type="primary" if ss.stage == stage else "secondary",
                    width="stretch", on_click=go, args=(stage,))
     st.divider()
-    {"Understand": understand, "Execute Test": execute_test, "Review": review}[ss.stage](test_id)
+    from planning_view import _scroll_hint
+
+    target = {"Understand": "overview", "Execute Test": "execute", "Review": "review"}[ss.stage]
+    with st.container(key=f"next_{target}"):
+        {"Understand": understand, "Execute Test": execute_test, "Review": review}[ss.stage](test_id)
+    _scroll_hint(target)
 
 
 def render_workpapers():
@@ -2293,7 +2298,6 @@ def render_workpapers():
     payload = engagement_zip(ss.engagement, keys, TESTS, ss.runs, ss.conclusions, ss.result_reviews, ss.test_notes,
                              history=ss.procedure_history, archived=ss.archived_work,
                              scope_assessment=ss.get("scope_assessment"), coverage=details)
-    st.download_button("Download engagement workpapers", payload, "regaudit-engagement-workpapers.zip", "application/zip", type="primary")
     if ss.procedure_history or ss.archived_work:
         with st.expander("Procedure revisions and superseded work"):
             st.caption("Older results are retained for traceability, not presented as current assessments.")
@@ -2327,6 +2331,12 @@ def render_workpapers():
             else:
                 stage = "Review" if key in ss.runs or key in ss.conclusions else "Understand"
                 st.button("Return to this test", on_click=navigate, args=("Fieldwork", key, stage), key=f"return_{key}")
+
+    with st.container(key="next_report"):
+        st.download_button("Download engagement workpapers", payload, "regaudit-engagement-workpapers.zip", "application/zip", type="primary")
+    from planning_view import _scroll_hint
+
+    _scroll_hint("report")
 
 
 if home_required():
