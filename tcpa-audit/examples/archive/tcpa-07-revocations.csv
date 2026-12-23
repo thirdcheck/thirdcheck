@@ -1,4 +1,0 @@
-id,caller_id,recipient_id,received_at,inbound_message_id,channels,purposes,is_fi_exempt,evidence_ref
-R-STOP-OK,BANK-A,CUST-201,2026-10-01T12:06:00-05:00,STOP-OK,voice;sms,marketing,false,case://stop-ok
-R-PARTIAL,BANK-A,CUST-203,2026-10-01T12:25:00-05:00,PARTIAL-NARROW,voice,marketing,false,case://partial-narrow
-R-WINDOW,BANK-A,CUST-206,2026-10-02T10:30:00-05:00,,sms,marketing,false,case://window-ok

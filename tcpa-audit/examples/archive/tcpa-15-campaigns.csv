@@ -1,3 +1,0 @@
-id,caller_id,is_telemarketing,predictive_dialer,prerecorded,opt_out_review_status,evidence_ref
-CAMP-OK,BANK-A,true,false,true,approved,camp://CAMP-OK
-CAMP-PEND,BANK-A,true,false,true,pending,camp://CAMP-PEND

@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
-        self.bundle = json.loads((ROOT / "examples/archive/tcpa-bank.json").read_text())
+        self.bundle = json.loads((ROOT / "examples/tcpa-bank.json").read_text())
 
     def test_sample_csv_roundtrip_preserves_all_five_results(self):
         with ZipFile(BytesIO(templates_zip(self.bundle))) as archive:

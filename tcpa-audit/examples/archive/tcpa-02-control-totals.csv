@@ -1,5 +1,0 @@
-﻿id,source_system,caller_id,day,channel,expected_count,evidence_ref
-CTRL-1,DIALER-1,BANK-A,2026-10-15,voice,3,synthetic://control/dialer1-2026-10-15
-CTRL-2,DIALER-1,BANK-A,2026-10-16,voice,2,synthetic://control/dialer1-2026-10-16
-CTRL-3,DIALER-1,BANK-A,2026-10-17,voice,2,synthetic://control/dialer1-2026-10-17
-CTRL-4,VENDOR-SMS,BANK-A,2026-10-15,sms,4,synthetic://control/vendorsms-2026-10-15

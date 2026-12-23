@@ -1,6 +1,0 @@
-id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,evidence_ref
-S-OK,BANK-A,CUST-OK,voice,marketing,2026-10-15T15:01:00Z,,sup://S-OK
-S-LATE,BANK-A,CUST-LATE,voice,marketing,2026-10-15T15:01:01Z,,sup://S-LATE
-S-SLOW,BANK-A,CUST-SLOW,voice,marketing,2026-10-15T15:00:10Z,,sup://S-SLOW
-S-REVIEW,BANK-A,CUST-REVIEW,voice,marketing,2026-10-15T15:00:10Z,,sup://S-REVIEW
-S-OLD,BANK-A,CUST-OLD,voice,marketing,2026-10-14T15:00:00Z,,sup://S-OLD

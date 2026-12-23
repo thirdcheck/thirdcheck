@@ -1,7 +1,0 @@
-﻿id,caller_id,recipient_id,channel,purpose,occurred_at,recipient_timezone,timezone_evidence_ref,evidence_ref,TCPA-13_decision,TCPA-13_evidence_ref
-C001,BANK-A,CUST-1,voice,marketing,2026-10-15T18:00:00Z,America/New_York,synthetic://location/1,synthetic://dialer/C001,yes,synthetic://scope/1
-C002,BANK-A,CUST-2,voice,marketing,2026-10-16T01:30:00Z,America/New_York,synthetic://location/2,synthetic://dialer/C002,yes,synthetic://scope/1
-C003,BANK-A,CUST-3,voice,marketing,2026-10-15T11:59:59Z,America/New_York,synthetic://location/3,synthetic://dialer/C003,yes,synthetic://scope/1
-C004,BANK-A,CUST-4,voice,marketing,2026-10-16T01:00:00Z,America/New_York,synthetic://location/4,synthetic://dialer/C004,yes,synthetic://scope/1
-C005,BANK-A,CUST-5,voice,marketing,2026-10-15T18:00:00Z,,synthetic://location/5,synthetic://dialer/C005,yes,synthetic://scope/1
-C006,BANK-A,CUST-6,voice,marketing,2026-10-15T18:00:00Z,America/Chicago,synthetic://location/6,synthetic://dialer/C006,unknown,

@@ -1,5 +1,0 @@
-id,evidence_ref,record_type,recorded_sha256,observed_sha256,created_at,deleted_at
-ART-OK,artifact://ok,consent,abc,abc,2026-01-01,
-ART-HASH,artifact://hash,consent,aaa,bbb,2026-01-01,
-ART-EARLY,artifact://early,consent,ccc,ccc,2026-01-01,2026-01-10
-ART-TYPE,artifact://type,recording,ddd,ddd,2026-01-01,

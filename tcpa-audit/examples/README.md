@@ -281,4 +281,6 @@ Designed findings:
 - 10 artifacts use a record type with no retention schedule
 - 10 artifacts have no observed hash
 
-Earlier practice files are in `archive/`. Procedures that do not yet have a replacement continue to download their archived practice files until that procedure is replaced.
+## Other files
+
+Tests not described above use smaller practice files named the same way, such as `tcpa-04-communications.csv`. `tcpa-bank.json` is the sample audit used by the command line and the engine tests. `generate_large_analytics.py` recreates the 1,000-row files for TCPA-09, TCPA-11 and TCPA-13.

@@ -1,5 +1,0 @@
-id,caller_id,recipient_id,channel,received_at,exemption,vendor_ids,evidence_ref
-OO-OK,BANK-A,CUST-1,sms,2026-10-15T12:00:00Z,fraud_alert,VEND-1,opt://ok
-OO-LATE,BANK-A,CUST-2,sms,2026-10-15T12:00:00Z,fraud_alert,VEND-1,opt://late
-OO-QUEUE,BANK-A,CUST-3,sms,2026-10-15T12:00:00Z,fraud_alert,VEND-1,opt://queue
-OO-ACK,BANK-A,CUST-4,sms,2026-10-15T12:00:00Z,fraud_alert,VEND-9,opt://ack

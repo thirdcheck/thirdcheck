@@ -178,7 +178,6 @@ class OddPracticePopulationTests(unittest.TestCase):
             self.assertTrue(downloads, test_id)
             for _, filename, _ in downloads:
                 self.assertTrue((EXAMPLES / filename).is_file(), filename)
-                self.assertFalse(filename.startswith("archive/"))
             primary_name, primary_rows = load_downloads(test_id)[0]
             self.assertGreaterEqual(len(primary_rows), 1000, primary_name)
             self.assertEqual(len(primary_rows), PRIMARY_COUNTS[test_id], primary_name)

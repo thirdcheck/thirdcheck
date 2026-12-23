@@ -1,7 +1,0 @@
-id,caller_id,recipient_id,channel,received_at,evidence_ref,message_text
-STOP-OK,BANK-A,CUST-201,sms,2026-10-01T12:05:00-05:00,msg://stop-ok,STOP
-STOP-MISS,BANK-A,CUST-202,sms,2026-10-01T12:10:00-05:00,msg://stop-miss,STOP
-PARTIAL-NARROW,BANK-A,CUST-203,sms,2026-10-01T12:20:00-05:00,msg://partial-narrow,"Please stop all calls and texts. Keep fraud alerts only."
-THANKS-NONE,BANK-A,CUST-204,sms,2026-10-01T13:00:00-05:00,msg://thanks-none,"Thanks for the balance alert."
-AMBIG-DINNER,BANK-A,CUST-205,voice,2026-10-01T18:40:00-05:00,msg://ambig-dinner,"Why do you keep calling me at dinner every single week?"
-WINDOW-OK,BANK-A,CUST-206,sms,2026-10-02T09:00:00-05:00,msg://window-ok,"Unsubscribe from marketing texts."

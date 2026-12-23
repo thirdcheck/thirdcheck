@@ -1,4 +1,0 @@
-id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,level,review_status,form_version_id,signature_log_id,evidence_ref
-ONTIME,BANK-A,CUST-1,voice,marketing,2026-02-01T00:00:00Z,,written,approved,FORM-1,SIG-ON,con://on
-AFTER,BANK-A,CUST-1,voice,marketing,2026-02-01T00:00:00Z,,written,approved,FORM-1,SIG-AFTER,con://after
-REVIEW,BANK-A,CUST-1,voice,marketing,2026-02-01T00:00:00Z,,express,approved,FORM-PEND,,con://review

@@ -1,3 +1,0 @@
-id,vendor_id,in_scope,contract_ref,evidence_ref
-INV-OK,VENDOR-OK,true,contract://ok,vendor://ok
-INV-QUIET,VENDOR-QUIET,true,contract://quiet,vendor://quiet
