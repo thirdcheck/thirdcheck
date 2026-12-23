@@ -46,8 +46,8 @@ class SlmHelperTests(unittest.TestCase):
             "label": "REVOCATION_SIGNAL",
             "valid": True,
             "review_required": False,
-            "model_repo": "sv314/workpaper-slm-v0.1-GGUF",
-            "model_revision": "89868c141853f4007f07092409150fd64f02e33b",
+            "model_repo": "sv314/workpaper-slm-v0.5-nf4merge-GGUF",
+            "model_revision": "be89ee0f9e74ad9c9897d93d9ee1015f7b75be8f",
         }
         with self.assertRaises(ValueError):
             slm_demo.build_slm_review_record(
@@ -227,9 +227,9 @@ class SlmPageTests(unittest.TestCase):
             "review_required": False,
             "violations": [],
             "raw_output": '{"label":"REVOCATION_SIGNAL"}',
-            "model_repo": "sv314/workpaper-slm-v0.1-GGUF",
-            "model_revision": "89868c141853f4007f07092409150fd64f02e33b",
-            "model_file": "workpaper-slm-v0.1-q4_k_m.gguf",
+            "model_repo": "sv314/workpaper-slm-v0.5-nf4merge-GGUF",
+            "model_revision": "be89ee0f9e74ad9c9897d93d9ee1015f7b75be8f",
+            "model_file": "workpaper-slm-v0.5-nf4merge-q8_0.gguf",
             "input_ref": "synthetic://tcpa-07/stop-1",
         }
         invalid_result = {
