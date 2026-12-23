@@ -1,0 +1,7 @@
+﻿id,caller_id,recipient_id,channel,purpose,occurred_at,required_consent,evidence_ref,TCPA-04_decision,TCPA-04_evidence_ref
+C001,BANK-A,CUST-1,voice,marketing,2026-10-15T18:00:00Z,written,synthetic://dialer/C001,yes,synthetic://scope/1
+C002,BANK-A,CUST-2,voice,marketing,2026-10-15T18:05:00Z,written,synthetic://dialer/C002,yes,synthetic://scope/1
+C003,BANK-A,CUST-3,voice,marketing,2026-10-15T18:10:00Z,written,synthetic://dialer/C003,yes,synthetic://scope/1
+C004,BANK-A,CUST-4,sms,servicing,2026-10-15T18:15:00Z,express,synthetic://sms/C004,yes,synthetic://scope/2
+C005,BANK-A,CUST-5,voice,servicing,2026-10-15T18:20:00Z,express,synthetic://dialer/C005,yes,synthetic://scope/2
+C006,BANK-A,CUST-6,voice,servicing,2026-10-15T18:25:00Z,express,synthetic://dialer/C006,no,synthetic://scope/excluded-manual-dial

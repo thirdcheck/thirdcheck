@@ -1,0 +1,7 @@
+id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,level,review_status,evidence_ref
+CON-CUST-NO,BANK-A,CUST-NO,voice,marketing,2026-01-01T00:00:00Z,,express,approved,con://CUST-NO
+CON-CUST-YES,BANK-A,CUST-YES,voice,marketing,2026-01-01T00:00:00Z,,express,approved,con://CUST-YES
+CON-CUST-DATA,BANK-A,CUST-DATA,voice,marketing,2026-01-01T00:00:00Z,,express,approved,con://CUST-DATA
+CON-CUST-LATE,BANK-A,CUST-LATE,voice,marketing,2026-01-01T00:00:00Z,,express,approved,con://CUST-LATE
+CON-CUST-AFTER,BANK-A,CUST-AFTER,voice,marketing,2026-01-01T00:00:00Z,,express,approved,con://CUST-AFTER
+CON-CUST-PARTY,BANK-A,CUST-PARTY,voice,marketing,2026-01-01T00:00:00Z,,express,approved,con://CUST-PARTY

@@ -1,0 +1,5 @@
+id,revocation_id,system,applied_at,evidence_ref
+U1,R-ONTIME,DIALER,2026-10-06T15:00:00Z,upd://1
+U2,R-ONTIME,CRM,2026-10-06T15:00:00Z,upd://2
+U3,R-LATE,DIALER,2026-10-16T15:00:00Z,upd://3
+U4,R-LATE,CRM,2026-10-16T15:00:00Z,upd://4

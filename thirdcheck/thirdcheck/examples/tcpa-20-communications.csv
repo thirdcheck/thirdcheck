@@ -1,0 +1,9 @@
+id,caller_id,recipient_id,channel,purpose,occurred_at,required_consent,evidence_ref
+C-NO,BANK-A,CUST-NO,voice,marketing,2026-10-15T15:00:00Z,express,call://C-NO
+C-YES,BANK-A,CUST-YES,voice,marketing,2026-10-15T15:00:00Z,express,call://C-YES
+C-DATA,BANK-A,CUST-DATA,voice,marketing,2026-10-15T15:00:00Z,express,call://C-DATA
+C-LATE,BANK-A,CUST-LATE,voice,marketing,2026-10-15T15:00:00Z,express,call://C-LATE
+C-NONE,BANK-A,CUST-NONE,voice,marketing,2026-10-15T15:00:00Z,express,call://C-NONE
+C-AFTER,BANK-A,CUST-AFTER,voice,marketing,2026-10-15T15:00:00Z,express,call://C-AFTER
+C-PARTY,BANK-A,CUST-PARTY,voice,marketing,2026-10-15T15:00:00Z,express,call://C-PARTY
+C-FREE,BANK-A,CUST-FREE,voice,marketing,2026-10-15T15:00:00Z,,call://C-FREE

@@ -1,0 +1,2 @@
+id,caller_id,recipient_id,channels,purposes,valid_from,valid_to,evidence_ref
+S1,AFF-1,CUST-1,voice,marketing,2026-09-01T00:00:00Z,,sup://1

@@ -1,0 +1,1764 @@
+{
+  "regulation": "TCPA",
+  "jurisdiction": "US federal",
+  "version": "2026.12.22-preview.1",
+  "reviewed_on": "2026-12-22",
+  "status": "Research prototype; auditor confirms engagement scope during Audit Planning",
+  "audience": "Bank and financial-services internal audit",
+  "coverage": "29 proposed audit procedures; 25 implemented metadata analytics. Not an exhaustive legal inventory.",
+  "known_changes": [
+    {
+      "effective_date": "2025-04-11",
+      "source": "https://www.federalregister.gov/d/2024-23605",
+      "action": "Apply the new revocation provisions and revised internal do-not-call deadline, subject to the limited waiver."
+    },
+    {
+      "effective_date": "2025-04-30",
+      "source": "https://www.federalregister.gov/d/2025-16641",
+      "action": "The vacated one-to-one consent amendment never took effect."
+    },
+    {
+      "effective_date": "2026-01-06",
+      "source": "https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf",
+      "action": "Limited waiver extended for unrelated informational communications."
+    },
+    {
+      "effective_date": "2026-11-25",
+      "source": "https://www.federalregister.gov/d/2026-21821",
+      "action": "Check the designated method, disclosure and category of the original message. Apply revised financial-institution number sources."
+    }
+  ],
+  "sources": {
+    "CFR": {
+      "title": "47 CFR 64.1200 \u2014 Delivery restrictions",
+      "url": "https://www.ecfr.gov/current/title-47/section-64.1200",
+      "kind": "regulation",
+      "checked_on": "2026-11-02"
+    },
+    "USC": {
+      "title": "47 USC 227 \u2014 Restrictions on use of telephone equipment",
+      "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title47/html/USCODE-2024-title47-chap5-subchapII-partI-sec227.htm",
+      "kind": "statute",
+      "checked_on": "2026-11-02"
+    },
+    "DUGUID": {
+      "title": "Facebook, Inc. v. Duguid (2021)",
+      "url": "https://www.supremecourt.gov/opinions/20pdf/19-511_p86b.pdf",
+      "kind": "court_decision",
+      "checked_on": "2026-11-02"
+    },
+    "AI_VOICE": {
+      "title": "FCC 24-17 \u2014 Artificial voice ruling",
+      "url": "https://docs.fcc.gov/public/attachments/FCC-24-17A1.pdf",
+      "kind": "declaratory_ruling",
+      "checked_on": "2026-11-02"
+    },
+    "REVOCATION": {
+      "title": "FCC 24-24 \u2014 Consent revocation",
+      "url": "https://docs.fcc.gov/public/attachments/FCC-24-24A1.pdf",
+      "kind": "order",
+      "checked_on": "2026-11-02"
+    },
+    "WAIVER": {
+      "title": "DA 26-12 \u2014 Limited revocation waiver",
+      "url": "https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf",
+      "kind": "waiver",
+      "checked_on": "2026-11-02"
+    },
+    "NOVEMBER_2026": {
+      "title": "2026-21821 \u2014 Rule effective November 25, 2026",
+      "url": "https://www.govinfo.gov/content/pkg/FR-2026-10-26/html/2026-21821.htm",
+      "kind": "final_rule",
+      "checked_on": "2026-11-02"
+    },
+    "VACATUR": {
+      "title": "DA 25-621 \u2014 Restore consent definition following vacatur",
+      "url": "https://docs.fcc.gov/public/attachments/DA-25-621A1.pdf",
+      "kind": "order",
+      "checked_on": "2026-11-02"
+    },
+    "RND": {
+      "title": "DA 20-423 \u2014 Reassigned Numbers Database responses",
+      "url": "https://docs.fcc.gov/public/attachments/DA-20-423A1_Rcd.pdf",
+      "kind": "public_notice",
+      "checked_on": "2026-11-02"
+    }
+  },
+  "tests": [
+    {
+      "id": "TCPA-01",
+      "rule_periods": [
+        {
+          "version": "TCPA-01-method-v1",
+          "kind": "method",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Engagement procedure. Document applicable legal sources separately."
+        }
+      ],
+      "title": "Define audit scope",
+      "area": "scope",
+      "automation": "manual",
+      "implementation": "procedure_only",
+      "executor": null,
+      "objective": "Identify which communications and business activities are subject to TCPA testing.",
+      "applicability": "All business units, vendors, channels, purposes, and technologies under review in the engagement.",
+      "required_data": [
+        "campaign_inventory",
+        "compliance_or_legal_guidance"
+      ],
+      "steps": [
+        "Identify the business units, vendors and communication channels under review.",
+        "Classify communications by purpose and technology.",
+        "Confirm applicable audit procedures and document any exclusions."
+      ],
+      "full_population_feasibility": "Human judgment",
+      "limitation": "The auditor confirms the engagement scope during Audit Planning. Supporting documentation, including legal opinions and compliance guidance, is optional. Unresolved applicability decisions remain flagged for review.",
+      "source_ids": [
+        "USC",
+        "CFR",
+        "DUGUID"
+      ],
+      "provision": "47 USC 227; 47 CFR 64.1200(a), (c), (e), (f)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Manual"
+    },
+    {
+      "id": "TCPA-02",
+      "rule_periods": [
+        {
+          "version": "TCPA-02-data-v1",
+          "kind": "technical",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Comparison of supplied records only. Confirm the applicable requirements and underlying approvals separately."
+        }
+      ],
+      "title": "Population completeness and accuracy",
+      "area": "data",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "partition_reconciliation",
+      "unit": "partition",
+      "parameters": {
+        "partition_timezone": {
+          "value": "UTC",
+          "unit": "iana_timezone",
+          "source_id": "USC",
+          "provision": "Audit methodology: consistent day-bucketing timezone for partition reconciliation"
+        },
+        "extract_window": {
+          "value": {
+            "from": "2025-01-01",
+            "through": "2026-12-22"
+          },
+          "unit": "date_range",
+          "source_id": "USC",
+          "provision": "Audit methodology: approved extraction window for this engagement"
+        }
+      },
+      "objective": "Determine whether communication records are complete, accurate and reliable enough for subsequent TCPA testing.",
+      "applicability": "All in-scope communication attempts, including failed attempts and vendor-originated attempts.",
+      "required_data": [
+        "communications",
+        "control_totals",
+        "completeness.control_totals"
+      ],
+      "steps": [
+        "Identify all systems and vendors generating communications.",
+        "Reconcile uploaded records against independent source-system totals.",
+        "Identify missing records, duplicates and out-of-period communications.",
+        "Verify selected records against their original source.",
+        "Document discrepancies and determine whether the population is suitable for subsequent testing."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "Matching counts show only that the extract agrees with the supplied control totals. Verify selected records against their original source and document a population reliance decision before relying on subsequent tests.",
+      "source_ids": [
+        "USC"
+      ],
+      "provision": "Audit methodology supporting the engagement; no standalone TCPA mandate claimed",
+      "evidence_to_retain": [
+        "Communication logs",
+        "Independent source-system control totals",
+        "Population extraction methodology or SQL queries",
+        "Relevant policies and procedures (if available)",
+        "Third-party communication reports (where applicable)"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-03",
+      "rule_periods": [
+        {
+          "version": "TCPA-03-data-v1",
+          "kind": "technical",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Comparison of supplied records only. Confirm the applicable requirements and underlying approvals separately."
+        }
+      ],
+      "title": "Purpose and technology classification",
+      "area": "scope",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "classification_consistency",
+      "objective": "Obtain purpose and technology labels for each communication, then flag labels that disagree with the bank's campaign register.",
+      "applicability": "Campaigns, dialer configurations, artificial voices and message variants.",
+      "required_data": [
+        "message_or_transcript",
+        "technology_evidence",
+        "campaign_register"
+      ],
+      "steps": [
+        "Extract a purpose label and a technology label for each record from the message or transcript and the technology evidence.",
+        "Compare those labels with the bank's campaign register (or other source of truth) and flag disagreements as exceptions."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The check extracts purpose and technology labels, then compares them with the campaign register. It does not decide ATDS status or consent validity.",
+      "source_ids": [
+        "DUGUID",
+        "AI_VOICE"
+      ],
+      "provision": "Facebook v. Duguid; FCC 24-17",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "unit": "classification",
+      "method": "AI-assisted analytics"
+    },
+    {
+      "id": "TCPA-04",
+      "rule_periods": [
+        {
+          "version": "TCPA-04-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(a)(1)-(3), (f)(9). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821",
+            "https://www.federalregister.gov/d/2025-16641"
+          ]
+        }
+      ],
+      "title": "Prior consent evidence and timing",
+      "area": "consent",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "consent",
+      "unit": "communication",
+      "objective": "Find contacts without a matching, reviewed consent record valid at contact time.",
+      "applicability": "Contacts that the approved applicability assessment marks as requiring consent.",
+      "required_data": [
+        "communications",
+        "consents",
+        "completeness.consents"
+      ],
+      "steps": [
+        "Confirm the consent population is marked complete and has supporting evidence. If not, stop and request the missing evidence.",
+        "For each contact, look for a matching consent for the same caller, recipient, channel, and purpose.",
+        "Confirm the consent started before the contact, was still in force, was approved by a reviewer, and meets the required consent level.",
+        "Flag contacts with no qualifying consent. Send pending consents, and consents that start at the same instant as the contact, for review."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "Executable check uses reviewed consent metadata; it cannot authenticate signatures or establish legal validity.",
+      "source_ids": [
+        "CFR",
+        "VACATUR"
+      ],
+      "provision": "47 CFR 64.1200(a)(1)-(3), (f)(9)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-05",
+      "rule_periods": [
+        {
+          "version": "TCPA-05-data-v1",
+          "kind": "technical",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Check supplied records and their links only. Confirm the applicable legal requirements separately.",
+          "sources": [
+            "https://www.federalregister.gov/d/2025-16641"
+          ]
+        }
+      ],
+      "title": "Consent disclosure and signature review",
+      "area": "consent",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "consent_artifact_linkage",
+      "objective": "Assess whether the consent artifact supports the recorded permission.",
+      "applicability": "Consent form versions and electronic capture journeys used in the period.",
+      "required_data": [
+        "consent_artifacts",
+        "form_versions",
+        "signature_logs",
+        "capture_journeys"
+      ],
+      "steps": [
+        "Link each consent to the form version cited on the record.",
+        "Flag written consent with no signature log, a signature after the consent start, or a form that was not in force when the consent started.",
+        "Treat a signature at the consent start time as timely.",
+        "When the linkage itself is intact, send forms whose disclosure review is not approved for further review."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The check links each consent to a form version effective at valid_from and, for written consent, a signature at or before valid_from. It does not judge meaning, conspicuousness, or authenticity.",
+      "source_ids": [
+        "CFR",
+        "VACATUR"
+      ],
+      "provision": "47 CFR 64.1200(f)(9)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "unit": "artifact",
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-06",
+      "rule_periods": [
+        {
+          "version": "TCPA-06-data-v1",
+          "kind": "technical",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Check supplied records and their links only. Confirm the applicable legal requirements separately.",
+          "sources": [
+            "https://www.federalregister.gov/d/2025-16641"
+          ]
+        }
+      ],
+      "title": "Lead and consent provenance",
+      "area": "consent",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "lead_provenance",
+      "objective": "Trace purchased leads to evidence supporting the permission relied on by the bank.",
+      "applicability": "Lead vendors, aggregators and transferred customer lists.",
+      "required_data": [
+        "lead_batches",
+        "consent_chain",
+        "source_artifacts",
+        "vendor_contracts"
+      ],
+      "steps": [
+        "Trace each lead-sourced consent to a capture artifact and seller.",
+        "Flag a lead consent with no artifact, a capture after the batch was received, or a vendor count that does not match the bank file.",
+        "Treat a capture at the same time as batch receipt as timely.",
+        "Send sellers who are not the caller and not on the affiliate map for review."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "The check traces lead-sourced consents to a capture artifact and reconciles each batch claimed count to bank records. It does not apply the vacated one-to-one consent amendment.",
+      "source_ids": [
+        "CFR",
+        "VACATUR"
+      ],
+      "provision": "47 CFR 64.1200(f)(9)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "unit": "artifact",
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-07",
+      "rule_periods": [
+        {
+          "version": "TCPA-07-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2025-04-10",
+          "basis": "Match auditor-confirmed requests to cases. Verify the legal basis and scope under the earlier framework.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.federalregister.gov/d/2024-23605"
+          ],
+          "mode": "prior"
+        },
+        {
+          "version": "TCPA-07-2025-04-11",
+          "kind": "catalog",
+          "from": "2025-04-11",
+          "through": "2026-01-05",
+          "basis": "Review reasonable revocation methods. Do not assume a request covers unrelated matters under the limited waiver.",
+          "sources": [
+            "https://www.federalregister.gov/d/2024-23605",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://docs.fcc.gov/public/attachments/DA-25-312A1_Rcd.pdf"
+          ],
+          "mode": "reasonable"
+        },
+        {
+          "version": "TCPA-07-2026-01-06",
+          "kind": "catalog",
+          "from": "2026-01-06",
+          "through": "2026-11-24",
+          "basis": "Review reasonable methods and the extended waiver for unrelated informational messages.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://docs.fcc.gov/public/attachments/DA-26-12A1.pdf"
+          ],
+          "mode": "reasonable"
+        },
+        {
+          "version": "TCPA-07-2026-11-25",
+          "kind": "catalog",
+          "from": "2026-11-25",
+          "through": "2026-12-22",
+          "basis": "Verify any exclusive method and disclosure. Check marketing across channels and informational requests by category.",
+          "sources": [
+            "https://www.federalregister.gov/d/2026-21821"
+          ],
+          "mode": "designated"
+        }
+      ],
+      "title": "Revocation intake and recognition",
+      "area": "revocation",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "revocation_intake",
+      "unit": "inbound_message",
+      "parameters": {
+        "case_match_window_hours": {
+          "value": 24,
+          "unit": "hours",
+          "source_id": "REVOCATION",
+          "provision": "Engagement parameter for linking an inbound request to a recorded case when no message id is stored"
+        }
+      },
+      "objective": "Extract a revocation label for each inbound message, then match approved revocation signals to recorded cases and flag exceptions.",
+      "applicability": "Inbound requests across bank and vendor channels.",
+      "required_data": [
+        "inbound_messages",
+        "revocations",
+        "message_or_transcript",
+        "Evidence of any designated method, disclosure and original message category from November 25, 2026"
+      ],
+      "steps": [
+        "Extract a revocation label for each inbound message from the message text or transcript.",
+        "Before April 11, 2025, record prior_confirmed in method_review with method_evidence_ref for an auditor-confirmed signal.",
+        "Compare approved revocation signals with the bank's case register and flag missing or narrower cases as exceptions.",
+        "For an approved signal from November 25, 2026, record original_purpose (marketing or informational), method_review (reasonable or designated_valid) and method_evidence_ref. For informational requests also provide information_category. Escalate other methods or unclear scope."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The check extracts revocation labels, then matches approved signals to recorded cases. It does not decide whether unstructured language is a valid revocation.",
+      "source_ids": [
+        "REVOCATION",
+        "WAIVER",
+        "NOVEMBER_2026"
+      ],
+      "provision": "47 CFR 64.1200(a)(10)\u2013(12) where effective, applicable orders and earlier consent requirements",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "AI-assisted analytics"
+    },
+    {
+      "id": "TCPA-08",
+      "rule_periods": [
+        {
+          "version": "TCPA-08-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2025-04-10",
+          "basis": "Internal do-not-call requests have a 30-calendar-day outer limit. Other revocations require individual review.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.federalregister.gov/d/2024-23605"
+          ],
+          "days": 30,
+          "unit": "calendar"
+        },
+        {
+          "version": "TCPA-08-2025-04-11",
+          "kind": "catalog",
+          "from": "2025-04-11",
+          "through": "2026-12-22",
+          "basis": "Check the ten-business-day outer limit using an evidenced calendar. Assess reasonable timing separately.",
+          "sources": [
+            "https://www.federalregister.gov/d/2024-23605",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ],
+          "days": 10,
+          "unit": "business"
+        }
+      ],
+      "title": "Revocation processing timeliness",
+      "area": "revocation",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "revocation_timeliness",
+      "unit": "revocation_request",
+      "parameters": {
+        "receipt_timezone": {
+          "value": "UTC",
+          "unit": "iana_timezone",
+          "source_id": "REVOCATION",
+          "provision": "Engagement parameter: timezone used to count business days from receipt"
+        }
+      },
+      "objective": "Compare request receipt, required action and actual propagation across systems.",
+      "applicability": "Revocation and internal do-not-call requests governed by the applicable rule.",
+      "required_data": [
+        "revocations",
+        "suppression_updates",
+        "approved_calendar",
+        "scope_decisions"
+      ],
+      "steps": [
+        "Set financial-institution exempt opt-outs aside; those are tested under TCPA-19.",
+        "Use request_type = internal_dnc for pre-April 11, 2025 internal do-not-call requests. Count 30 calendar days for these and 10 business days for covered requests from April 11 onward.",
+        "Flag a required system updated after the approved outer bound, or still missing after the period ends past that bound.",
+        "Send missing updates still inside the bound for review. Request a complete business calendar when days cannot be counted."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "The applicable outer limit does not establish reasonable timing. Verify the scope of each request. Financial-institution exempt opt-outs use TCPA-19.",
+      "source_ids": [
+        "REVOCATION",
+        "WAIVER"
+      ],
+      "provision": "47 CFR 64.1200(a)(10), (d)(3); FCC 24-24",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-09",
+      "rule_periods": [
+        {
+          "version": "TCPA-09-data-v1",
+          "kind": "technical",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Comparison of supplied records only. Confirm the applicable requirements and underlying approvals separately."
+        }
+      ],
+      "title": "Contacts after effective suppression",
+      "area": "revocation",
+      "automation": "deterministic",
+      "implementation": "implemented",
+      "executor": "suppression",
+      "unit": "communication",
+      "objective": "Detect contacts conflicting with an approved suppression interval.",
+      "applicability": "Contacts within reviewed caller, recipient, channel and purpose suppression scope.",
+      "required_data": [
+        "communications",
+        "suppressions",
+        "completeness.suppressions"
+      ],
+      "steps": [
+        "Confirm the suppression population is marked complete and has supporting evidence. If not, stop and request the missing evidence.",
+        "Match each contact to suppressions for the same caller, recipient, channel, and purpose.",
+        "Flag contacts that fall inside an approved suppression interval.",
+        "Clear contacts with no matching active suppression."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "The engine does not calculate legal deadlines or decide cross-category revocation scope.",
+      "source_ids": [
+        "REVOCATION",
+        "WAIVER"
+      ],
+      "provision": "Control test supporting 47 CFR 64.1200(a)(10), (d)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-10",
+      "rule_periods": [
+        {
+          "version": "TCPA-10-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(c)(2), (e). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "National do-not-call screening",
+      "area": "dnc",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "national_dnc",
+      "unit": "communication",
+      "objective": "Identify registry matches without an evidenced exception review.",
+      "applicability": "Contacts subject to national do-not-call screening under approved scope.",
+      "required_data": [
+        "communications",
+        "dnc_checks",
+        "completeness.dnc_checks"
+      ],
+      "steps": [
+        "Confirm screening evidence is complete, one screening result exists per contact, and the snapshot, check, and contact times are in order. If not, request the missing evidence.",
+        "Confirm the registry snapshot was no older than 31 days at contact. Stale snapshots are tested under TCPA-11.",
+        "Clear numbers not listed on the registry. Clear listed numbers that have an approved, evidenced exception.",
+        "Flag listed numbers with no exception. Send other exception statuses for review."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "The engine consumes historical screening evidence; it neither obtains registry data nor adjudicates exceptions.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(c)(2), (e)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-11",
+      "rule_periods": [
+        {
+          "version": "TCPA-11-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(c)(2)(i)(D). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "National registry snapshot freshness",
+      "area": "dnc",
+      "automation": "deterministic",
+      "implementation": "implemented",
+      "executor": "dnc_freshness",
+      "unit": "communication",
+      "objective": "Identify screening evidence using a registry version older than the stated freshness criterion.",
+      "applicability": "Contacts assessed against the registry freshness control.",
+      "required_data": [
+        "communications",
+        "dnc_checks",
+        "completeness.dnc_checks"
+      ],
+      "steps": [
+        "Confirm screening evidence is complete and the snapshot, check, and contact times are in order. If not, request the missing evidence.",
+        "Measure how many days old the registry snapshot was at contact.",
+        "Clear contacts using a snapshot 31 days old or newer. Flag contacts using a snapshot older than 31 days."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "Freshness alone does not establish safe harbor; this implementation compares elapsed 24-hour days conservatively.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(c)(2)(i)(D)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-12",
+      "rule_periods": [
+        {
+          "version": "TCPA-12-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2025-04-10",
+          "basis": "Internal do-not-call requests have a 30-calendar-day outer limit. Other revocations require individual review.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.federalregister.gov/d/2024-23605"
+          ],
+          "days": 30,
+          "unit": "calendar"
+        },
+        {
+          "version": "TCPA-12-2025-04-11",
+          "kind": "catalog",
+          "from": "2025-04-11",
+          "through": "2026-12-22",
+          "basis": "Check the ten-business-day outer limit using an evidenced calendar. Assess reasonable timing separately.",
+          "sources": [
+            "https://www.federalregister.gov/d/2024-23605",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ],
+          "days": 10,
+          "unit": "business"
+        }
+      ],
+      "title": "Internal do-not-call history and scope",
+      "area": "dnc",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "internal_dnc_history",
+      "unit": "revocation_request",
+      "parameters": {
+        "approved_end_reasons": {
+          "value": [
+            "consumer_request",
+            "wrong_party"
+          ],
+          "unit": "reason_codes",
+          "source_id": "CFR",
+          "provision": "Engagement parameter: end reasons counsel has approved. existing_customer is never approved."
+        }
+      },
+      "objective": "Validate completeness, durability and entity scope of internal suppression history.",
+      "applicability": "Internal do-not-call requests, migrations and affiliated calling programs.",
+      "required_data": [
+        "internal_dnc_history",
+        "migration_logs",
+        "affiliate_mapping",
+        "Business calendar for updates after the request date from April 11, 2025"
+      ],
+      "steps": [
+        "Compare requested_at with valid_from using the request-date deadline. For multi-day business deadlines supply an approved calendar. Verify five-year continuity separately.",
+        "Review ended internal do-not-call entries. Send endings that cite an existing-customer reason for review.",
+        "Flag endings with a missing or unapproved reason.",
+        "Request affiliate mapping when an open or properly ended entry has none.",
+        "Flag entries with no suppression for the caller or a covered affiliate. Flag migrations that received fewer records than they sent."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "Existing customer status must not be used as a blanket override of an internal request.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(d)(3), (5), (6)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-13",
+      "rule_periods": [
+        {
+          "version": "TCPA-13-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(c)(1), (e). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Recipient-local contact hours",
+      "area": "timing",
+      "automation": "deterministic",
+      "implementation": "implemented",
+      "executor": "calling_hours",
+      "unit": "communication",
+      "objective": "Find in-scope contacts initiated outside the federal recipient-local time window.",
+      "applicability": "Contacts marked subject to the telephone-solicitation timing restriction.",
+      "required_data": [
+        "communications",
+        "recipient_timezones"
+      ],
+      "steps": [
+        "Confirm each contact has location evidence and a valid recipient timezone. If not, request the missing evidence.",
+        "Convert the contact time into the recipient's local time.",
+        "Clear contacts between 8:00 a.m. and 9:00 p.m. local time, inclusive.",
+        "Flag contacts before 8:00 a.m. or after 9:00 p.m. local time."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "A phone area code alone is insufficient location evidence. Exact 21:00 is allowed by this literal federal screen.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(c)(1), (e)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-14",
+      "rule_periods": [
+        {
+          "version": "TCPA-14-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(b)(1)-(2), (d)(4). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Caller identification and callback",
+      "area": "content",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "caller_identity",
+      "unit": "caller_identity",
+      "objective": "Verify identity and callback details in delivered communications.",
+      "applicability": "Applicable recorded messages and live-agent scripts.",
+      "required_data": [
+        "recordings",
+        "scripts",
+        "callback_numbers",
+        "delivery_logs"
+      ],
+      "steps": [
+        "Confirm the displayed number, callback number, message variant, and contact time are present. If not, request the missing evidence.",
+        "Flag a number that was not registered to the caller at the contact time.",
+        "When both numbers match, send variants whose disclosure review is not approved for further review."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The engine checks that each supplied number token is registered to the caller at the contact time and that the variant disclosure review is approved. It does not establish what the recipient heard or whether a callback is answered.",
+      "source_ids": [
+        "AI_VOICE",
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(b)(1)-(2), (d)(4)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-15",
+      "rule_periods": [
+        {
+          "version": "TCPA-15-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(b)(3). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Interactive opt-out operation",
+      "area": "content",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "ivr_opt_out",
+      "unit": "revocation_request",
+      "parameters": {
+        "max_termination_seconds": {
+          "value": 5,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "Engagement parameter for 47 CFR 64.1200(b)(3). Not a statutory grace period."
+        },
+        "max_suppression_delay_seconds": {
+          "value": 60,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "Engagement parameter for 47 CFR 64.1200(b)(3). Not a statutory grace period."
+        }
+      },
+      "objective": "Validate that the opt-out path operates through to suppression.",
+      "applicability": "Applicable prerecorded and artificial-voice campaigns.",
+      "required_data": [
+        "recordings",
+        "ivr_events",
+        "suppression_logs",
+        "test_call_evidence"
+      ],
+      "steps": [
+        "Flag an opt-out if no suppression starts within 60 seconds.",
+        "Flag a call that does not end within 5 seconds.",
+        "If both times pass and the campaign opt-out review is not approved, send the row for review."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The engine traces an opt-out keypress to a suppression that starts within the configured delay and a call end within the configured window. It does not place test calls. The 5-second and 60-second values are engagement parameters, not a statutory grace period.",
+      "source_ids": [
+        "AI_VOICE",
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(b)(3)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-16",
+      "rule_periods": [
+        {
+          "version": "TCPA-16-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(a)(3). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Residential exempt-message conditions",
+      "area": "exemptions",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "residential_exemption",
+      "unit": "event_account",
+      "objective": "Assess the conditions for each relied-upon residential exemption.",
+      "applicability": "Residential prerecorded campaigns with an exemption claim.",
+      "required_data": [
+        "exemption_register",
+        "campaigns",
+        "communications",
+        "opt_outs"
+      ],
+      "steps": [
+        "Flag a claimed residential exemption that is missing from the approved register or has no approval reference.",
+        "Flag a rolling count above the register limit. A count equal to the limit is not an exception.",
+        "When the count is within the limit, send required opt-out mechanisms whose campaign review is not approved for further review."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "The engine counts messages against each approved register row. It does not decide which exemptions are valid, and later opt-out contacts stay with TCPA-09.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(a)(3)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-17",
+      "rule_periods": [
+        {
+          "version": "TCPA-17-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-11-24",
+          "basis": "The number must be customer_provided for this exemption.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html"
+          ],
+          "number_sources": [
+            "customer_provided"
+          ]
+        },
+        {
+          "version": "TCPA-17-2026-11-25",
+          "kind": "catalog",
+          "from": "2026-11-25",
+          "through": "2026-12-22",
+          "basis": "Also allow authorized_family, customer_inbound_call and other_financial_institution_records with number_source_ref. Verify authorization and provenance.",
+          "sources": [
+            "https://www.federalregister.gov/d/2026-21821"
+          ],
+          "number_sources": [
+            "customer_provided",
+            "authorized_family",
+            "customer_inbound_call",
+            "other_financial_institution_records"
+          ]
+        }
+      ],
+      "title": "Financial-institution exempt-message eligibility",
+      "area": "exemptions",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "fi_eligibility",
+      "unit": "fi_eligibility",
+      "parameters": {
+        "exemption_code": {
+          "value": "financial_institution",
+          "unit": "code",
+          "source_id": "CFR",
+          "provision": "Messages whose exemption_basis equals this code are screened. The code is an engagement label for 47 CFR 64.1200(a)(9)(iii)."
+        },
+        "qualifying_event_types": {
+          "value": [
+            "fraud_alert",
+            "identity_theft",
+            "data_breach",
+            "money_transfer"
+          ],
+          "unit": "list",
+          "source_id": "CFR",
+          "provision": "Engagement-approved event types for 47 CFR 64.1200(a)(9)(iii). Confirm with counsel."
+        }
+      },
+      "objective": "Test the bank\u2019s claimed exemption for particular wireless notifications.",
+      "applicability": "Messages relying on the financial-institution exemption rather than consent.",
+      "required_data": [
+        "exemption_register",
+        "event_records",
+        "number_provenance",
+        "charging_evidence",
+        "message_content"
+      ],
+      "steps": [
+        "Use the number-source criteria in force on the communication date. Verify that any family member was authorized on the account.",
+        "Flag a claimed financial-institution exemption that fails a mechanical eligibility gate, such as no qualifying event, a late event, an unlisted event type or number source, a charge to the recipient, or an approved marketing or mixed purpose.",
+        "When the other gates pass, send pending purpose labels for review.",
+        "Request missing gate evidence. Clear messages that pass every mechanical gate; judgment on whether the exemption applies remains with the reviewer."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The engine checks the supplied event, number source, charging flag, and approved purpose label. It does not decide the exemption. Verify source documentation for the applicable date.",
+      "source_ids": [
+        "CFR",
+        "NOVEMBER_2026"
+      ],
+      "provision": "47 CFR 64.1200(a)(9)(iii)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-18",
+      "rule_periods": [
+        {
+          "version": "TCPA-18-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(a)(9)(iii)(F). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Financial-institution exempt-message frequency",
+      "area": "exemptions",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "fi_frequency",
+      "unit": "event_account",
+      "parameters": {
+        "max_messages": {
+          "value": 3,
+          "unit": "messages",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(9)(iii)(F): no more than three exempt messages per event and account."
+        },
+        "window_days": {
+          "value": 3,
+          "unit": "days",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(9)(iii)(F): three-day window. Confirm the operative measurement for the audit date."
+        },
+        "window_basis": {
+          "value": "event_start",
+          "unit": "policy",
+          "source_id": "CFR",
+          "provision": "Engagement policy. event_start measures from the event. first_message measures from the first exempt message."
+        },
+        "exemption_code": {
+          "value": "financial_institution",
+          "unit": "code",
+          "source_id": "CFR",
+          "provision": "Only messages with this exemption_basis are counted."
+        }
+      },
+      "objective": "Test event/account message aggregation for the relied-upon exemption.",
+      "applicability": "Bank messages explicitly relying on the financial-institution exemption.",
+      "required_data": [
+        "communications",
+        "account_tokens",
+        "event_ids",
+        "event_start_times"
+      ],
+      "steps": [
+        "Flag more than three exempt messages for the same account and event inside the three-day window. Exactly three is not an exception.",
+        "Measure the window from the event start. A message exactly three days after the start is outside the window.",
+        "Send reused or split events, and windows that cross the extract without complete lookback or lookahead, for review."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "The engine counts exempt messages in the configured window. Exactly three is not an exception. A window that crosses the extract period without lookback or lookahead completeness is review required. This is not a cap on all bank calls.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(a)(9)(iii)(F)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-19",
+      "rule_periods": [
+        {
+          "version": "TCPA-19-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(a)(9)(iii)(G)-(H). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Financial-institution exempt-message opt-outs",
+      "area": "exemptions",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "fi_opt_out",
+      "unit": "revocation_request",
+      "parameters": {
+        "tolerance_seconds": {
+          "value": 0,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(9)(iii): later exempt messages are strictly after receipt. Do not substitute the 10-business-day limit."
+        }
+      },
+      "objective": "Validate immediate opt-out handling for the relied-upon exemption.",
+      "applicability": "Opt-outs from financial-institution exempt notifications.",
+      "required_data": [
+        "opt_out_events",
+        "notification_queue",
+        "vendor_acknowledgments",
+        "communications"
+      ],
+      "steps": [
+        "Flag an exempt message sent to the same caller and recipient after the opt-out.",
+        "Flag a queued message scheduled after the opt-out and not cancelled before it was due.",
+        "If later-message coverage is incomplete, or a listed vendor has no acknowledgement, mark the row as missing evidence."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "This check uses the opt-out time, later exempt messages, the notification queue, and vendor acknowledgements. The 10-business-day revocation limit does not apply. Confirming which messages rely on the exemption stays with the auditor.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(a)(9)(iii)(G)-(H)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-20",
+      "rule_periods": [
+        {
+          "version": "TCPA-20-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(m); DA 20-423. Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Reassigned-number risk and evidence",
+      "area": "consent",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "rnd_evidence",
+      "unit": "rnd_query",
+      "depends_on": [
+        "TCPA-04"
+      ],
+      "objective": "Review reliance on a number that may no longer reach the consenting recipient.",
+      "applicability": "Consent-dependent contacts and any claimed reassigned-number safe harbor.",
+      "required_data": [
+        "rnd_queries",
+        "consent_dates",
+        "recipient_history",
+        "communications"
+      ],
+      "steps": [
+        "Read the latest reassigned-number query before each consent-dependent contact.",
+        "Flag a query that answered yes.",
+        "Send no-data responses, missing queries, missing consent dates, or input dates after the consent date for review.",
+        "Clear a no response for that safe-harbor element, unless a linked wrong-party complaint requires review."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "A yes response is a potential exception. no_data, a missing query, or an input date after the consent date is review required. A no response is only one safe-harbor element. A query is not a universal pre-call mandate.",
+      "source_ids": [
+        "RND",
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(m); DA 20-423",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-21",
+      "rule_periods": [
+        {
+          "version": "TCPA-21-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(a)(7). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Abandonment and connection latency",
+      "area": "dialer",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "abandonment",
+      "unit": "campaign_period",
+      "parameters": {
+        "max_rate_percent": {
+          "value": 3,
+          "unit": "percent",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(7): abandoned calls must not exceed three percent of live answers."
+        },
+        "max_connect_seconds": {
+          "value": 2,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(7): a call is abandoned when an agent does not connect within two seconds of the greeting."
+        },
+        "period_days": {
+          "value": 30,
+          "unit": "days",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(7): measurement period. Confirm the operative window for the audit date."
+        },
+        "max_missing_share": {
+          "value": 0,
+          "unit": "share",
+          "source_id": "CFR",
+          "provision": "Engagement parameter. Any missing live-answer timestamp blocks the rate."
+        },
+        "near_threshold_points": {
+          "value": 0.5,
+          "unit": "percentage_points",
+          "source_id": "CFR",
+          "provision": "Engagement reporting band. A rate within 0.5 points of 3% is disclosed in the reason and is not itself an exception."
+        }
+      },
+      "objective": "Review campaign-level abandoned-call calculations and supporting classifications.",
+      "applicability": "Applicable telemarketing campaigns using predictive dialing.",
+      "required_data": [
+        "campaigns",
+        "answer_events",
+        "greeting_end",
+        "agent_connect",
+        "recordings"
+      ],
+      "steps": [
+        "Flag a live answer with no agent connection within two seconds of the greeting.",
+        "Flag a campaign period whose abandonment rate is above three percent. Exactly three percent is not an exception.",
+        "Flag an abandoned call that has no fallback message.",
+        "Request missing greeting or answer-type times. Note a rate within half a point of three percent for the reviewer."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "This check uses live answers, greeting and agent-connect times, and whether a fallback message played. A rate at or under three percent can still be a potential exception if an abandoned call has no fallback message. Validating live-answer classification stays with the auditor.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(a)(7)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-22",
+      "rule_periods": [
+        {
+          "version": "TCPA-22-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(a)(5)-(6). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Unanswered calls and multiline dialing",
+      "area": "dialer",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "dial_timing",
+      "unit": "dial_attempt",
+      "parameters": {
+        "min_ring_seconds": {
+          "value": 15,
+          "unit": "seconds",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(6): an unanswered telemarketing call must ring for at least 15 seconds."
+        },
+        "min_rings": {
+          "value": 4,
+          "unit": "rings",
+          "source_id": "CFR",
+          "provision": "47 CFR 64.1200(a)(6): or at least four rings. This telemetry has no ring count, so the reviewer still tests that condition."
+        }
+      },
+      "objective": "Inspect dialer event timing and restricted simultaneous dialing.",
+      "applicability": "Applicable unanswered telemarketing calls and multiline business contacts.",
+      "required_data": [
+        "dial_events",
+        "ring_events",
+        "disconnect_events",
+        "business_line_groups"
+      ],
+      "steps": [
+        "Flag an unanswered call that disconnected before fifteen seconds. Exactly fifteen seconds is not an exception.",
+        "Flag overlapping dial attempts to lines in the same business group. Adjacent intervals that only touch at an endpoint do not overlap.",
+        "Request missing ring start, disconnect, or answered evidence."
+      ],
+      "full_population_feasibility": "Full population candidate",
+      "limitation": "The engine flags unanswered calls disconnected before 15 seconds and overlapping attempts in one business line group. It does not count rings. Reperformance stays with the reviewer.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(a)(5)-(6)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-23",
+      "rule_periods": [
+        {
+          "version": "TCPA-23-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 USC 227(b)(1)(C); 47 CFR 64.1200(a)(4). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Fax advertising",
+      "area": "fax",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "fax_permissions",
+      "objective": "Assess fax advertising permissions, notices and opt-out workflows.",
+      "applicability": "Bank and vendor fax campaigns, if present.",
+      "required_data": [
+        "fax_logs",
+        "fax_images",
+        "permissions",
+        "fax_opt_outs"
+      ],
+      "steps": [
+        "Flag a fax advertisement sent without approved permission, or sent during a fax opt-out.",
+        "When no harder exception is present, send pending permission or unapproved notice review for further review.",
+        "Treat non-advertising fax, or fax marked out of scope, as not applicable. Request evidence when the advertisement flag is blank."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The check looks for an approved fax permission and a later fax opt-out on rows flagged as advertisements. It does not read the notice image or decide whether fax belongs in the engagement.",
+      "source_ids": [
+        "USC",
+        "CFR"
+      ],
+      "provision": "47 USC 227(b)(1)(C); 47 CFR 64.1200(a)(4)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "unit": "fax_communication",
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-24",
+      "rule_periods": [
+        {
+          "version": "TCPA-24-2025-01-01",
+          "kind": "catalog",
+          "from": "2025-01-01",
+          "through": "2026-12-22",
+          "basis": "47 CFR 64.1200(c)(2)(i), (d)(1)-(2). Check only the stated federal criteria. Confirm applicability and any additional restrictions.",
+          "sources": [
+            "https://www.govinfo.gov/content/pkg/CFR-2024-title47-vol3/xhtml/CFR-2024-title47-vol3-part64-subpartL.html",
+            "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xhtml/CFR-2025-title47-vol3-sec64-1200.html",
+            "https://www.federalregister.gov/d/2026-21821"
+          ]
+        }
+      ],
+      "title": "Policy and staff readiness",
+      "area": "governance",
+      "automation": "manual",
+      "implementation": "procedure_only",
+      "executor": null,
+      "objective": "Evaluate whether operating staff can perform the controls relied upon.",
+      "applicability": "Bank and vendor personnel supporting in-scope campaigns.",
+      "required_data": [
+        "policies",
+        "training_rosters",
+        "role_inventory",
+        "walkthrough_evidence"
+      ],
+      "steps": [
+        "Compare the role inventory with the training roster. A role with no matching completion is a gap for the reviewer.",
+        "Flag training completed after the role start. Attendance after the period under review does not cover that period.",
+        "Walk through the policy against the approved requirements and interview the process owner.",
+        "Treat a completion log as attendance. It does not show understanding or operating effectiveness."
+      ],
+      "full_population_feasibility": "Human judgment",
+      "limitation": "Completion logs demonstrate attendance, not understanding or control effectiveness.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(c)(2)(i), (d)(1)-(2)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Manual"
+    },
+    {
+      "id": "TCPA-25",
+      "rule_periods": [
+        {
+          "version": "TCPA-25-data-v1",
+          "kind": "technical",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Check supplied records and their links only. Confirm the applicable legal requirements separately."
+        }
+      ],
+      "title": "Third-party operating controls",
+      "area": "governance",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "vendor_coverage",
+      "objective": "Check that each vendor is on the inventory and that suppression acknowledgements arrived by the time the suppression took effect.",
+      "applicability": "Dialers, servicers, lead providers and subservice organizations.",
+      "required_data": [
+        "vendor_inventory",
+        "contracts",
+        "exports",
+        "control_reports",
+        "incident_logs"
+      ],
+      "steps": [
+        "Flag a vendor on a communication who is missing from the inventory.",
+        "Flag a vendor that acknowledged a suppression after it took effect. An acknowledgement at the effective time is on time.",
+        "Send an in-scope vendor with no communications for review. Request a missing in-scope flag or duplicate inventory rows."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "This check compares vendor IDs with the inventory and compares each acknowledgement time with the suppression effective time. A missing acknowledgement row is left for the auditor to follow up. Vendor report exclusions stay with the auditor.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "Control design supporting 47 CFR 64.1200(d)(3)",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "unit": "vendor",
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-26",
+      "rule_periods": [
+        {
+          "version": "TCPA-26-method-v1",
+          "kind": "method",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Engagement procedure. Document applicable legal sources separately."
+        }
+      ],
+      "title": "Complaint and remediation feedback",
+      "area": "monitoring",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "complaint_feedback",
+      "objective": "Use complaints and prior findings to challenge analytical false negatives.",
+      "applicability": "TCPA-related complaints, disputes and corrective actions.",
+      "required_data": [
+        "complaints",
+        "case_outcomes",
+        "communications",
+        "remediation_actions"
+      ],
+      "steps": [
+        "Request a communication link for any complaint that has none.",
+        "If a mapped test already flagged the communication, treat the complaint as corroborated.",
+        "If every mapped test cleared the communication, send the complaint for review as a possible miss. Keep unrun mapped tests in review."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "The check asks whether a linked complaint's mapped tests all returned no exception. It does not estimate a violation rate or close remediation.",
+      "source_ids": [
+        "USC"
+      ],
+      "provision": "Audit methodology; no standalone TCPA complaint workflow mandate claimed",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "unit": "complaint",
+      "depends_on": [
+        "TCPA-03",
+        "TCPA-04",
+        "TCPA-09",
+        "TCPA-10",
+        "TCPA-11",
+        "TCPA-13",
+        "TCPA-14",
+        "TCPA-17",
+        "TCPA-20",
+        "TCPA-23"
+      ],
+      "parameters": {
+        "category_to_tests": {
+          "value": {
+            "consent": [
+              "TCPA-04"
+            ],
+            "calling_hours": [
+              "TCPA-13"
+            ],
+            "suppression": [
+              "TCPA-09"
+            ],
+            "national_dnc": [
+              "TCPA-10"
+            ],
+            "wrong_party": [
+              "TCPA-20"
+            ]
+          },
+          "unit": "map",
+          "source_id": "USC",
+          "provision": "Engagement mapping of complaint categories to tests. Confirm with the audit team."
+        }
+      },
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-27",
+      "rule_periods": [
+        {
+          "version": "TCPA-27-data-v1",
+          "kind": "technical",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Comparison of supplied records only. Confirm the applicable requirements and underlying approvals separately."
+        }
+      ],
+      "title": "Evidence retention and integrity",
+      "area": "data",
+      "automation": "hybrid",
+      "implementation": "implemented",
+      "executor": "evidence_integrity",
+      "objective": "Confirm each artifact still matches its recorded hash and was kept for the required retention period.",
+      "applicability": "Consent, suppression, communications and audit workpapers.",
+      "required_data": [
+        "retention_schedule",
+        "access_logs",
+        "deletion_logs",
+        "artifact_hashes"
+      ],
+      "steps": [
+        "Flag an artifact whose recorded hash and observed hash differ.",
+        "Flag an artifact deleted before its retention period ended. Deletion on the deadline date is on time.",
+        "Request a missing hash, or index evidence for a cited artifact that is missing from the index. Send a record type with no retention schedule for review."
+      ],
+      "full_population_feasibility": "Population screening plus review",
+      "limitation": "This check compares the recorded hash with the observed hash and compares deletion dates with the retention schedule. Access control stays with the auditor. The check does not open the file.",
+      "source_ids": [
+        "CFR"
+      ],
+      "provision": "47 CFR 64.1200(d)(6); other retention controls are audit methodology",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "unit": "artifact",
+      "depends_on": [
+        "TCPA-02",
+        "TCPA-03",
+        "TCPA-04",
+        "TCPA-05",
+        "TCPA-06",
+        "TCPA-07",
+        "TCPA-08",
+        "TCPA-09",
+        "TCPA-10",
+        "TCPA-11",
+        "TCPA-12",
+        "TCPA-13",
+        "TCPA-14",
+        "TCPA-15",
+        "TCPA-16",
+        "TCPA-17",
+        "TCPA-18",
+        "TCPA-19",
+        "TCPA-20",
+        "TCPA-21",
+        "TCPA-22",
+        "TCPA-23",
+        "TCPA-25",
+        "TCPA-26"
+      ],
+      "method": "Analytics"
+    },
+    {
+      "id": "TCPA-28",
+      "rule_periods": [
+        {
+          "version": "TCPA-28-method-v1",
+          "kind": "method",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Engagement procedure. Document applicable legal sources separately."
+        }
+      ],
+      "title": "Legal change and state overlays",
+      "area": "governance",
+      "automation": "manual",
+      "implementation": "procedure_only",
+      "executor": null,
+      "objective": "Maintain an engagement-specific obligation map as law and facts change.",
+      "applicability": "Audit periods, jurisdictions and relied-upon exemptions.",
+      "required_data": [
+        "legal_change_register",
+        "state_matrix",
+        "approved_pack_versions"
+      ],
+      "steps": [
+        "Compare each selected test with its rule periods. Document gaps and obtain the applicable historical requirements before concluding.",
+        "List each segment's jurisdiction. State law, the FTC TSR, FDCPA, Regulation F, and international rules have no overlay in this pack.",
+        "Record counsel's decision for each gap. Do not apply a federal screen as if it were the state rule.",
+        "Approve the replacement pack and its boundary tests before running changed requirements."
+      ],
+      "full_population_feasibility": "Human judgment",
+      "limitation": "State laws, FTC TSR, FDCPA/Regulation F, and international rules need separate packs; they are not implemented here.",
+      "source_ids": [
+        "USC",
+        "NOVEMBER_2026",
+        "WAIVER",
+        "VACATUR"
+      ],
+      "provision": "47 USC 227; applicable federal orders and separate state law assessment",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Manual"
+    },
+    {
+      "id": "TCPA-29",
+      "rule_periods": [
+        {
+          "version": "TCPA-29-method-v1",
+          "kind": "method",
+          "from": "0001-01-01",
+          "through": "9999-12-31",
+          "basis": "Engagement procedure. Document applicable legal sources separately."
+        }
+      ],
+      "title": "Finding validation and audit reporting",
+      "area": "reporting",
+      "automation": "manual",
+      "implementation": "procedure_only",
+      "executor": null,
+      "objective": "Turn analytical exceptions into supported audit findings and actions.",
+      "applicability": "All exception, missing-evidence and manual-review workpapers.",
+      "required_data": [
+        "analytical_results",
+        "management_responses",
+        "review_signoffs",
+        "action_plans"
+      ],
+      "steps": [
+        "Tie every potential exception and review-required result to a reviewer decision. A missing decision keeps the export in draft.",
+        "Reconcile finding counts to the result population. Exception counts are not damages and are not a legal-violation rate.",
+        "Record impact, root cause, owner, and target date only after the facts and applicability are validated.",
+        "Obtain independent review and a management response, then schedule remediation testing."
+      ],
+      "full_population_feasibility": "Human judgment",
+      "limitation": "Automated results are evidence leads; the audit opinion remains a reviewed professional conclusion.",
+      "source_ids": [
+        "USC"
+      ],
+      "provision": "Audit methodology; no standalone TCPA report format mandate claimed",
+      "evidence_to_retain": [
+        "Approved applicability decision",
+        "Source extract and reconciliation references",
+        "Procedure output and reviewer disposition"
+      ],
+      "method": "Manual"
+    }
+  ]
+}

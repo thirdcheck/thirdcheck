@@ -1,0 +1,48 @@
+# ThirdCheck
+
+**Augmenting the third line, from regulation to workpaper.**
+
+ThirdCheck is an open-source tool that guides internal auditors from a regulatory requirement, through testing and evidence, to a draft workpaper. It currently covers the US **Telephone Consumer Protection Act (TCPA)** for banks. More regulations are planned.
+
+> **Early version: use fictional data only.** ThirdCheck has no login and stores saved work unencrypted on your computer. Do not use it with customer data.
+
+## Try it
+
+You need Python 3.11 or later.
+
+```sh
+python -m pip install --pre "thirdcheck[app]"
+thirdcheck app
+```
+
+Your browser opens the workspace. Start an engagement, choose a test such as TCPA-13, and download the fictional practice file offered in Fieldwork.
+
+## What it does
+
+- Proposes 29 TCPA audit tests, each with its objective, citations, steps, required data and limits
+- Runs rule-based checks for 25 of them on CSV or Excel files you upload. Many still need your judgment
+- Lets you review each result, record your decision and download draft workpapers
+
+Fixed rules decide the checks, and the same data gives the same results. **You decide what applies and what to conclude.**
+
+## Command line
+
+```sh
+thirdcheck catalog --implemented
+thirdcheck show TCPA-13
+thirdcheck sample --output sample.json
+thirdcheck run --input sample.json --output audit-output
+```
+
+## Limits
+
+- The tests are proposals, not a complete list of TCPA requirements. They have not had a formal legal review.
+- A check that finds no exception does not show compliance with the law.
+- ThirdCheck does not give legal advice, certify compliance or have any regulator's endorsement.
+- State rules and other federal rules need their own assessment.
+
+## Where your work is saved
+
+`thirdcheck app` prints the folder when it starts. To choose another, set `THIRDCHECK_DATA_DIR`. Removing the package does not delete saved work.
+
+MIT licensed.

@@ -1,0 +1,9 @@
+id,communication_id,line_token,ring_started_at,disconnected_at,answered,evidence_ref
+D-SHORT,,LINE-SHORT,2026-10-15T10:00:00.000Z,2026-10-15T10:00:14.999Z,false,dial://short
+D-EXACT,,LINE-EXACT,2026-10-15T11:00:00.000Z,2026-10-15T11:00:15.000Z,false,dial://exact
+D-OVER-A,,LINE-A,2026-10-15T12:00:00Z,2026-10-15T12:00:20Z,false,dial://a
+D-OVER-B,,LINE-B,2026-10-15T12:00:10Z,2026-10-15T12:00:30Z,false,dial://b
+D-ADJ-A,,LINE-C,2026-10-15T13:00:00Z,2026-10-15T13:00:20Z,false,dial://c
+D-ADJ-B,,LINE-D,2026-10-15T13:00:20Z,2026-10-15T13:00:40Z,false,dial://d
+D-MISS,,LINE-MISS,2026-10-15T14:00:00Z,,false,dial://miss
+D-ANS,,LINE-ANS,2026-10-15T15:00:00Z,2026-10-15T15:00:01Z,true,dial://ans

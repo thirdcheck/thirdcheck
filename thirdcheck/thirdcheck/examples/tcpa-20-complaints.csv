@@ -1,0 +1,2 @@
+id,caller_id,recipient_id,received_at,category,communication_id,evidence_ref
+CMP-1,BANK-A,CUST-PARTY,2026-10-20T00:00:00Z,wrong_party,C-PARTY,cmp://1

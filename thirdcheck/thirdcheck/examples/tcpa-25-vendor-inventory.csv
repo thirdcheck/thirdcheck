@@ -1,0 +1,11 @@
+id,vendor_id,in_scope,contract_ref,evidence_ref
+INV-25-01,VEND-NCB-DIAL,true,contract://VEND-NCB-DIAL,vendor://VEND-NCB-DIAL
+INV-25-02,VEND-NCB-SMS,true,contract://VEND-NCB-SMS,vendor://VEND-NCB-SMS
+INV-25-03,VEND-NCB-CARD,true,contract://VEND-NCB-CARD,vendor://VEND-NCB-CARD
+INV-25-04,VEND-NCB-MORT,true,contract://VEND-NCB-MORT,vendor://VEND-NCB-MORT
+INV-25-LATE,VEND-NCB-LATE,true,contract://VEND-NCB-LATE,vendor://VEND-NCB-LATE
+INV-25-QUIET,VEND-NCB-QUIET,true,contract://VEND-NCB-QUIET,vendor://VEND-NCB-QUIET
+INV-25-OUT,VEND-NCB-OUT,false,contract://VEND-NCB-OUT,vendor://VEND-NCB-OUT
+INV-25-DUP-A,VEND-NCB-DUP,true,contract://VEND-NCB-DUP,vendor://VEND-NCB-DUP-A
+INV-25-DUP-B,VEND-NCB-DUP,true,contract://VEND-NCB-DUP,vendor://VEND-NCB-DUP-B
+INV-25-MISS,VEND-NCB-MISS,,contract://VEND-NCB-MISS,vendor://VEND-NCB-MISS

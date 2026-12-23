@@ -1,0 +1,539 @@
+{
+  "schema_version": "1.1",
+  "communications": [
+    {
+      "id": "C001",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-1",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-15T18:00:00Z",
+      "evidence_ref": "synthetic://dialer/C001",
+      "recipient_timezone": "America/New_York",
+      "timezone_evidence_ref": "synthetic://location/1",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    },
+    {
+      "id": "C002",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-2",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-16T01:30:00Z",
+      "evidence_ref": "synthetic://dialer/C002",
+      "recipient_timezone": "America/New_York",
+      "timezone_evidence_ref": "synthetic://location/2",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    },
+    {
+      "id": "C003",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-3",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-15T18:00:00Z",
+      "evidence_ref": "synthetic://dialer/C003",
+      "recipient_timezone": "America/New_York",
+      "timezone_evidence_ref": "synthetic://location/3",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    },
+    {
+      "id": "C004",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-4",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-15T18:00:00Z",
+      "evidence_ref": "synthetic://dialer/C004",
+      "recipient_timezone": "America/New_York",
+      "timezone_evidence_ref": "synthetic://location/4",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    },
+    {
+      "id": "C005",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-5",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-15T18:00:00Z",
+      "evidence_ref": "synthetic://dialer/C005",
+      "recipient_timezone": "America/New_York",
+      "timezone_evidence_ref": "synthetic://location/5",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    },
+    {
+      "id": "C006",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-6",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-15T18:00:00Z",
+      "evidence_ref": "synthetic://dialer/C006",
+      "recipient_timezone": "America/New_York",
+      "timezone_evidence_ref": "synthetic://location/6",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    },
+    {
+      "id": "C007",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-7",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-15T18:00:00Z",
+      "evidence_ref": "synthetic://dialer/C007",
+      "timezone_evidence_ref": "synthetic://location/7",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    },
+    {
+      "id": "C008",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-8",
+      "channel": "voice",
+      "purpose": "marketing",
+      "occurred_at": "2026-10-15T18:00:00Z",
+      "evidence_ref": "synthetic://dialer/C008",
+      "recipient_timezone": "America/New_York",
+      "timezone_evidence_ref": "synthetic://location/8",
+      "required_consent": "written",
+      "applicability": {
+        "TCPA-04": {
+          "decision": "unknown"
+        },
+        "TCPA-09": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-10": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-11": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        },
+        "TCPA-13": {
+          "decision": "yes",
+          "evidence_ref": "synthetic://scope/approved-v1"
+        }
+      },
+      "source_system": "DIALER-1"
+    }
+  ],
+  "consents": [
+    {
+      "id": "CONSENT-1",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-1",
+      "channels": [
+        "voice"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-09-01T12:00:00Z",
+      "valid_to": null,
+      "level": "written",
+      "review_status": "approved",
+      "evidence_ref": "synthetic://consent/1"
+    },
+    {
+      "id": "CONSENT-2",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-2",
+      "channels": [
+        "voice"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-09-01T12:00:00Z",
+      "valid_to": null,
+      "level": "written",
+      "review_status": "approved",
+      "evidence_ref": "synthetic://consent/2"
+    },
+    {
+      "id": "CONSENT-4",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-4",
+      "channels": [
+        "voice"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-09-01T12:00:00Z",
+      "valid_to": null,
+      "level": "written",
+      "review_status": "approved",
+      "evidence_ref": "synthetic://consent/4"
+    },
+    {
+      "id": "CONSENT-5",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-5",
+      "channels": [
+        "voice"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-09-01T12:00:00Z",
+      "valid_to": null,
+      "level": "written",
+      "review_status": "approved",
+      "evidence_ref": "synthetic://consent/5"
+    },
+    {
+      "id": "CONSENT-6",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-6",
+      "channels": [
+        "voice"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-09-01T12:00:00Z",
+      "valid_to": null,
+      "level": "written",
+      "review_status": "approved",
+      "evidence_ref": "synthetic://consent/6"
+    },
+    {
+      "id": "CONSENT-7",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-7",
+      "channels": [
+        "voice"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-09-01T12:00:00Z",
+      "valid_to": null,
+      "level": "written",
+      "review_status": "approved",
+      "evidence_ref": "synthetic://consent/7"
+    },
+    {
+      "id": "CONSENT-8",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-8",
+      "channels": [
+        "voice"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-09-01T12:00:00Z",
+      "valid_to": null,
+      "level": "written",
+      "review_status": "approved",
+      "evidence_ref": "synthetic://consent/8"
+    }
+  ],
+  "suppressions": [
+    {
+      "id": "SUP-4",
+      "caller_id": "BANK-A",
+      "recipient_id": "CUSTOMER-4",
+      "channels": [
+        "voice",
+        "sms"
+      ],
+      "purposes": [
+        "marketing"
+      ],
+      "valid_from": "2026-10-10T12:00:00Z",
+      "valid_to": null,
+      "evidence_ref": "synthetic://suppression/4"
+    }
+  ],
+  "dnc_checks": [
+    {
+      "id": "DNC-1",
+      "contact_id": "C001",
+      "snapshot_at": "2026-10-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": false,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/1"
+    },
+    {
+      "id": "DNC-2",
+      "contact_id": "C002",
+      "snapshot_at": "2026-10-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": false,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/2"
+    },
+    {
+      "id": "DNC-3",
+      "contact_id": "C003",
+      "snapshot_at": "2026-10-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": false,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/3"
+    },
+    {
+      "id": "DNC-4",
+      "contact_id": "C004",
+      "snapshot_at": "2026-10-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": false,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/4"
+    },
+    {
+      "id": "DNC-5",
+      "contact_id": "C005",
+      "snapshot_at": "2026-10-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": true,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/5"
+    },
+    {
+      "id": "DNC-6",
+      "contact_id": "C006",
+      "snapshot_at": "2026-09-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": false,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/6"
+    },
+    {
+      "id": "DNC-7",
+      "contact_id": "C007",
+      "snapshot_at": "2026-10-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": false,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/7"
+    },
+    {
+      "id": "DNC-8",
+      "contact_id": "C008",
+      "snapshot_at": "2026-10-01T00:00:00Z",
+      "checked_at": "2026-10-15T12:00:00Z",
+      "is_listed": false,
+      "exception_status": "none",
+      "evidence_ref": "synthetic://dnc/8"
+    }
+  ],
+  "completeness": {
+    "consents": {
+      "complete": true,
+      "evidence_ref": "synthetic://reconciliation/consents"
+    },
+    "suppressions": {
+      "complete": true,
+      "evidence_ref": "synthetic://reconciliation/suppressions"
+    },
+    "dnc_checks": {
+      "complete": true,
+      "evidence_ref": "synthetic://reconciliation/dnc_checks"
+    },
+    "control_totals": {
+      "complete": true,
+      "evidence_ref": "synthetic://reconciliation/control_totals"
+    }
+  },
+  "reconciliation": {
+    "expected_contacts": 8,
+    "evidence_ref": "synthetic://control-total/8"
+  },
+  "control_totals": [
+    {
+      "id": "CTRL-1",
+      "source_system": "DIALER-1",
+      "caller_id": "BANK-A",
+      "day": "2026-10-15",
+      "channel": "voice",
+      "expected_count": 7,
+      "evidence_ref": "synthetic://control/dialer1-2026-10-15"
+    },
+    {
+      "id": "CTRL-2",
+      "source_system": "DIALER-1",
+      "caller_id": "BANK-A",
+      "day": "2026-10-16",
+      "channel": "voice",
+      "expected_count": 2,
+      "evidence_ref": "synthetic://control/dialer1-2026-10-16"
+    },
+    {
+      "id": "CTRL-3",
+      "source_system": "VENDOR-SMS",
+      "caller_id": "BANK-A",
+      "day": "2026-10-15",
+      "channel": "sms",
+      "expected_count": 3,
+      "evidence_ref": "synthetic://control/vendorsms-2026-10-15"
+    }
+  ]
+}

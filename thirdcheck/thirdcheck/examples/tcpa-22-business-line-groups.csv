@@ -1,0 +1,5 @@
+id,group_id,line_token,evidence_ref
+G1,BIZ-OVER,LINE-A,grp://a
+G2,BIZ-OVER,LINE-B,grp://b
+G3,BIZ-ADJ,LINE-C,grp://c
+G4,BIZ-ADJ,LINE-D,grp://d

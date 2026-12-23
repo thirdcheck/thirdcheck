@@ -1,14 +1,13 @@
 ## Summary
 
-<!-- What changed and why. Link the plan.md phase this belongs to. -->
+<!-- What changed and why. -->
 
 ## Testing
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`
-- [ ] `uv run mypy`
-- [ ] `uv run pytest`
+- [ ] `thirdcheck`: `ruff check .` and `python -m unittest discover -s tests`
+- [ ] `audit-llm`, if changed: `uv run ruff check .` and `uv run pytest`
 
 ## Checklist
 
 - [ ] No real customer data, workpapers, or tokens committed
-- [ ] plan.md or README updated if behavior changed
+- [ ] README updated if behavior changed

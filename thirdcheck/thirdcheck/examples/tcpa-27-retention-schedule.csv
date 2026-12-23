@@ -1,0 +1,5 @@
+record_type,min_retention_days,source_ref
+consent,365,schedule://consent
+recording,365,schedule://recording
+suppression,365,schedule://suppression
+complaint,365,schedule://complaint

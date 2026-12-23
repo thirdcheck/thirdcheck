@@ -1,0 +1,4 @@
+id,consent_id,seller_id,captured_at,artifact_ref
+CH-OK,OK,BANK-A,2026-02-02T00:00:00Z,artifact://ok
+CH-LATE,LATE,BANK-A,2026-02-01T00:00:01Z,artifact://late
+CH-COUNT,COUNT,BANK-A,2026-02-01T00:00:00Z,artifact://count

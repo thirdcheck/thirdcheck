@@ -1,0 +1,4 @@
+id,exemption_code,caller_id,count_unit,max_count,period_days,requires_opt_out_mechanism,source_id,approval_ref,evidence_ref
+EX-HEALTH,healthcare,BANK-A,recipient_id,2,7,false,CFR,approve://health,reg://health
+EX-SCHOOL,school,BANK-A,account_token,5,30,true,CFR,approve://school,reg://school
+EX-DRAFT,draft,BANK-A,recipient_id,5,30,false,CFR,,reg://draft

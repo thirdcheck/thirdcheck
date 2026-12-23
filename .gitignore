@@ -12,7 +12,11 @@ dist/
 .envrc
 
 # Streamlit secrets never go in git
-.streamlit/secrets.toml
+**/.streamlit/secrets.toml
+
+# Saved engagements, evidence and audit output, in any folder
+audit-data/
+audit-output/
 
 # Local run state: uploaded files, SQLite metadata
 /.workpaper/
