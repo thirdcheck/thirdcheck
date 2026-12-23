@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from importlib.resources import files
 from pathlib import Path
 
+from . import __version__
 from .catalog import list_tests, load_catalog
 from .engine import run_audit
 
@@ -144,6 +146,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     reproduce.add_argument("--input", type=Path, required=True)
     reproduce.add_argument("--report", type=Path, required=True)
+    app = sub.add_parser("app", help="Open the auditor workspace in your browser")
+    app.add_argument("--port", type=int, default=8501)
+    app.add_argument(
+        "--no-browser", action="store_true", help="Do not open a browser window"
+    )
+    sample = sub.add_parser("sample", help="Save the fictional sample audit to a file")
+    sample.add_argument("--output", type=Path, default=Path("tcpa-bank.json"))
+    parser.add_argument(
+        "--version", action="version", version=f"thirdcheck {__version__}"
+    )
     args = parser.parse_args(argv)
     try:
         if args.command == "catalog":
@@ -155,6 +167,16 @@ def main(argv: list[str] | None = None) -> int:
                     print(
                         f"{test['id']}  {test['automation']:13}  {test['implementation']:14}  {test['title']}"
                     )
+        elif args.command == "app":
+            from .launcher import launch
+
+            return launch(args.port, browser=not args.no_browser)
+        elif args.command == "sample":
+            if args.output.exists():
+                raise ValueError(f"{args.output} already exists; choose another --output")
+            source = files("thirdcheck").joinpath("examples/tcpa-bank.json")
+            args.output.write_bytes(source.read_bytes())
+            print(f"Saved the fictional sample audit to {args.output}")
         elif args.command == "show":
             matches = [
                 test

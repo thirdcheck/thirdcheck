@@ -10,7 +10,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import (
+from thirdcheck.app.procedure_runner import (
     PROCEDURE_SPECS,
     prepare_procedure_rows,
     run_procedure_batch,
@@ -19,7 +19,7 @@ from procedure_runner import (
 from thirdcheck.workspace import read_table
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = str(ROOT / "streamlit_app.py")
+APP = str(ROOT / "thirdcheck/app/streamlit_app.py")
 
 
 class Tcpa09PracticeTests(unittest.TestCase):
@@ -93,9 +93,9 @@ class Tcpa09PracticeTests(unittest.TestCase):
         self.assertEqual(by_id["NCB-09-0029"]["status"], "NO_EXCEPTION")
         self.assertEqual(by_id["NCB-09-0097"]["status"], "NO_EXCEPTION")
 
-        with (ROOT / "examples" / "tcpa-09-communications.csv").open(newline="", encoding="utf-8") as handle:
+        with (ROOT / "thirdcheck/examples" / "tcpa-09-communications.csv").open(newline="", encoding="utf-8") as handle:
             self.assertEqual(sum(1 for _ in csv.DictReader(handle)), 1200)
-        with (ROOT / "examples" / "tcpa-09-suppressions.csv").open(newline="", encoding="utf-8") as handle:
+        with (ROOT / "thirdcheck/examples" / "tcpa-09-suppressions.csv").open(newline="", encoding="utf-8") as handle:
             self.assertEqual(sum(1 for _ in csv.DictReader(handle)), 360)
 
     def test_review_filters_attention_and_inspects_exclusions(self):

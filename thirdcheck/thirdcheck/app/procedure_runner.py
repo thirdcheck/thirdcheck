@@ -9,7 +9,7 @@ from pathlib import Path
 from thirdcheck import run_audit
 from thirdcheck.workspace import bundle_from_tables, csv_bytes
 
-EXAMPLES_DIR = Path(__file__).resolve().parent / "examples"
+EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 
 STATUS_TITLES = {
     "NO_EXCEPTION": "No exception detected",

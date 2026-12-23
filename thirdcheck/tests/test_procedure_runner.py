@@ -1,7 +1,8 @@
 import unittest
 from pathlib import Path
 
-from procedure_runner import (
+from tests.ui_support import click, execute, isolate, start
+from thirdcheck.app.procedure_runner import (
     AUDITOR_METHOD_VALUES,
     PROCEDURE_GUIDANCE,
     PROCEDURE_SPECS,
@@ -14,7 +15,6 @@ from procedure_runner import (
     sample_csv_downloads,
     subject_of,
 )
-from tests.ui_support import click, execute, isolate, start
 from thirdcheck.workspace import read_table
 
 try:

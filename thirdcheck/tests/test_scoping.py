@@ -7,8 +7,8 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import run_procedure_batch
-from scoping import (
+from thirdcheck.app.procedure_runner import run_procedure_batch
+from thirdcheck.app.scoping import (
     default_scope_assessment,
     demo_scope_answers,
     recommend_tests,
@@ -16,7 +16,7 @@ from scoping import (
     validate_scope_answers,
 )
 
-APP = str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
+APP = str(Path(__file__).resolve().parents[1] / "thirdcheck/app/streamlit_app.py")
 
 
 class ScopingTests(unittest.TestCase):

@@ -9,9 +9,9 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-from testing_methods import BOTH, CONTROL, available
 from thirdcheck import load_catalog
-from workflow_state import engagement_zip
+from thirdcheck.app.testing_methods import BOTH, CONTROL, available
+from thirdcheck.app.workflow_state import engagement_zip
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "TCPA-13"
@@ -26,7 +26,7 @@ class TestingMethods(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def start(self, view="plan"):
-        app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=20)
+        app = AppTest.from_file(str(ROOT / "thirdcheck/app/streamlit_app.py"), default_timeout=20)
         app.session_state["engagement_saved"] = True
         app.session_state["planning_view"] = view
         app.session_state["selected_tests"] = [KEY]
@@ -63,7 +63,7 @@ class TestingMethods(unittest.TestCase):
         self.click(app, "Save procedure review")
         self.click(app, "Open reporting →")
         self.assertTrue(any("Analytics not performed" in w.value for w in app.warning))
-        fresh = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=15).run()
+        fresh = AppTest.from_file(str(ROOT / "thirdcheck/app/streamlit_app.py"), default_timeout=15).run()
         self.click(fresh, "Continue")
         detail = fresh.session_state["conclusions"][KEY]["coverage"]
         self.assertEqual(detail["skip_reason"], "No source extract")
@@ -84,7 +84,7 @@ class TestingMethods(unittest.TestCase):
         self.click(app, "Save evidence references")
         app.button(key="step_Review").click().run()
         self.assertFalse(any(b.label == "Save procedure review" for b in app.button))
-        path = ROOT / "examples/tcpa-13-communications.csv"
+        path = ROOT / "thirdcheck/examples/tcpa-13-communications.csv"
         app.session_state["procedure_uploads"][KEY] = {"primary":{"name":path.name,"bytes":path.read_bytes()}}
         self.click(app, "Open Execute Test →")
         app.button(key="proc_run_btn_TCPA-13").click().run()

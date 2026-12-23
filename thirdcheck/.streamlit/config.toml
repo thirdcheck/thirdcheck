@@ -13,3 +13,6 @@ maxUploadSize = 20
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"

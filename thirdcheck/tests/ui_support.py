@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from procedure_runner import sample_csv_downloads
+from thirdcheck.app.procedure_runner import sample_csv_downloads
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,7 +19,7 @@ def isolate(case):
 
 def start(*ids, view="plan"):
     from streamlit.testing.v1 import AppTest
-    app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=30)
+    app = AppTest.from_file(str(ROOT / "thirdcheck/app/streamlit_app.py"), default_timeout=30)
     app.session_state["engagement_saved"] = True
     app.session_state["selected_tests"] = list(ids)
     app.session_state["planning_view"] = view

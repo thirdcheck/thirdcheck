@@ -85,10 +85,10 @@ From `thirdcheck/`. Python 3.11+ is required.
 cd thirdcheck
 python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[app]'
-.venv/bin/python -m streamlit run streamlit_app.py
+.venv/bin/thirdcheck app
 ```
 
-Open http://127.0.0.1:8501. Sample tables for each implemented procedure are in `thirdcheck/examples/`. The engine alone:
+Your browser opens http://127.0.0.1:8501. Sample tables for each implemented procedure are in `thirdcheck/thirdcheck/examples/`. The engine alone:
 
 ```bash
 cd thirdcheck

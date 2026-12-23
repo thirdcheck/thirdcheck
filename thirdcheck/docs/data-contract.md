@@ -1,6 +1,6 @@
 # Evidence bundle contract — version 1.0
 
-The runtime accepts one JSON object. `examples/tcpa-bank.json` is the synthetic example. A bank adapter must preserve historical facts, source lineage and event-time scope; a current CRM snapshot is usually inadequate.
+The runtime accepts one JSON object. `thirdcheck/examples/tcpa-bank.json` is the synthetic example. A bank adapter must preserve historical facts, source lineage and event-time scope; a current CRM snapshot is usually inadequate.
 
 ## Tables and declarations
 

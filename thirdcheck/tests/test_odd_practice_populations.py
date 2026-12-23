@@ -10,7 +10,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import (
+from thirdcheck.app.procedure_runner import (
     PROCEDURE_SPECS,
     prepare_procedure_rows,
     run_procedure_batch,
@@ -19,8 +19,8 @@ from procedure_runner import (
 from thirdcheck.workspace import read_table
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = str(ROOT / "streamlit_app.py")
-EXAMPLES = ROOT / "examples"
+APP = str(ROOT / "thirdcheck/app/streamlit_app.py")
+EXAMPLES = ROOT / "thirdcheck/examples"
 
 ODD_ANALYTICAL = (
     "TCPA-03",

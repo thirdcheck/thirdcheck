@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thirdcheck"
-version = "0.1.0"
-description = "Evidence-first regulatory audit catalogs and population analytics"
-readme = "README.md"
+dynamic = ["version"]
+description = "Open-source audit testing for the third line, from regulation to workpaper. Starts with TCPA."
+readme = "PYPI.md"
 requires-python = ">=3.11"
 dependencies = ["snowflake-connector-python>=3.15,<5"]
 license = {text = "MIT"}
@@ -21,13 +21,16 @@ thirdcheck = "thirdcheck.cli:main"
 
 [project.optional-dependencies]
 app = ["streamlit>=1.66,<2", "pandas>=2.2,<3", "openpyxl>=3.1,<4"]
-slm = ["audit-llm"]
 
 [tool.setuptools.packages.find]
 include = ["thirdcheck*"]
+namespaces = false
+
+[tool.setuptools.dynamic]
+version = {attr = "thirdcheck.__version__"}
 
 [tool.setuptools.package-data]
-thirdcheck = ["packs/*.json"]
+thirdcheck = ["packs/*.json", "examples/*.csv", "examples/*.json", "app/assets/*"]
 
 # This standalone package keeps its own tooling scope.
 [tool.ruff]

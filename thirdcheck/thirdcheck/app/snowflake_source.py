@@ -202,7 +202,7 @@ def choose_snowflake_file(test_id, table):
 
 def evidence_input(test_id, slot, table, label, *, key):
     """Feed either source into the existing upload, mapping and review workflow."""
-    from upload_state import AttachedFile, upload_changed
+    from thirdcheck.app.upload_state import AttachedFile, upload_changed
 
     state = st.session_state
     saved = state.get("procedure_uploads", {}).get(test_id, {}).get(slot, {})

@@ -4,7 +4,11 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from engagement_store import EngagementStore, SaveConflict, data_directory
+from thirdcheck.app.engagement_store import (
+    EngagementStore,
+    SaveConflict,
+    data_directory,
+)
 
 
 class EngagementStoreTests(unittest.TestCase):
@@ -82,6 +86,8 @@ class EngagementStoreTests(unittest.TestCase):
 
     def test_data_directory_finds_work_saved_before_the_rename(self):
         root = Path(self.directory.name) / "repo" / "thirdcheck"
+        root.mkdir(parents=True)
+        (root / "pyproject.toml").touch()
         old = root.parent / "tcpa-audit" / "audit-data"
         self.assertEqual(data_directory(root, {}), root / "audit-data")
         EngagementStore(old)

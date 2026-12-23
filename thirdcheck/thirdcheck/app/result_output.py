@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import streamlit as st
 
-from guided_evidence import SOURCE_STYLES
-from snowflake_source import qualified_name, table_names
+from thirdcheck.app.guided_evidence import SOURCE_STYLES
+from thirdcheck.app.snowflake_source import qualified_name, table_names
 from thirdcheck.workspace import csv_bytes
 
 FIELDS = (

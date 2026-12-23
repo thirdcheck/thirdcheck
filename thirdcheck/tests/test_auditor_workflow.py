@@ -12,10 +12,19 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-from procedure_runner import PROCEDURE_SPECS, SINGLE_SAMPLES, run_procedure_single
 from tests.ui_support import attach, click, execute
 from thirdcheck import load_catalog
-from workflow_state import engagement_zip, evidence_roles, invalidate_test, state_label
+from thirdcheck.app.procedure_runner import (
+    PROCEDURE_SPECS,
+    SINGLE_SAMPLES,
+    run_procedure_single,
+)
+from thirdcheck.app.workflow_state import (
+    engagement_zip,
+    evidence_roles,
+    invalidate_test,
+    state_label,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,12 +38,12 @@ class WorkflowTests(unittest.TestCase):
         self.addCleanup(self.data_dir.cleanup)
 
     def fresh(self):
-        app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=15).run()
+        app = AppTest.from_file(str(ROOT / "thirdcheck/app/streamlit_app.py"), default_timeout=15).run()
         self.click(app, "＋ Start a new engagement")
         return app
 
     def start(self):
-        app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=15)
+        app = AppTest.from_file(str(ROOT / "thirdcheck/app/streamlit_app.py"), default_timeout=15)
         app.session_state["engagement_saved"] = True
         app.session_state["planning_view"] = "plan"
         app.session_state["selected_tests"] = ["TCPA-24", "TCPA-05", "TCPA-07", "TCPA-09", "TCPA-13"]
@@ -238,7 +247,7 @@ class WorkflowTests(unittest.TestCase):
         self.click(app, "Confirm & Create Audit Plan →")
         self.assertTrue(any(b.key == "open_TCPA-09" for b in app.button))
 
-    @patch("audit_period_view.today", return_value=date(2026, 12, 22))
+    @patch("thirdcheck.app.audit_period_view.today", return_value=date(2026, 12, 22))
     def test_full_year_planning_preserves_future_dates(self, _today):
         from datetime import date
         app = self.fresh()
@@ -268,9 +277,9 @@ class WorkflowTests(unittest.TestCase):
     def test_planning_separates_future_dates_and_real_gaps(self):
         from datetime import date
 
-        from audit_period_view import engagement_period
+        from thirdcheck.app.audit_period_view import engagement_period
         test = next(t for t in load_catalog()["tests"] if t["id"]=="TCPA-07")
-        with patch("audit_period_view.today", return_value=date(2026,12,22)):
+        with patch("thirdcheck.app.audit_period_view.today", return_value=date(2026,12,22)):
             span = {"start":date(2024,12,31), "end":date(2027,1,31)}
             info = engagement_period(test, span)
             self.assertEqual(info["unverified_periods"],["2024-12-31 to 2024-12-31"])
@@ -313,7 +322,7 @@ class WorkflowTests(unittest.TestCase):
         click(app, "proc_run_btn_TCPA-09")
         files = app.session_state["procedure_uploads"]["TCPA-09"]
         engagement_id = app.session_state["engagement_id"]
-        fresh = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=15).run()
+        fresh = AppTest.from_file(str(ROOT / "thirdcheck/app/streamlit_app.py"), default_timeout=15).run()
         self.assertEqual(fresh.title[0].value, "Pick up where you left off.")
         fresh.button(key=f"resume_{engagement_id}").click().run()
         self.assert_clean(fresh)

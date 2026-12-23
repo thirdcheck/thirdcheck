@@ -1,6 +1,6 @@
 # Using the auditor workspace
 
-Launch the app with `.venv/bin/python -m streamlit run streamlit_app.py` from the repository, then visit http://127.0.0.1:8501. Install the app extra first as described in the README. The app and the command-line tool require Python 3.11+.
+Launch the app with `.venv/bin/thirdcheck app` from the `thirdcheck/` folder. Your browser opens http://127.0.0.1:8501. Install the app extra first as described in the README. The app and the command-line tool require Python 3.11+.
 
 ## Walk through the sample
 

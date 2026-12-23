@@ -23,14 +23,14 @@ Use **Python 3.11+** for the interface (tested with Python 3.12 and Streamlit 1.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[app]'
-.venv/bin/python -m streamlit run streamlit_app.py
+.venv/bin/thirdcheck app
 ```
 
-Open http://127.0.0.1:8501. On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
+Your browser opens http://127.0.0.1:8501. On Windows, use `.venv\Scripts\` instead of `.venv/bin/`.
 
 **Start with fictional data.** In Audit Planning, create an engagement and include TCPA-13. In Fieldwork, download the practice CSV for that test, upload it through the audit data workflow and review the mapped fields before running the check.
 
-Saved engagements can retain files and review decisions on local disk. Use fictional data and keep the prototype local. It is not configured for shared bank deployment.
+A source checkout saves engagements in `audit-data/`. An installed copy uses your own application folder, which `thirdcheck app` prints when it starts. Saved engagements can retain files and review decisions on local disk. Use fictional data and keep the prototype local. It is not configured for shared bank deployment.
 
 ### If you used it before the rename
 
@@ -46,7 +46,7 @@ From the repository directory, no installation is necessary:
 python3 -m thirdcheck catalog
 python3 -m thirdcheck catalog --implemented
 python3 -m thirdcheck show TCPA-04
-python3 -m thirdcheck run --input examples/tcpa-bank.json --output audit-output
+python3 -m thirdcheck run --input thirdcheck/examples/tcpa-bank.json --output audit-output
 python3 -m unittest discover -s tests -v
 ```
 
@@ -84,7 +84,7 @@ from pathlib import Path
 from thirdcheck import list_tests, run_audit
 
 tests = list_tests("tcpa", implemented_only=True)
-bundle = json.loads(Path("examples/tcpa-bank.json").read_text())
+bundle = json.loads(Path("thirdcheck/examples/tcpa-bank.json").read_text())
 report = run_audit(bundle)
 print(report["unique_contacts_with_potential_exceptions"])
 ```

@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import slm_demo
-from procedure_runner import sample_csv_downloads
 from tests.ui_support import click, execute, isolate, start
+from thirdcheck.app import slm_demo
+from thirdcheck.app.procedure_runner import sample_csv_downloads
 
 try:
     from streamlit.testing.v1 import AppTest
@@ -201,7 +201,7 @@ class SlmHelperTests(unittest.TestCase):
 class SlmPageTests(unittest.TestCase):
     def setUp(self):
         isolate(self)
-        for target in ("model_review_view.slm_available", "model_review_view.verified_model"):
+        for target in ("thirdcheck.app.model_review_view.slm_available", "thirdcheck.app.model_review_view.verified_model"):
             mock = patch(target, return_value=True)
             mock.start()
             self.addCleanup(mock.stop)
@@ -252,7 +252,7 @@ class SlmPageTests(unittest.TestCase):
         def analyze(task, text, metadata):
             item = valid_result if text == "STOP" else invalid_result
             return {**item, "input_ref": metadata["input_ref"]}
-        with patch("slm_demo.run_evidence_analysis", side_effect=analyze) as infer:
+        with patch("thirdcheck.app.slm_demo.run_evidence_analysis", side_effect=analyze) as infer:
             click(app, "combined_suggest_TCPA-07")
             self.assertEqual(infer.call_count, 2)
         self.assertEqual(next(m.value for m in app.metric if m.label=="Unable to interpret"), "1")

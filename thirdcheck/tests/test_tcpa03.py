@@ -5,7 +5,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from procedure_runner import (
+from thirdcheck.app.procedure_runner import (
     PROCEDURE_SPECS,
     prepare_procedure_rows,
     run_procedure_batch,
@@ -65,7 +65,7 @@ class Tcpa03PracticeTests(unittest.TestCase):
         self.assertTrue(any("CAMP-UNKNOWN" in reason for reason in reasons))
         self.assertTrue(any("pending" in reason for reason in reasons))
 
-        with (ROOT / "examples" / "tcpa-03-communications.csv").open(newline="", encoding="utf-8") as handle:
+        with (ROOT / "thirdcheck/examples" / "tcpa-03-communications.csv").open(newline="", encoding="utf-8") as handle:
             self.assertEqual(sum(1 for _ in csv.DictReader(handle)), 1000)
 
 

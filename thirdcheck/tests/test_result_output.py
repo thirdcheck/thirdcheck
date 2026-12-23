@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from streamlit.testing.v1 import AppTest
 
-from result_output import (
+from thirdcheck.app.result_output import (
     ADDED_COLUMNS,
     FIELDS,
     INPUT_VALUES,
@@ -51,7 +51,7 @@ class ResultOutputTests(unittest.TestCase):
     def test_snowflake_suggests_an_unused_name_and_refreshes_after_writing(self):
         app_source = """
 import streamlit as st
-from result_output import _destination_name, _write_to_snowflake
+from thirdcheck.app.result_output import _destination_name, _write_to_snowflake
 
 test_id = st.session_state.test_id
 base = _destination_name(test_id)
@@ -69,9 +69,9 @@ _write_to_snowflake(test_id, {}, [{}], base, base + "_20261223_0830", "America/C
                     existing.append(name)
                     return "query-id"
 
-                with (patch("result_output.table_names", return_value=existing),
-                      patch("result_output._local_time") as local_time,
-                      patch("result_output.write_snowflake", side_effect=record_write)):
+                with (patch("thirdcheck.app.result_output.table_names", return_value=existing),
+                      patch("thirdcheck.app.result_output._local_time") as local_time,
+                      patch("thirdcheck.app.result_output.write_snowflake", side_effect=record_write)):
                     local_time.return_value = datetime.fromisoformat("2026-12-23T08:30:22-06:00")
                     app = AppTest.from_string(app_source)
                     app.session_state["test_id"] = test_id

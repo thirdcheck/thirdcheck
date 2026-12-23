@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
+from . import __version__
 from .catalog import load_catalog
 from .periods import bounds, result_version, rule_for, split_population
 from .tables import TABLES, VIRTUAL_COMPLETENESS
@@ -485,7 +486,7 @@ def run_audit(
         code_hash.update(path.read_bytes())
     return {
         "report_schema_version": "1.1",
-        "package_version": "0.1.0",
+        "package_version": __version__,
         "pack_version": pack["version"],
         "regulation": pack["regulation"],
         "selected_test_ids": [test["id"] for test in checks],
