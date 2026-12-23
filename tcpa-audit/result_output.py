@@ -65,7 +65,7 @@ def _destination_name(test_id):
 def write_snowflake(connection, database, schema, name, rows, *, overwrite=False):
     """Populate a temporary table first, then publish the complete results atomically."""
     target = qualified_name(database, schema, name)
-    temporary = qualified_name(database, schema, f"AUDITLENS_STAGE_{uuid4().hex.upper()}")
+    temporary = qualified_name(database, schema, f"THIRDCHECK_STAGE_{uuid4().hex.upper()}")
     columns = ", ".join(f"{field.upper()} VARCHAR" for field in FIELDS)
     placeholders = ", ".join(["%s"] * len(FIELDS))
     with connection.cursor() as cursor:
@@ -196,7 +196,7 @@ def show_output_columns(*, uppercase=False):
         st.markdown("**Values retained or derived from inputs**")
         st.caption("Included when available. Names match the export. Other input columns are omitted.")
         st.markdown(descriptions(INPUT_VALUES))
-        st.markdown("**Columns added by AuditLens**")
+        st.markdown("**Columns added by ThirdCheck**")
         st.markdown(descriptions(ADDED_COLUMNS))
 
 
@@ -211,7 +211,7 @@ def render_result_output(test_id, run):
     with st.expander("Write test results"):
         st.caption(f"{len(rows):,} results · Potential exception is Y when flagged, otherwise N. "
                    "The Outcome column shows missing evidence and items still needing review.")
-        st.caption("See Output columns for the values kept from your inputs and the columns AuditLens adds.")
+        st.caption("See Output columns for the values kept from your inputs and the columns ThirdCheck adds.")
         destination = st.radio("Destination", list(icons), horizontal=True, key=f"result_output_{test_id}",
                                format_func=lambda name: f"{icons[name]} {name}")
         show_output_columns(uppercase=destination == "Snowflake")

@@ -104,13 +104,13 @@ _write_to_snowflake(test_id, {}, [{}], base, base + "_20261223_0830", "America/C
         rows = result_rows("TCPA-13", {"report": {"results": [
             {"status": "POTENTIAL_EXCEPTION", "subject_id": "C-42", "reason": "Outside hours"}
         ]}})
-        write_snowflake(connection, "BANK", "AUDIT", "AUDITLENS_TCPA_13_RESULTS", rows, overwrite=True)
+        write_snowflake(connection, "BANK", "AUDIT", "THIRDCHECK_TCPA_13_RESULTS", rows, overwrite=True)
         commands = cursor.execute.call_args_list
         self.assertTrue(commands[0].args[0].startswith("CREATE TEMPORARY TABLE"))
         self.assertIn("C-42", commands[1].args[1])
         self.assertNotIn("C-42", commands[1].args[0])
         self.assertIn("CREATE OR REPLACE TABLE", commands[2].args[0])
-        self.assertEqual(commands[2].args[1][0], '"BANK"."AUDIT"."AUDITLENS_TCPA_13_RESULTS"')
+        self.assertEqual(commands[2].args[1][0], '"BANK"."AUDIT"."THIRDCHECK_TCPA_13_RESULTS"')
         self.assertTrue(commands[3].args[0].startswith("DROP TABLE"))
 
     def test_failed_staging_does_not_publish(self):
@@ -119,7 +119,7 @@ _write_to_snowflake(test_id, {}, [{}], base, base + "_20261223_0830", "America/C
         cursor.execute.side_effect = [None, RuntimeError("staging error"), None]
         rows = result_rows("TCPA-13", {"report": {"results": [{"status": "NO_EXCEPTION"}]}})
         with self.assertRaises(RuntimeError):
-            write_snowflake(connection, "BANK", "AUDIT", "AUDITLENS_TCPA_13_RESULTS", rows)
+            write_snowflake(connection, "BANK", "AUDIT", "THIRDCHECK_TCPA_13_RESULTS", rows)
         commands = [call.args[0] for call in cursor.execute.call_args_list]
         self.assertFalse(any(command.startswith("CREATE TABLE") for command in commands))
         self.assertTrue(commands[-1].startswith("DROP TABLE"))
