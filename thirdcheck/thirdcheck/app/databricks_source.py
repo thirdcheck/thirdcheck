@@ -6,10 +6,15 @@ import re
 
 import streamlit as st
 
+from thirdcheck.app.connector_addons import connector_installed, install_help
+
 MAX_ROWS = 100_000
 MAX_BYTES = 25 * 1024 * 1024
 ICON = ":material/table_view:"
 SESSION_KEY = "_databricks"
+INSTALL_HELP = install_help("Databricks", "databricks")
+# The driver keeps retrying for 15 minutes by default, even for a mistyped host.
+CONNECT_LIMIT_SECONDS = 120
 
 
 def quote(*parts):
@@ -130,6 +135,9 @@ def connect_sidebar():
             if not ready or current.get("editing"):
                 choose_context(current)
             return
+        if not connector_installed("databricks.sql"):
+            st.info(INSTALL_HELP)
+            return
         with st.form("databricks_login", clear_on_submit=True):
             host = st.text_input("Workspace host", placeholder="dbc-xxxx.cloud.databricks.com",
                                  help="Find this in your Databricks workspace URL.")
@@ -147,19 +155,19 @@ def connect_sidebar():
         connection = None
         try:
             from databricks import sql
-            # The driver sends usage telemetry unless told not to.
-            connection = sql.connect(server_hostname=host, http_path=http_path,
-                                     access_token=token.strip(), enable_telemetry=False)
+            with st.spinner("Connecting… A stopped warehouse can take a few minutes to start."):
+                # The driver sends usage telemetry unless told not to.
+                connection = sql.connect(server_hostname=host, http_path=http_path,
+                                         access_token=token.strip(), enable_telemetry=False,
+                                         _retry_stop_after_attempts_duration=CONNECT_LIMIT_SECONDS)
             st.session_state[SESSION_KEY] = dict(connection=connection, account=host)
             st.rerun()
         except ImportError:
-            st.error("The connector package is missing from the Python environment running this app. "
-                     "Install it there, then restart:")
-            st.code('python -m pip install "databricks-sql-connector>=3.3,<5"', language="bash")
+            st.error(INSTALL_HELP)
         except Exception:
             if connection:
                 connection.close()
-            st.error("Could not connect. Check the host, HTTP path, token and that the warehouse can start.")
+            st.error("Could not connect. Check the host, HTTP path and token. If the warehouse was stopped, it may still be starting. Wait a few minutes, then try again.")
 
 
 def choose_databricks_file(test_id, table):

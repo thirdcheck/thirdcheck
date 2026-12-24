@@ -16,7 +16,7 @@ Use **Python 3.11+** for the interface (tested with Python 3.12 and Streamlit 1.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -e '.[app]'            # or '.[app,snowflake]'
+.venv/bin/python -m pip install -e '.[app]'            # add ,snowflake or ,databricks to connect
 .venv/bin/thirdcheck app
 ```
 

@@ -18,9 +18,9 @@ You need **Python 3.11 or later**. Check with `python3 --version` first, or `py 
 | --- | --- | --- |
 | **1. CSV or Excel files** | None | `python -m pip install --pre "thirdcheck[app]"` |
 | **2. Snowflake** | Snowflake connector | `python -m pip install --pre "thirdcheck[app,snowflake]"` |
-| **3. Databricks** | Databricks connector | Coming soon. For now, export to CSV and use option 1 |
+| **3. Databricks** | Databricks connector | `python -m pip install --pre "thirdcheck[app,databricks]"` |
 
-Not sure? Choose option 1. You can add Snowflake later, and you can upload files with any option. Then start it:
+Not sure? Choose option 1. You can add a connection later, and you can upload files with any option. Then start it:
 
 ```sh
 thirdcheck app

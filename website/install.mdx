@@ -34,10 +34,10 @@ flowchart TD
     Q -->|3| DB["Databricks"]
     CSV --> A["No extra package<br/>thirdcheck[app]"]
     SF --> B["Adds the Snowflake connector<br/>thirdcheck[app,snowflake]"]
-    DB --> C["Coming soon<br/>For now, export to CSV and use option 1"]
+    DB --> C["Adds the Databricks connector<br/>thirdcheck[app,databricks]"]
 ```
 
-**Not sure? Choose CSV or Excel.** You can add Snowflake later, and you can upload files with any option.
+**Not sure? Choose CSV or Excel.** You can add a connection later, and you can upload files with any option.
 
 ## 3. Create a space for ThirdCheck
 
@@ -85,11 +85,17 @@ Run the commands for the option you chose:
     Then open **Data Connectors → Snowflake** in the left sidebar and sign in.
   </Tab>
   <Tab title="3. Databricks">
-    A direct connection is coming soon. For now, export your table to CSV, choose **1. CSV or Excel** and upload the file.
+    ```bash
+    python -m pip install --pre "thirdcheck[app,databricks]"
+    thirdcheck app
+    ```
+    Then open **Data Connectors → Databricks** in the left sidebar. You need your workspace host, the SQL warehouse HTTP path and an access token.
   </Tab>
 </Tabs>
 
 `--pre` is needed because this is an early version.
+
+**Need both Snowflake and Databricks?** Install `"thirdcheck[app,snowflake,databricks]"`.
 
 **Want AI suggestions too?** They are optional and work with any option. See [AI suggestions](/ai-suggestions).
 
@@ -103,7 +109,7 @@ Your browser opens ThirdCheck at `http://127.0.0.1:8501`. That address works onl
 | --- | --- |
 | `Port 8501 is already in use` | ThirdCheck may already be open in another window. Close it, or run `thirdcheck app --port 8502`. |
 | `The app needs extra components` | Install with `[app]` in the name, as shown above. |
-| `The Snowflake add-on is not installed` | Run the command for option 2 in [step 4](#4-install-and-start). |
+| `The Snowflake add-on is not installed`, or Databricks | Run the command for that option in [step 4](#4-install-and-start). |
 | `Failed building wheel for cryptography` | This can happen on Intel Macs with the Snowflake option. Run `python -m pip install --pre --only-binary cryptography "thirdcheck[app,snowflake]"`. |
 | `command not found: thirdcheck` | Run the `activate` command again, then retry. |
 | `No matching distribution found` | Your Python is probably older than 3.11. See [step 1](#1-check-your-python-version). Also check that you included `--pre`. |
@@ -115,4 +121,4 @@ python -m pip install --pre --upgrade "thirdcheck[app]"
 python -m pip uninstall thirdcheck
 ```
 
-To update with Snowflake, use `"thirdcheck[app,snowflake]"` in the first command. Neither command deletes your saved work. See [where it is stored](/data-and-privacy).
+If you use Snowflake or Databricks, include it in the first command, such as `"thirdcheck[app,snowflake]"`. Neither command deletes your saved work. See [where it is stored](/data-and-privacy).

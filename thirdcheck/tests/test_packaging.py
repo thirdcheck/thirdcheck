@@ -36,7 +36,7 @@ class PackagingTests(unittest.TestCase):
     def test_data_connections_are_optional(self):
         project = tomllib.loads((PROJECT / "pyproject.toml").read_text())["project"]
         self.assertEqual(project["dependencies"], [])
-        self.assertIn("snowflake", project["optional-dependencies"])
+        self.assertLessEqual({"snowflake", "databricks"}, set(project["optional-dependencies"]))
 
     def test_busy_port_is_explained(self):
         error = io.StringIO()
