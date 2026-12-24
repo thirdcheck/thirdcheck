@@ -116,18 +116,16 @@ class LocalModelTests(unittest.TestCase):
         fetch.assert_called_once_with(local_files_only=True)
 
     def test_setup_downloads_nothing_when_memory_is_too_small(self):
-        error = io.StringIO()
         with (patch.dict(os.environ), patch.object(runner, "memory_bytes", return_value=8 * 2**30),
               patch.object(runner, "install_runner") as download, patch.object(install, "_install_model") as model,
-              patch.object(install, "_trial") as trial, contextlib.redirect_stderr(error),
-              contextlib.redirect_stdout(io.StringIO())):
+              patch.object(install, "_trial") as trial, contextlib.redirect_stdout(io.StringIO())):
             os.environ.pop("THIRDCHECK_MODEL_URL", None)
             os.environ.pop("THIRDCHECK_LLAMA_SERVER", None)
-            self.assertEqual(main(["setup"]), 2)
-            self.assertIn("Nothing was downloaded", error.getvalue())
+            with self.assertRaisesRegex(ValueError, "not downloaded"):
+                install.setup()
             download.assert_not_called()
             model.assert_not_called()
-            self.assertEqual(main(["setup", "--anyway"]), 0)
+            self.assertTrue(install.setup(anyway=True))
             trial.assert_called_once()
 
     def trial(self, label):

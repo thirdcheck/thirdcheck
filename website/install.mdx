@@ -22,24 +22,7 @@ You need **Python 3.11 or later**. Many computers have an older version, so chec
 
 If it shows 3.10 or lower, install a newer version from [python.org](https://www.python.org/downloads/), then open a new terminal window. If you installed Python 3.12, use `python3.12` in place of `python3` below, or `py -3.12` in place of `py` on Windows.
 
-## 2. Choose your install
-
-**Where is the data you want to test?**
-
-```mermaid
-flowchart TD
-    Q{"Where is your data?"}
-    Q -->|1| CSV["CSV or Excel files"]
-    Q -->|2| SF["Snowflake"]
-    Q -->|3| DB["Databricks"]
-    CSV --> A["No extra package<br/>thirdcheck[app]"]
-    SF --> B["Adds the Snowflake connector<br/>thirdcheck[app,snowflake]"]
-    DB --> C["Adds the Databricks connector<br/>thirdcheck[app,databricks]"]
-```
-
-**Not sure? Choose CSV or Excel.** You can add a connection later, and you can upload files with any option.
-
-## 3. Create a space for ThirdCheck
+## 2. Create a space for ThirdCheck
 
 This keeps ThirdCheck separate from other Python tools.
 
@@ -66,59 +49,73 @@ This keeps ThirdCheck separate from other Python tools.
   </Tab>
 </Tabs>
 
-## 4. Install and start
+## 3. Install and set up
 
-Run the commands for the option you chose:
+```bash
+python -m pip install thirdcheck
+thirdcheck setup
+```
 
-<Tabs>
-  <Tab title="1. CSV or Excel">
-    ```bash
-    python -m pip install --pre "thirdcheck[app]"
-    thirdcheck app
-    ```
-  </Tab>
-  <Tab title="2. Snowflake">
-    ```bash
-    python -m pip install --pre "thirdcheck[app,snowflake]"
-    thirdcheck app
-    ```
-    Then open **Data Connectors → Snowflake** in the left sidebar and sign in.
-  </Tab>
-  <Tab title="3. Databricks">
-    ```bash
-    python -m pip install --pre "thirdcheck[app,databricks]"
-    thirdcheck app
-    ```
-    Then open **Data Connectors → Databricks** in the left sidebar. You need your workspace host, the SQL warehouse HTTP path and an access token. To export results, select **Databricks** under **Write test results**. The SQL warehouse must support temporary tables, and your account must have permission to create tables in the selected schema and to replace a table if you confirm an overwrite.
-  </Tab>
-</Tabs>
+Setup asks two questions and installs only what you choose:
 
-`--pre` is needed because this is an early version.
+```mermaid
+flowchart TD
+    Q1{"Where is your data?"}
+    Q1 -->|1| A["CSV or Excel<br/>Nothing extra"]
+    Q1 -->|2| B["Snowflake<br/>Adds its connector"]
+    Q1 -->|3| C["Databricks<br/>Adds its connector"]
+    Q1 -->|4| D["Both<br/>Adds both connectors"]
+    A --> Q2{"Set up AI suggestions?"}
+    B --> Q2
+    C --> Q2
+    D --> Q2
+    Q2 -->|Yes| E["Downloads the model, 4.3 GB"]
+    Q2 -->|No| F["Skips the download"]
+```
 
-**Need both Snowflake and Databricks?** Install `"thirdcheck[app,snowflake,databricks]"`.
+**Not sure? Press Enter for both questions.** You get CSV and Excel uploads, with AI. You can upload files whatever you choose, and you can run `thirdcheck setup` again to add a connection.
 
-**Want AI suggestions too?** They are optional and work with any option. See [AI suggestions](/ai-suggestions).
+[AI suggestions](/ai-suggestions) help with two of the tests and need about 16 GB of memory. Setup skips them on smaller computers. The rest of ThirdCheck works without them.
+
+## 4. Start
+
+```bash
+thirdcheck app
+```
 
 Your browser opens ThirdCheck at `http://127.0.0.1:8501`. That address works only on your own computer.
 
-**To stop,** press `Ctrl+C` in the terminal. **To start again,** run the `activate` command from step 3, then `thirdcheck app`.
+**To stop,** press `Ctrl+C` in the terminal. **To start again,** run the `activate` command from step 2, then `thirdcheck app`.
+
+**To use Snowflake or Databricks,** open **Data Connectors** in the left sidebar and sign in. Databricks asks for your workspace host, the SQL warehouse HTTP path and an access token.
+
+**To save results there,** choose Snowflake or Databricks under **Write test results**. Your account needs permission to create tables in the schema you choose, and to replace a table if you confirm an overwrite. For Databricks, the SQL warehouse must also support temporary tables.
+
+## Set up without questions
+
+IT teams can choose in the command instead:
+
+| Command | What it sets up |
+| --- | --- |
+| `thirdcheck setup --connect none --no-ai` | CSV and Excel only |
+| `thirdcheck setup --connect snowflake --no-ai` | Snowflake, without AI |
+| `thirdcheck setup --connect both --ai` | Everything |
 
 ## Common problems
 
 | What you see | What to do |
 | --- | --- |
 | `Port 8501 is already in use` | ThirdCheck may already be open in another window. Close it, or run `thirdcheck app --port 8502`. |
-| `The app needs extra components` | Install with `[app]` in the name, as shown above. |
-| `The Snowflake add-on is not installed`, or Databricks | Run the command for that option in [step 4](#4-install-and-start). |
-| `Failed building wheel for cryptography` | This can happen on Intel Macs with the Snowflake option. Run `python -m pip install --pre --only-binary cryptography "thirdcheck[app,snowflake]"`. |
+| `Part of ThirdCheck is missing` | Run `python -m pip install --upgrade thirdcheck`. |
+| `The Snowflake connection is not installed`, or Databricks | Run `thirdcheck setup` and choose it. |
 | `command not found: thirdcheck` | Run the `activate` command again, then retry. |
-| `No matching distribution found` | Your Python is probably older than 3.11. See [step 1](#1-check-your-python-version). Also check that you included `--pre`. |
+| `No matching distribution found` | Your Python is probably older than 3.11. See [step 1](#1-check-your-python-version). |
 
 ## Update or remove
 
 ```bash
-python -m pip install --pre --upgrade "thirdcheck[app]"
+python -m pip install --upgrade thirdcheck
 python -m pip uninstall thirdcheck
 ```
 
-If you use Snowflake or Databricks, include it in the first command, such as `"thirdcheck[app,snowflake]"`. Neither command deletes your saved work. See [where it is stored](/data-and-privacy).
+Updating keeps the connections and AI model you already added. Neither command deletes your saved work. See [where it is stored](/data-and-privacy).

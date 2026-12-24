@@ -10,19 +10,20 @@ ThirdCheck is an open-source tool that guides internal auditors from a regulator
 
 You need **Python 3.11 or later**. Check with `python3 --version` first, or `py --version` on Windows. With an older version, the install fails with "No matching distribution found".
 
-**Choose one install, based on where your data is:**
-
-| Where is your data? | Extra package | Install command |
-| --- | --- | --- |
-| **1. CSV or Excel files** | None | `python -m pip install --pre "thirdcheck[app]"` |
-| **2. Snowflake** | Snowflake connector | `python -m pip install --pre "thirdcheck[app,snowflake]"` |
-| **3. Databricks** | Databricks connector | `python -m pip install --pre "thirdcheck[app,databricks]"` |
-
-Not sure? Choose option 1. You can add a connection later, and you can upload files with any option. Then start it:
-
 ```sh
+python -m pip install thirdcheck
+thirdcheck setup
 thirdcheck app
 ```
+
+`thirdcheck setup` asks two questions and installs only what you choose:
+
+| Question | Choices |
+| --- | --- |
+| **Where is your data?** | 1. CSV or Excel (nothing extra)<br>2. Snowflake<br>3. Databricks<br>4. Snowflake and Databricks |
+| **Set up AI suggestions?** | Yes (a 4.3 GB download that runs on your computer) or no |
+
+Not sure? Press Enter for the defaults: CSV or Excel, with AI. You can run setup again at any time.
 
 Your browser opens the workspace. Follow [your first audit](https://individual-328190db.mintlify.site/first-audit), or start an engagement, choose a test such as TCPA-13, and download the fictional practice file offered in Fieldwork.
 
@@ -34,18 +35,9 @@ Your browser opens the workspace. Follow [your first audit](https://individual-3
 
 Fixed rules decide the checks, and the same data gives the same results. **You decide what applies and what to conclude.**
 
-## Optional AI suggestions
+## AI suggestions
 
-For two tests, a model on your own computer can suggest how to read each message. You accept or correct every suggestion. It needs about 16 GB of memory and 5 GB of disk space.
-
-```sh
-python -m pip install --pre "thirdcheck[app,ai]"
-thirdcheck setup
-```
-
-To use Snowflake or Databricks as well, add it to the list, such as `"thirdcheck[app,snowflake,ai]"`.
-
-`thirdcheck setup` picks the right version of [llama.cpp](https://github.com/ggml-org/llama.cpp) for your computer, downloads the model and tries it. It has not been tested on Windows yet.
+For two tests, a model on your own computer can suggest how to read each message. You accept or correct every suggestion. It needs about 16 GB of memory and 5 GB of disk space, and `thirdcheck setup` skips it on smaller computers. The rest of ThirdCheck works without it.
 
 The model can miss opt-out requests, so always check a sample of what it does not flag. [Read about its accuracy and limits](https://individual-328190db.mintlify.site/ai-suggestions).
 

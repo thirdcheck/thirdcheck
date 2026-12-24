@@ -6,7 +6,6 @@ import argparse
 import json
 import sys
 from importlib.resources import files
-from importlib.util import find_spec
 from pathlib import Path
 
 from . import __version__
@@ -153,13 +152,24 @@ def main(argv: list[str] | None = None) -> int:
         "--no-browser", action="store_true", help="Do not open a browser window"
     )
     setup = sub.add_parser(
-        "setup", help="Set up optional AI suggestions, which run on this computer"
+        "setup", help="Choose data connections and set up AI suggestions"
     )
     setup.add_argument(
         "--check", action="store_true", help="Show what is ready without downloading"
     )
     setup.add_argument(
-        "--anyway", action="store_true", help="Continue on a computer with little memory"
+        "--connect",
+        choices=["none", "snowflake", "databricks", "both"],
+        help="Data connection to add, instead of being asked",
+    )
+    setup.add_argument(
+        "--ai",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Set up AI suggestions or skip them, instead of being asked",
+    )
+    setup.add_argument(
+        "--anyway", action="store_true", help="Set up AI even with little memory"
     )
     sample = sub.add_parser("sample", help="Save the fictional sample audit to a file")
     sample.add_argument("--output", type=Path, default=Path("tcpa-bank.json"))
@@ -182,15 +192,18 @@ def main(argv: list[str] | None = None) -> int:
 
             return launch(args.port, browser=not args.no_browser)
         elif args.command == "setup":
-            if any(find_spec(name) is None for name in ("pydantic", "huggingface_hub", "requests")):
-                raise ValueError(
-                    "AI suggestions need extra components. Install them with: "
-                    'python -m pip install "thirdcheck[app,ai]"'
-                )
-            from .ai import install
+            from . import setup_guide
 
-            ready = install.status() if args.check else install.setup(args.anyway)
-            return 0 if ready else 1
+            try:
+                from .ai import install  # noqa: F401
+            except ModuleNotFoundError as exc:
+                raise ValueError(
+                    "Part of ThirdCheck is missing. Repair it with: "
+                    "python -m pip install --upgrade thirdcheck"
+                ) from exc
+            if args.check:
+                return 0 if setup_guide.check() else 1
+            return setup_guide.run(args.connect, args.ai, args.anyway)
         elif args.command == "sample":
             if args.output.exists():
                 raise ValueError(f"{args.output} already exists; choose another --output")

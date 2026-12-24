@@ -12,19 +12,20 @@ ThirdCheck is an open-source tool that guides internal auditors from a regulator
 
 You need **Python 3.11 or later**. Check with `python3 --version` first, or `py --version` on Windows. With an older version, the install fails with "No matching distribution found".
 
-**Choose one install, based on where your data is:**
-
-| Where is your data? | Extra package | Install command |
-| --- | --- | --- |
-| **1. CSV or Excel files** | None | `python -m pip install --pre "thirdcheck[app]"` |
-| **2. Snowflake** | Snowflake connector | `python -m pip install --pre "thirdcheck[app,snowflake]"` |
-| **3. Databricks** | Databricks connector | `python -m pip install --pre "thirdcheck[app,databricks]"` |
-
-Not sure? Choose option 1. You can add a connection later, and you can upload files with any option. Then start it:
-
 ```sh
+python -m pip install thirdcheck
+thirdcheck setup
 thirdcheck app
 ```
+
+`thirdcheck setup` asks two questions and installs only what you choose:
+
+| Question | Choices |
+| --- | --- |
+| **Where is your data?** | 1. CSV or Excel (nothing extra)<br>2. Snowflake<br>3. Databricks<br>4. Snowflake and Databricks |
+| **Set up AI suggestions?** | Yes (a 4.3 GB download that runs on your computer) or no |
+
+Not sure? Press Enter for the defaults: CSV or Excel, with AI. You can run setup again at any time.
 
 Your browser opens the workspace. Follow [your first audit](https://individual-328190db.mintlify.site/first-audit) with the fictional practice files, or read the [full documentation](https://individual-328190db.mintlify.site).
 
