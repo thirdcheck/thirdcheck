@@ -26,7 +26,7 @@ Your browser opens the workspace. Follow [your first audit](https://individual-3
 3. **Review.** See why each item was flagged and record your decision.
 4. **Report.** Download draft workpapers that show the work done and what is still open.
 
-Of the 29 proposed tests, 25 have automated checks and many still need judgment. The same data gives the same results. **The auditor decides what applies and what to conclude.**
+Of the 29 proposed tests, 25 have automated checks and many still need judgment. The same data gives the same results. An [optional AI model](https://individual-328190db.mintlify.site/ai-suggestions) on your own computer can suggest how to read messages for two of the tests. **The auditor decides what applies and what to conclude.**
 
 ## Limits
 

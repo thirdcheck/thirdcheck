@@ -1,0 +1,42 @@
+{
+  "$comment": "evidence_v1",
+  "additionalProperties": false,
+  "properties": {
+    "label": {
+      "enum": [
+        "MARKETING",
+        "ACCOUNT_SERVICING",
+        "FRAUD_SECURITY",
+        "INFORMATIONAL",
+        "MIXED",
+        "AMBIGUOUS",
+        "INSUFFICIENT_CONTEXT"
+      ],
+      "title": "Label",
+      "type": "string"
+    },
+    "evidence_span": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The promotional language, when present.",
+      "title": "Evidence Span"
+    },
+    "review_required": {
+      "title": "Review Required",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "label",
+    "review_required"
+  ],
+  "title": "PurposeOutput",
+  "type": "object"
+}

@@ -17,12 +17,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SlmHelperTests(unittest.TestCase):
-    def test_thirdcheck_has_no_audit_llm_dependency(self):
+    def test_engine_does_not_load_the_model_code(self):
         completed = subprocess.run(
             [
                 sys.executable,
                 "-c",
-                "import thirdcheck, sys; raise SystemExit(1 if 'audit_llm' in sys.modules else 0)",
+                "import thirdcheck, sys; raise SystemExit(1 if 'thirdcheck.ai' in sys.modules else 0)",
             ],
             cwd=ROOT,
             capture_output=True,
