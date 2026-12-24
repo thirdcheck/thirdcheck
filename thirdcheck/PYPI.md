@@ -8,13 +8,19 @@ ThirdCheck is an open-source tool that guides internal auditors from a regulator
 
 ## Try it
 
-You need **Python 3.11 or later**. Check with `python3 --version` first, or `py --version` on Windows. With an older version, the install fails with "No matching distribution found".
+**On a Mac or Linux,** run these one at a time in Terminal:
 
 ```sh
-python -m pip install thirdcheck
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.local/bin/env
+uv tool install --python 3.12 thirdcheck
 thirdcheck setup
 thirdcheck app
 ```
+
+The first line installs [uv](https://docs.astral.sh/uv/), a free tool that gets the right Python for ThirdCheck. Many Macs come with a version that is too old. For Windows, see the [install guide](https://individual-328190db.mintlify.site/install).
+
+**Already have Python 3.11 or later?** Use `python -m pip install thirdcheck` in place of the first three lines.
 
 `thirdcheck setup` asks two questions and installs only what you choose:
 
