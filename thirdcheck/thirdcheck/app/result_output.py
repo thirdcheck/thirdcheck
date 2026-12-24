@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import streamlit as st
 
+from thirdcheck.app.engagement_ui import rerun
 from thirdcheck.app.guided_evidence import SOURCE_STYLES
 from thirdcheck.app.snowflake_source import qualified_name, table_names
 from thirdcheck.workspace import csv_bytes
@@ -104,15 +105,35 @@ def _edit_table_name(suggested, key, *, uppercase=False):
     return value.upper() if uppercase else value
 
 
-def _write_to_snowflake(test_id, run, rows, base, version, zone):
-    current = st.session_state.get("_snowflake") or {}
+def _last_snowflake_export(run):
+    return next(
+        (item for item in reversed(run.get("result_exports", []))
+         if item.get("destination") == "Snowflake"),
+        None,
+    )
+
+
+def _write_to_snowflake(test_id, run, rows, base, zone):
+    state = st.session_state
+    run_at = run.get("run_at")
+    form_key = f"snowflake_export_again_{test_id}_{run_at}"
+    last_write = _last_snowflake_export(run)
+    if last_write and not state.get(form_key):
+        st.success("Results saved to Snowflake")
+        st.code(last_write["table"], language=None)
+        count = last_write["rows"]
+        st.caption(f"{count:,} {'row' if count == 1 else 'rows'} written")
+        st.button("Export again", key=f"{form_key}_open", type="tertiary",
+                  on_click=state.__setitem__, args=(form_key, True))
+        return
+
+    current = state.get("_snowflake") or {}
     if not all(current.get(key) for key in ("connection", "database", "schema", "warehouse")):
-        _edit_table_name(version, f"snowflake_unconnected_name_{test_id}_{run.get('run_at')}", uppercase=True)
         st.info("**Connect to Snowflake first.** In the left sidebar, open Data Connectors → Snowflake and choose a warehouse, database and schema.")
         return
     database, schema = current["database"], current["schema"]
-    run_at = run.get("run_at")
-    key = f"write_{test_id}_{current.get('account', '')}_{database}_{schema}_{run_at}"
+    export_number = len(run.get("result_exports", [])) + 1
+    key = f"write_{test_id}_{current.get('account', '')}_{database}_{schema}_{run_at}_{export_number}"
     try:
         existing = set(table_names(current["connection"], database, schema))
     except Exception:
@@ -125,7 +146,6 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
     )
     selection_key = f"{key}_version"
     suggestion_key = f"{key}_suggestion"
-    state = st.session_state
 
     def clear_suggestion():
         previous = state.pop(suggestion_key, None)
@@ -165,17 +185,11 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
     replace = name in existing
     target = qualified_name(database, schema, name)
     st.code(target, language=None)
-    exports = run.get("result_exports", [])
-    last_write = exports[-1] if exports else None
-    if (last_write and last_write.get("destination") == "Snowflake"
-            and last_write.get("table") == target
-            and last_write.get("account") == current.get("account")):
-        st.success(f"Wrote {last_write['rows']:,} results to {target}.")
-    elif replace:
+    if replace:
         st.warning("**This Snowflake table already exists.** Choose a different name to keep both tables, or confirm replacement below.")
     authorized = not replace or st.checkbox(
         "Replace the existing table with these results",
-        key=f"{key}_{name}_{len(exports)}_confirm",
+        key=f"{key}_{name}_confirm",
     )
     if st.button("Write results to Snowflake", key=f"{key}_write_{name}", type="primary", disabled=not authorized):
         try:
@@ -189,7 +203,8 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
                                                       "account": current.get("account"),
                                                       "rows": len(rows), "query_id": query_id,
                                                       "at": datetime.now(timezone.utc).isoformat()})
-        st.rerun()
+        state.pop(form_key, None)
+        rerun()
 
 
 def result_csv_bytes(test_id, run, zone=None):
@@ -223,9 +238,15 @@ def render_result_output(test_id, run):
         st.caption(f"{len(rows):,} results · Potential exception is Y when flagged, otherwise N. "
                    "The Outcome column shows missing evidence and items still needing review.")
         st.caption("See Output columns for the values kept from your inputs and the columns ThirdCheck adds.")
-        destination = st.radio("Destination", list(icons), horizontal=True, key=f"result_output_{test_id}",
+        destinations = list(icons)
+        initial = "Snowflake" if _last_snowflake_export(run) else "CSV"
+        destination = st.radio("Destination", destinations, index=destinations.index(initial),
+                               horizontal=True, key=f"result_output_{test_id}",
                                format_func=lambda name: f"{icons[name]} {name}")
         show_output_columns(uppercase=destination == "Snowflake")
+        if destination == "Snowflake":
+            _write_to_snowflake(test_id, run, rows, base, zone)
+            return
         key = f"output_minute_{test_id}"
         context = (run.get("run_at"), zone)
         saved = st.session_state.get(key)
@@ -238,8 +259,6 @@ def render_result_output(test_id, run):
             st.code(name, language=None)
             st.download_button("Download results CSV", result_csv_bytes(test_id, run, zone), name, "text/csv",
                                key=f"download_results_{test_id}", on_click="ignore")
-        elif destination == "Snowflake":
-            _write_to_snowflake(test_id, run, rows, base, f"{base}_{stamp}", zone)
         else:
             _edit_table_name(f"{base}_{stamp}", f"databricks_name_{test_id}_{run.get('run_at')}")
             st.caption("Databricks output will be available when its connector is added.")

@@ -48,15 +48,27 @@ class ResultOutputTests(unittest.TestCase):
         row = result_rows("TCPA-13", run, "America/Chicago")[0]
         self.assertEqual(row["run_at_local"], "2026-12-22T18:30:00-06:00")
 
-    def test_snowflake_keeps_the_displayed_target_until_asked_for_a_new_name(self):
+    def test_snowflake_shows_only_the_receipt_until_the_auditor_exports_again(self):
         app_source = """
 import streamlit as st
-from thirdcheck.app.result_output import _destination_name, _write_to_snowflake
+from thirdcheck.app.result_output import render_result_output
 
-test_id = st.session_state.test_id
-base = _destination_name(test_id)
-_write_to_snowflake(test_id, st.session_state.run, [{}], base, base + "_20261223_0830", "America/Chicago")
+render_result_output(st.session_state.test_id, st.session_state.run)
 """
+
+        def button(app, label):
+            return next(item for item in app.button if item.label == label)
+
+        def check_receipt(app, target):
+            self.assertFalse(app.exception)
+            self.assertFalse(app.text_input)
+            self.assertFalse(app.selectbox)
+            self.assertEqual([item.label for item in app.button], ["Export again"])
+            self.assertEqual(app.success[0].value, "Results saved to Snowflake")
+            self.assertEqual([item.proto.code_text for item in app.get("code")],
+                             [f'"BANK"."AUDIT"."{target}"'])
+            self.assertTrue(any(item.value == "1 row written" for item in app.caption))
+
         for test_id in ("TCPA-03", "TCPA-13"):
             with self.subTest(test_id=test_id):
                 prefix = test_id.replace("-", "_") + "_RESULTS_20261223_"
@@ -75,34 +87,35 @@ _write_to_snowflake(test_id, st.session_state.run, [{}], base, base + "_20261223
                     local_time.return_value = datetime.fromisoformat("2026-12-23T08:30:22-06:00")
                     app = AppTest.from_string(app_source)
                     app.session_state["test_id"] = test_id
-                    app.session_state["run"] = {"run_at": "2026-12-23T14:30:00+00:00"}
-                    app.session_state["_snowflake"] = {
+                    app.session_state["run"] = {
+                        "run_at": "2026-12-23T14:30:00+00:00",
+                        "report": {"results": [{"status": "NO_EXCEPTION"}]},
+                    }
+                    connection = {
                         "connection": object(), "database": "BANK",
                         "schema": "AUDIT", "warehouse": "COMPUTE",
                     }
+                    app.session_state["_snowflake"] = connection
                     app.run()
+                    app.radio(key=f"result_output_{test_id}").set_value("Snowflake").run()
                     self.assertEqual(app.text_input[0].value, prefix + "0832")
 
                     app.selectbox[0].set_value(original).run()
                     self.assertEqual(app.text_input[0].value, original)
-                    self.assertTrue(next(button for button in app.button if button.label == "Write results to Snowflake").disabled)
+                    self.assertTrue(button(app, "Write results to Snowflake").disabled)
 
                     app.selectbox[0].set_value(None).run()
                     target = prefix + "0832"
                     self.assertEqual(app.text_input[0].value, target)
 
                     local_time.return_value = datetime.fromisoformat("2026-12-23T08:33:01-06:00")
-                    next(button for button in app.button if button.label == "Write results to Snowflake").click().run()
-                    self.assertFalse(app.exception)
+                    button(app, "Write results to Snowflake").click().run()
                     self.assertEqual(write.call_args.args[3], target)
-                    self.assertIn(target, app.success[0].value)
-                    self.assertEqual(app.text_input[0].value, target)
+                    check_receipt(app, target)
                     app.run()
-                    self.assertIn(target, app.success[0].value)
-                    self.assertEqual(app.text_input[0].value, target)
-                    self.assertTrue(next(button for button in app.button if button.label == "Write results to Snowflake").disabled)
+                    check_receipt(app, target)
 
-                    next(button for button in app.button if button.label == "Suggest new table").click().run()
+                    button(app, "Export again").click().run()
                     self.assertEqual(app.text_input[0].value, prefix + "0833")
                     self.assertEqual(write.call_count, 1)
 
@@ -111,8 +124,24 @@ _write_to_snowflake(test_id, st.session_state.run, [{}], base, base + "_20261223
                     existing.append(prefix + "0833")
                     app.run()
                     self.assertEqual(app.text_input[0].value, prefix + "0833")
-                    self.assertTrue(next(button for button in app.button if button.label == "Write results to Snowflake").disabled)
+                    self.assertTrue(button(app, "Write results to Snowflake").disabled)
                     self.assertEqual(write.call_count, 1)
+
+                    reopened = AppTest.from_string(app_source)
+                    for state_key in ("test_id", "run"):
+                        reopened.session_state[state_key] = app.session_state[state_key]
+                    local_time.return_value = datetime.fromisoformat("2026-12-23T09:12:00-06:00")
+                    reopened.run()
+                    self.assertEqual(reopened.radio(key=f"result_output_{test_id}").value, "Snowflake")
+                    check_receipt(reopened, target)
+                    button(reopened, "Export again").click().run()
+                    self.assertTrue(any("Connect to Snowflake first" in item.value for item in reopened.info))
+                    reopened.session_state["_snowflake"] = connection
+                    reopened.run()
+                    self.assertEqual(reopened.text_input[0].value, prefix + "0912")
+                    button(reopened, "Write results to Snowflake").click().run()
+                    self.assertEqual(write.call_count, 2)
+                    check_receipt(reopened, prefix + "0912")
 
     def test_staged_rows_are_bound_before_replacing_destination(self):
         connection = MagicMock()
