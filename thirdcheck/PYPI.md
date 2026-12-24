@@ -15,7 +15,7 @@ python -m pip install --pre "thirdcheck[app]"
 thirdcheck app
 ```
 
-Your browser opens the workspace. Start an engagement, choose a test such as TCPA-13, and download the fictional practice file offered in Fieldwork.
+Your browser opens the workspace. Follow [your first audit](https://individual-328190db.mintlify.site/first-audit), or start an engagement, choose a test such as TCPA-13, and download the fictional practice file offered in Fieldwork.
 
 ## What it does
 
@@ -47,7 +47,7 @@ thirdcheck run --input sample.json --output audit-output
 
 ## Source and help
 
-The code is on [GitHub](https://github.com/thirdcheck/thirdcheck). Report problems or suggest improvements in [Issues](https://github.com/thirdcheck/thirdcheck/issues). Never include customer data.
+Read the [documentation](https://individual-328190db.mintlify.site). The code is on [GitHub](https://github.com/thirdcheck/thirdcheck). Report problems or suggest improvements in [Issues](https://github.com/thirdcheck/thirdcheck/issues). Never include customer data.
 
 ## Contributors
 

@@ -17,7 +17,7 @@ python -m pip install --pre "thirdcheck[app]"
 thirdcheck app
 ```
 
-Your browser opens the workspace. Follow [your first audit](website/first-audit.mdx) with the fictional practice files.
+Your browser opens the workspace. Follow [your first audit](https://individual-328190db.mintlify.site/first-audit) with the fictional practice files, or read the [full documentation](https://individual-328190db.mintlify.site).
 
 ## How it works
 
@@ -30,7 +30,7 @@ Of the 29 proposed tests, 25 have automated checks and many still need judgment.
 
 ## Limits
 
-The tests are proposals, not a complete list of TCPA requirements, and have not had a formal legal review. A check that finds no exception does not show compliance. ThirdCheck does not give legal advice, certify compliance or have any regulator's endorsement. [Read all the limits](website/limits.mdx).
+The tests are proposals, not a complete list of TCPA requirements, and have not had a formal legal review. A check that finds no exception does not show compliance. ThirdCheck does not give legal advice, certify compliance or have any regulator's endorsement. [Read all the limits](https://individual-328190db.mintlify.site/limits).
 
 ## In this repository
 

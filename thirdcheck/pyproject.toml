@@ -23,7 +23,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/thirdcheck/thirdcheck"
-Documentation = "https://github.com/thirdcheck/thirdcheck/tree/main/website"
+Documentation = "https://individual-328190db.mintlify.site"
 Issues = "https://github.com/thirdcheck/thirdcheck/issues"
 
 [project.scripts]
