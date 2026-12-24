@@ -25,7 +25,7 @@ class ConnectorAddOnTests(unittest.TestCase):
         for name in CONNECTORS:
             with self.subTest(name):
                 app = self.sidebar(name, installed=False)
-                self.assertIn(f"thirdcheck[app,{name}]", app.info[0].value)
+                self.assertIn(f"thirdcheck setup --connect {name}", app.info[0].value)
                 self.assertEqual(len(app.text_input), 0)
 
     def test_installed_add_on_offers_sign_in(self):

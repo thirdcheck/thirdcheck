@@ -3,7 +3,7 @@ title: "AI suggestions"
 description: "Let a model on your own computer read messages and suggest labels."
 ---
 
-AI suggestions are **optional**. They help with two tests that depend on what a message says:
+AI suggestions are included, but **you can skip them**. They help with two tests that depend on what a message says:
 
 - **TCPA-07:** did the customer ask the bank to stop contacting them?
 - **TCPA-03:** why did the bank send this message?
@@ -19,17 +19,12 @@ The model suggests a label and shows the words it relied on. **You accept or cor
 ## Set it up
 
 <Steps>
-  <Step title="Add AI to ThirdCheck">
-    ```bash
-    python -m pip install --pre --upgrade "thirdcheck[app,ai]"
-    ```
-    If you also use Snowflake or Databricks, include it, such as `"thirdcheck[app,snowflake,ai]"`.
-  </Step>
-  <Step title="Set up this computer">
+  <Step title="Run setup">
+    [Install ThirdCheck](/install), then run:
     ```bash
     thirdcheck setup
     ```
-    This checks your computer, installs the right program to run the model, downloads the model (4.3 GB), and tries it on two fictional messages. If it stops, run it again to continue.
+    Answer **yes** to AI suggestions, or press Enter. Setup checks your computer, installs the right program to run the model, downloads the model (4.3 GB), and tries it on two fictional messages. If it stops, run it again to continue.
   </Step>
   <Step title="Use it">
     Run `thirdcheck app`, then open **TCPA-07** or **TCPA-03** in Fieldwork. Upload your files and choose **Analyze messages**.
