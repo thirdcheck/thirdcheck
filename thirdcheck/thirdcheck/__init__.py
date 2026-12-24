@@ -1,6 +1,6 @@
 """Regulatory audit planning and deterministic evidence checks."""
 
-__version__ = "0.1.0a2"
+__version__ = "0.2.0a2"
 
 from .catalog import list_tests, load_catalog
 from .engine import run_audit

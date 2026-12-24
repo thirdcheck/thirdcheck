@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import time
 from pathlib import Path
 
@@ -39,6 +38,7 @@ from thirdcheck.app.slm_demo import (
     default_review_disposition,
     extraction_batches,
     highlighted_html,
+    new_messages_after,
     revocation_intake_csv,
     score_slm_batch,
     slm_available,
@@ -178,16 +178,18 @@ TWO_STEP_COPY = {
 
 @st.cache_resource(show_spinner=False)
 def verified_model():
-    from audit_llm.inference.local_model import find_llama_server, resolve_gguf_path
+    from thirdcheck.ai.local_model import find_llama_server, resolve_gguf_path
     find_llama_server()
     return resolve_gguf_path(local_files_only=True)
 
 
-def progress_text(done, total, elapsed, processed):
+def progress_text(done, total, elapsed, processed, to_analyze=None):
+    """Estimate time from the messages the model must read, not from repeats."""
     remaining = total - done
+    to_analyze = remaining if to_analyze is None else to_analyze
     estimate = ""
-    if processed >= 3 and remaining:
-        minutes = remaining * elapsed / processed / 60
+    if processed >= 3 and to_analyze:
+        minutes = to_analyze * elapsed / processed / 60
         estimate = f" · about {max(1, round(minutes))} min left"
     return f"{done:,} of {total:,} messages analyzed · {remaining:,} remaining{estimate}"
 
@@ -201,15 +203,20 @@ def render_slm_review(task_id, on_scored=None):
     ready = False
     if slm_available():
         try:
-            if not os.environ.get("AUDIT_LLM_BASE_URL"):
+            from thirdcheck.ai.local_model import server_url
+            if server_url():
+                st.warning(f"**Message text will be sent to {server_url()}.** Confirm that your organization approves this address.")
+            else:
                 verified_model()
             ready = True
+            st.caption("The AI only suggests labels, and it can miss indirect or hostile wording. "
+                       "Check a sample of the messages it does not flag, and accept or correct each suggestion.")
         except (OSError, ImportError, ValueError, RuntimeError) as exc:
-            st.warning("The local model is unavailable. Check the model file and runtime before analyzing messages.")
+            st.warning("**AI suggestions are not ready.** In Terminal, run `thirdcheck setup` to finish.")
             with st.expander("Setup details"):
                 st.text(str(exc))
     else:
-        st.warning("Local AI is unavailable. The local model is not included in this early version. You can classify messages yourself.")
+        st.info("**AI suggestions are optional and not set up.** To add them, run `python -m pip install --pre \"thirdcheck[app,ai]\"`, then `thirdcheck setup`.")
     signature = None
     st.subheader(copy["step1"])
     st.caption(copy["step1_help"])
@@ -460,6 +467,7 @@ def render_slm_review(task_id, on_scored=None):
                         failure = None
                         batch_start = len(suggestions)
                         started = time.monotonic()
+                        to_analyze = new_messages_after(evidence_rows)
                         if batch:
                             progress.progress(
                                 len(suggestions) / total if total else 0,
@@ -473,10 +481,12 @@ def render_slm_review(task_id, on_scored=None):
                                     task_id,
                                     batch,
                                     on_result=keep_result,
+                                    known=list(suggestions),
                                     on_progress=lambda done, _batch_total, offset=batch_start: progress.progress(
                                         (offset + done) / total,
                                         text=(
-                                            progress_text(offset + done, total, time.monotonic() - started, done)
+                                            progress_text(offset + done, total, time.monotonic() - started,
+                                                          to_analyze[offset] - to_analyze[offset + done], to_analyze[offset + done])
                                         ),
                                     ),
                                 )
