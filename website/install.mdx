@@ -89,7 +89,7 @@ Run the commands for the option you chose:
     python -m pip install --pre "thirdcheck[app,databricks]"
     thirdcheck app
     ```
-    Then open **Data Connectors → Databricks** in the left sidebar. You need your workspace host, the SQL warehouse HTTP path and an access token.
+    Then open **Data Connectors → Databricks** in the left sidebar. You need your workspace host, the SQL warehouse HTTP path and an access token. To export results, select **Databricks** under **Write test results**. The SQL warehouse must support temporary tables, and your account must have permission to create tables in the selected schema and to replace a table if you confirm an overwrite.
   </Tab>
 </Tabs>
 

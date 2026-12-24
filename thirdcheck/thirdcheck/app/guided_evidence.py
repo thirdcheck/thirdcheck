@@ -6,8 +6,9 @@ from pathlib import Path
 
 import streamlit as st
 
+from thirdcheck.app.databricks_source import ICON as DATABRICKS_ICON
 from thirdcheck.app.procedure_runner import sample_csv_downloads
-from thirdcheck.app.snowflake_source import ICON
+from thirdcheck.app.snowflake_source import ICON as SNOWFLAKE_ICON
 from thirdcheck.app.workflow_state import evidence_roles
 
 
@@ -59,8 +60,8 @@ def evidence_guide(test_id, spec):
 
 
 SOURCE_STYLES = {
-    "snowflake": (ICON, "Table obtained from Snowflake", "imported"),
-    "databricks": (":material/table_view:", "Table obtained from Databricks", "imported"),
+    "snowflake": (SNOWFLAKE_ICON, "Table obtained from Snowflake", "imported"),
+    "databricks": (DATABRICKS_ICON, "Table obtained from Databricks", "imported"),
     "csv": (":material/csv:", "CSV uploaded", "uploaded"),
     "xlsx": (":material/table_view:", "Excel workbook uploaded", "uploaded"),
 }

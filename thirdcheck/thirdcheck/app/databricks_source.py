@@ -3,6 +3,8 @@ import csv
 import hashlib
 import io
 import re
+from base64 import b64encode
+from pathlib import Path
 
 import streamlit as st
 
@@ -10,7 +12,9 @@ from thirdcheck.app.connector_addons import connector_installed, install_help
 
 MAX_ROWS = 100_000
 MAX_BYTES = 25 * 1024 * 1024
-ICON = ":material/table_view:"
+# Orange mark distributed in Databricks' official brand guidelines.
+ICON_PATH = Path(__file__).resolve().parent / "assets" / "databricks-icon.png"
+ICON = f"![](data:image/png;base64,{b64encode(ICON_PATH.read_bytes()).decode('ascii')})"
 SESSION_KEY = "_databricks"
 INSTALL_HELP = install_help("Databricks", "databricks")
 # The driver keeps retrying for 15 minutes by default, even for a mistyped host.
@@ -144,7 +148,7 @@ def connect_sidebar():
             http_path = st.text_input("SQL warehouse HTTP path", placeholder="/sql/1.0/warehouses/…",
                                       help="Open the SQL warehouse in Databricks → Connection details.")
             token = st.text_input("Access token", type="password",
-                                  help="A personal access token with read access. It stays in this session only.")
+                                  help="Use a personal access token. To save results, your account needs permission to create tables in the selected schema. The token stays in this session only.")
             submitted = st.form_submit_button("Connect")
         if not submitted:
             return

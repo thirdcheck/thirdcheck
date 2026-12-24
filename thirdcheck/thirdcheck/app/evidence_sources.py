@@ -4,24 +4,23 @@ from html import escape
 
 import streamlit as st
 
-from thirdcheck.app.databricks_source import ICON as DATABRICKS_ICON
 from thirdcheck.app.databricks_source import choose_databricks_file
-from thirdcheck.app.snowflake_source import ICON as SNOWFLAKE_ICON
+from thirdcheck.app.guided_evidence import SOURCE_STYLES
 from thirdcheck.app.snowflake_source import choose_snowflake_file
 from thirdcheck.app.upload_state import AttachedFile, upload_changed
 
 CONNECTOR_LABELS = {"snowflake": "Snowflake", "databricks": "Databricks"}
-CONNECTOR_ICONS = {"Snowflake": SNOWFLAKE_ICON, "Databricks": DATABRICKS_ICON}
+CONNECTOR_ICONS = {label: SOURCE_STYLES[key][0] for key, label in CONNECTOR_LABELS.items()}
 
 
 def choose_source(label, upload_label, saved_source, *, key, label_visibility="visible"):
     """Ask where evidence comes from. Returns a connector id, or None for an upload."""
     connectors = list(CONNECTOR_LABELS)
+    icons = {upload_label: SOURCE_STYLES["csv"][0], **CONNECTOR_ICONS}
     choice = st.radio(label, [upload_label, *CONNECTOR_LABELS.values()],
                       index=connectors.index(saved_source) + 1 if saved_source in connectors else 0,
                       horizontal=True, key=key, label_visibility=label_visibility,
-                      format_func=lambda value: f"{CONNECTOR_ICONS[value]} {value}"
-                      if value in CONNECTOR_ICONS else value)
+                      format_func=lambda value: f"{icons[value]} {value}")
     return next((name for name, title in CONNECTOR_LABELS.items() if title == choice), None)
 
 

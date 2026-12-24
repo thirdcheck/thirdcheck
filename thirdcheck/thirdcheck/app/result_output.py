@@ -7,6 +7,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import streamlit as st
 
+from thirdcheck.app.databricks_source import quote as databricks_qualified_name
+from thirdcheck.app.databricks_source import table_names as databricks_table_names
+from thirdcheck.app.engagement_ui import rerun
 from thirdcheck.app.guided_evidence import SOURCE_STYLES
 from thirdcheck.app.snowflake_source import qualified_name, table_names
 from thirdcheck.workspace import csv_bytes
@@ -62,6 +65,11 @@ def _destination_name(test_id):
     return re.sub(r"[^A-Z0-9_]", "_", test_id.upper()) + "_RESULTS"
 
 
+def _table_values(row):
+    return tuple(json.dumps(row[field], ensure_ascii=False)
+                 if isinstance(row[field], (dict, list)) else row[field] for field in FIELDS)
+
+
 def write_snowflake(connection, database, schema, name, rows, *, overwrite=False):
     """Populate a temporary table first, then publish the complete results atomically."""
     target = qualified_name(database, schema, name)
@@ -72,11 +80,7 @@ def write_snowflake(connection, database, schema, name, rows, *, overwrite=False
         cursor.execute(f"CREATE TEMPORARY TABLE IDENTIFIER(%s) ({columns})", (temporary,))
         try:
             for first in range(0, len(rows), 500):
-                values = [
-                    tuple(json.dumps(row[field], ensure_ascii=False)
-                          if isinstance(row[field], (dict, list)) else row[field] for field in FIELDS)
-                    for row in rows[first:first + 500]
-                ]
+                values = [_table_values(row) for row in rows[first:first + 500]]
                 value_slots = ", ".join(f"({placeholders})" for _ in values)
                 cursor.execute(f"INSERT INTO IDENTIFIER(%s) VALUES {value_slots}",
                                (temporary, *(cell for row in values for cell in row)))
@@ -93,6 +97,36 @@ def write_snowflake(connection, database, schema, name, rows, *, overwrite=False
                 pass
 
 
+def write_databricks(connection, catalog, schema, name, rows, *, overwrite=False):
+    """Stage results in the warehouse session and publish them in one Delta operation."""
+    target = databricks_qualified_name(catalog, schema, name)
+    temporary = databricks_qualified_name(f"thirdcheck_stage_{uuid4().hex}")
+    columns = ", ".join(f"{field} STRING" for field in FIELDS)
+    row_schema = ", ".join(f"{field}:STRING" for field in FIELDS)
+    insert = (f"INSERT INTO {temporary} SELECT export_row.* FROM "
+              f"explode(from_json(?, 'ARRAY<STRUCT<{row_schema}>>', "
+              "map('mode', 'FAILFAST'))) AS records(export_row)")
+    with connection.cursor() as cursor:
+        cursor.execute(f"CREATE TEMPORARY TABLE {temporary} ({columns})")
+        try:
+            for first in range(0, len(rows), 500):
+                batch = [
+                    {field: str(value) if value is not None else None
+                     for field, value in zip(FIELDS, _table_values(row))}
+                    for row in rows[first:first + 500]
+                ]
+                cursor.execute(insert, (json.dumps(batch, ensure_ascii=False),))
+            create = "CREATE OR REPLACE TABLE" if overwrite else "CREATE TABLE"
+            cursor.execute(f"{create} {target} USING DELTA AS SELECT * FROM {temporary}")
+            return cursor.query_id
+        finally:
+            try:
+                cursor.execute(f"DROP TABLE IF EXISTS {temporary}")
+            except Exception:
+                # The warehouse drops session-local staging when the connection ends.
+                pass
+
+
 def _edit_table_name(suggested, key, *, uppercase=False):
     value = st.text_input(
         "Table name", value=suggested, key=key, max_chars=255,
@@ -104,45 +138,84 @@ def _edit_table_name(suggested, key, *, uppercase=False):
     return value.upper() if uppercase else value
 
 
-def _write_to_snowflake(test_id, run, rows, base, version, zone):
-    current = st.session_state.get("_snowflake") or {}
-    if not all(current.get(key) for key in ("connection", "database", "schema", "warehouse")):
-        _edit_table_name(version, f"snowflake_unconnected_name_{test_id}_{run.get('run_at')}", uppercase=True)
-        st.info("**Connect to Snowflake first.** In the left sidebar, open Data Connectors → Snowflake and choose a warehouse, database and schema.")
+def _last_export(run, destination=None):
+    return next(
+        (item for item in reversed(run.get("result_exports", []))
+         if destination is None or item.get("destination") == destination),
+        None,
+    )
+
+
+def _write_to_warehouse(test_id, run, rows, base, zone, destination):
+    state = st.session_state
+    run_at = run.get("run_at")
+    provider = destination.lower()
+    form_key = f"{provider}_export_again_{test_id}_{run_at}"
+    last_write = _last_export(run, destination)
+    if last_write and not state.get(form_key):
+        st.success(f"Results saved to {destination}")
+        st.code(last_write["table"], language=None)
+        count = last_write["rows"]
+        st.caption(f"{count:,} {'row' if count == 1 else 'rows'} written")
+        st.button("Export again", key=f"{form_key}_open", type="tertiary",
+                  on_click=state.__setitem__, args=(form_key, True))
         return
-    database, schema = current["database"], current["schema"]
-    key = f"write_{test_id}_{database}_{schema}"
+
+    snowflake = destination == "Snowflake"
+    namespace_key = "database" if snowflake else "catalog"
+    location = "a warehouse, database and schema" if snowflake else "a catalog and schema"
+    required = ("connection", namespace_key, "schema", "warehouse") if snowflake else (
+        "connection", namespace_key, "schema")
+    current = state.get(f"_{provider}") or {}
+    if not all(current.get(field) for field in required):
+        st.info(f"**Connect to {destination} first.** In the left sidebar, open "
+                f"Data Connectors → {destination} and choose {location}.")
+        return
+    namespace, schema = current[namespace_key], current["schema"]
+    list_tables = table_names if snowflake else databricks_table_names
+    qualify = qualified_name if snowflake else databricks_qualified_name
+    write = write_snowflake if snowflake else write_databricks
+    base = base if snowflake else base.lower()
+    export_number = len(run.get("result_exports", [])) + 1
+    key = f"write_{provider}_{test_id}_{current.get('account', '')}_{namespace}_{schema}_{run_at}_{export_number}"
     try:
-        existing = set(table_names(current["connection"], database, schema))
+        names = list_tables(current["connection"], namespace, schema)
+        existing = set(names) if snowflake else {name.lower() for name in names}
     except Exception:
-        st.error("**Destination unavailable.** Verify access to the schema or reconnect to Snowflake.")
+        st.error(f"**Destination unavailable.** Verify access to the schema or reconnect to {destination}.")
         return
     versions = sorted(
         (name for name in existing
          if re.fullmatch(re.escape(base) + r"_\d{8}_(?:\d{4}(?:_\d{2,})?|\d{6}(?:_\d{6})?)", name)),
         reverse=True,
     )
-    run_at = run.get("run_at")
-    selection_key = f"{key}_version_{run_at}"
-    minute_key = f"{key}_minute_{run_at}"
-    state = st.session_state
-    if minute_key not in state or state[minute_key][0] != zone:
-        state[minute_key] = (zone, _local_time(zone_name=zone))
+    selection_key = f"{key}_version"
+    suggestion_key = f"{key}_suggestion"
 
-    def refresh_suggestion():
+    def clear_suggestion():
+        previous = state.pop(suggestion_key, None)
+        if previous:
+            state.pop(f"{key}_name_{previous}", None)
+
+    def choose_starting_name():
         if state.get(selection_key) is None:
-            state[minute_key] = (zone, _local_time(zone_name=zone))
+            clear_suggestion()
+
+    def suggest_new_name():
+        state[selection_key] = None
+        clear_suggestion()
 
     choice = None
     if versions:
         choice = st.selectbox(
             "Start with", [None, *versions], key=selection_key,
             format_func=lambda item: "Suggested new table name" if item is None else item,
-            on_change=refresh_suggestion,
+            on_change=choose_starting_name,
         )
-    default = choice
+    st.button("Suggest new table", key=f"{key}_suggest", on_click=suggest_new_name)
+    default = choice or state.get(suggestion_key)
     if default is None:
-        local = state[minute_key][1]
+        local = _local_time(zone_name=zone)
         candidate = local.astimezone(timezone.utc)
         while True:
             stamp = candidate.astimezone(local.tzinfo).strftime("%Y%m%d_%H%M")
@@ -150,35 +223,37 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
             if default not in existing:
                 break
             candidate += timedelta(minutes=1)
-    name = _edit_table_name(default, f"{key}_name_{run_at}_{default}", uppercase=True)
+        state[suggestion_key] = default
+    name = _edit_table_name(default, f"{key}_name_{default}", uppercase=snowflake)
     if name is None:
         return
+    if not snowflake:
+        name = name.lower()
     replace = name in existing
-    target = qualified_name(database, schema, name)
+    target = qualify(namespace, schema, name)
     st.code(target, language=None)
     if replace:
-        st.warning("**This Snowflake table already exists.** Choose a different name to keep both tables, or confirm replacement below.")
+        st.warning(f"**This {destination} table already exists.** "
+                   "Choose a different name to keep both tables, or confirm replacement below.")
     authorized = not replace or st.checkbox(
         "Replace the existing table with these results",
-        key=f"{key}_{name}_{run.get('run_at')}_confirm",
+        key=f"{key}_{name}_confirm",
     )
-    feedback_key = f"{key}_written_{run.get('run_at')}"
-    if message := st.session_state.pop(feedback_key, None):
-        st.success(message)
-    if st.button("Write results to Snowflake", key=f"{key}_write_{name}", type="primary", disabled=not authorized):
+    if st.button(f"Write results to {destination}", key=f"{key}_write_{name}",
+                 type="primary", disabled=not authorized):
         try:
             with st.spinner("Writing results…"):
-                query_id = write_snowflake(current["connection"], database, schema, name, rows, overwrite=replace)
+                query_id = write(current["connection"], namespace, schema, name, rows, overwrite=replace)
         except Exception:
-            st.error("**Results were not written.** Check that your role can create tables in the schema. "
-                     "To replace a table, your role also needs permission to replace it.")
+            st.error(f"**Could not confirm the write to {destination}.** Check the destination before retrying. "
+                     "Your role needs permission to create tables in the schema and replace the existing table if selected.")
             return
-        run.setdefault("result_exports", []).append({"destination": "Snowflake", "table": target,
+        run.setdefault("result_exports", []).append({"destination": destination, "table": target,
+                                                      "account": current.get("account"),
                                                       "rows": len(rows), "query_id": query_id,
                                                       "at": datetime.now(timezone.utc).isoformat()})
-        refresh_suggestion()
-        st.session_state[feedback_key] = f"Wrote {len(rows):,} results to {target}."
-        st.rerun()
+        state.pop(form_key, None)
+        rerun()
 
 
 def result_csv_bytes(test_id, run, zone=None):
@@ -212,9 +287,16 @@ def render_result_output(test_id, run):
         st.caption(f"{len(rows):,} results · Potential exception is Y when flagged, otherwise N. "
                    "The Outcome column shows missing evidence and items still needing review.")
         st.caption("See Output columns for the values kept from your inputs and the columns ThirdCheck adds.")
-        destination = st.radio("Destination", list(icons), horizontal=True, key=f"result_output_{test_id}",
+        destinations = list(icons)
+        last_write = _last_export(run)
+        initial = last_write["destination"] if last_write and last_write.get("destination") in destinations else "CSV"
+        destination = st.radio("Destination", destinations, index=destinations.index(initial),
+                               horizontal=True, key=f"result_output_{test_id}",
                                format_func=lambda name: f"{icons[name]} {name}")
         show_output_columns(uppercase=destination == "Snowflake")
+        if destination != "CSV":
+            _write_to_warehouse(test_id, run, rows, base, zone, destination)
+            return
         key = f"output_minute_{test_id}"
         context = (run.get("run_at"), zone)
         saved = st.session_state.get(key)
@@ -222,13 +304,7 @@ def render_result_output(test_id, run):
             saved = (context, _local_time(zone_name=zone).strftime("%Y%m%d_%H%M"))
             st.session_state[key] = saved
         stamp = saved[1]
-        if destination == "CSV":
-            name = f"{test_id}_results_{stamp}.csv"
-            st.code(name, language=None)
-            st.download_button("Download results CSV", result_csv_bytes(test_id, run, zone), name, "text/csv",
-                               key=f"download_results_{test_id}", on_click="ignore")
-        elif destination == "Snowflake":
-            _write_to_snowflake(test_id, run, rows, base, f"{base}_{stamp}", zone)
-        else:
-            _edit_table_name(f"{base}_{stamp}", f"databricks_name_{test_id}_{run.get('run_at')}")
-            st.caption("Saving results to Databricks is not supported yet. Choose CSV or Snowflake instead.")
+        name = f"{test_id}_results_{stamp}.csv"
+        st.code(name, language=None)
+        st.download_button("Download results CSV", result_csv_bytes(test_id, run, zone), name, "text/csv",
+                           key=f"download_results_{test_id}", on_click="ignore")
