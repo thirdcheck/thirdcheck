@@ -30,6 +30,7 @@ Issues = "https://github.com/thirdcheck/thirdcheck/issues"
 thirdcheck = "thirdcheck.cli:main"
 
 [project.optional-dependencies]
+ai = ["pydantic>=2.7,<3", "huggingface_hub>=0.34,<2"]
 app = ["streamlit>=1.66,<2", "pandas>=2.2,<3", "openpyxl>=3.1,<4"]
 
 [tool.setuptools.packages.find]
@@ -40,7 +41,7 @@ namespaces = false
 version = {attr = "thirdcheck.__version__"}
 
 [tool.setuptools.package-data]
-thirdcheck = ["packs/*.json", "examples/*.csv", "examples/*.json", "app/assets/*"]
+thirdcheck = ["packs/*.json", "examples/*.csv", "examples/*.json", "app/assets/*", "ai/specs/*.json"]
 
 # This standalone package keeps its own tooling scope.
 [tool.ruff]

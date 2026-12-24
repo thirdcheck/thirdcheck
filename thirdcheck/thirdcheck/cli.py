@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from importlib.resources import files
+from importlib.util import find_spec
 from pathlib import Path
 
 from . import __version__
@@ -151,6 +152,10 @@ def main(argv: list[str] | None = None) -> int:
     app.add_argument(
         "--no-browser", action="store_true", help="Do not open a browser window"
     )
+    model = sub.add_parser(
+        "model", help="Set up optional AI suggestions, which run on this computer"
+    )
+    model.add_argument("action", choices=["install", "status"])
     sample = sub.add_parser("sample", help="Save the fictional sample audit to a file")
     sample.add_argument("--output", type=Path, default=Path("tcpa-bank.json"))
     parser.add_argument(
@@ -171,6 +176,16 @@ def main(argv: list[str] | None = None) -> int:
             from .launcher import launch
 
             return launch(args.port, browser=not args.no_browser)
+        elif args.command == "model":
+            if any(find_spec(name) is None for name in ("pydantic", "huggingface_hub")):
+                raise ValueError(
+                    "AI suggestions need extra components. Install them with: "
+                    'python -m pip install "thirdcheck[app,ai]"'
+                )
+            from .ai import install
+
+            ready = install.install() if args.action == "install" else install.status()
+            return 0 if ready else 1
         elif args.command == "sample":
             if args.output.exists():
                 raise ValueError(f"{args.output} already exists; choose another --output")

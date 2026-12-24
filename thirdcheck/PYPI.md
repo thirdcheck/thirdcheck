@@ -25,6 +25,17 @@ Your browser opens the workspace. Follow [your first audit](https://individual-3
 
 Fixed rules decide the checks, and the same data gives the same results. **You decide what applies and what to conclude.**
 
+## Optional AI suggestions
+
+For two tests, a model on your own computer can suggest how to read each message. You accept or correct every suggestion. It needs about 16 GB of memory, 5 GB of disk space and [llama.cpp](https://github.com/ggml-org/llama.cpp).
+
+```sh
+python -m pip install --pre "thirdcheck[app,ai]"
+thirdcheck model install
+```
+
+The model can miss opt-out requests, so always check a sample of what it does not flag. [Read about its accuracy and limits](https://individual-328190db.mintlify.site/ai-suggestions).
+
 ## Command line
 
 ```sh

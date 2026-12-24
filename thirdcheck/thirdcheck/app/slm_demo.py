@@ -1,6 +1,6 @@
 """Optional local SLM helper for the thirdcheck Streamlit prototype.
 
-Keeps ``thirdcheck`` standard-library-only by isolating ``audit_llm`` imports here.
+Keeps ``thirdcheck`` standard-library-only by isolating ``thirdcheck.ai`` imports here.
 """
 
 from __future__ import annotations
@@ -118,9 +118,11 @@ SLM_SAMPLES = {
 
 
 def slm_available() -> bool:
-    """Return True when the optional ``audit_llm`` package can be imported."""
+    """Return True when the optional ``ai`` components are installed."""
     try:
-        import audit_llm  # noqa: F401
+        import huggingface_hub  # noqa: F401
+
+        import thirdcheck.ai.local_model  # noqa: F401
     except ImportError:
         return False
     return True
@@ -128,7 +130,7 @@ def slm_available() -> bool:
 
 def _evidence_model():
     """Reuse the process model client and allow a slow row up to five minutes."""
-    import audit_llm.inference.local_model as local_model
+    import thirdcheck.ai.local_model as local_model
 
     if local_model._DEFAULT_MODEL is None:
         local_model._DEFAULT_MODEL = local_model.LocalEvidenceModel(request_timeout=300.0)
@@ -144,8 +146,8 @@ def _timed_out(exc: BaseException) -> bool:
 def run_evidence_analysis(
     task_id: str, text: str, metadata: dict[str, Any]
 ) -> dict[str, Any]:
-    """Call ``audit_llm.analyze_evidence`` and return a plain JSON-safe dict."""
-    from audit_llm import analyze_evidence
+    """Ask the local model and return a plain JSON-safe dict."""
+    from thirdcheck.ai.local_model import analyze_evidence
 
     result = analyze_evidence(task_id, text, metadata, model=_evidence_model())
     out = result.output
@@ -357,6 +359,25 @@ def extraction_batches(
     return [rows[start : start + batch_size] for start in range(0, len(rows), batch_size)]
 
 
+def message_key(row: dict[str, Any]) -> tuple[str, ...]:
+    """Everything the model is shown. Rows that match get the same answer."""
+    return tuple(str(row.get(key) or "") for key in ("text", "channel", "direction", "context"))
+
+
+def new_messages_after(rows: list[dict[str, Any]]) -> list[int]:
+    """For each position, count the different messages first seen from there on."""
+    seen: set[tuple[str, ...]] = set()
+    first = []
+    for row in rows:
+        key = message_key(row)
+        first.append(bool(key[0].strip()) and key not in seen)
+        seen.add(key)
+    counts = [0]
+    for is_new in reversed(first):
+        counts.append(counts[-1] + is_new)
+    return counts[::-1]
+
+
 def score_slm_batch(
     task_id: str,
     rows: list[dict[str, Any]],
@@ -364,8 +385,16 @@ def score_slm_batch(
     analyzer: Any = None,
     on_progress: Any = None,
     on_result: Any = None,
+    known: Any = (),
 ) -> list[dict[str, Any]]:
-    """Run SLM inference row by row and always route empty/invalid rows to review."""
+    """Run SLM inference row by row and always route empty/invalid rows to review.
+
+    The model gives the same answer to the same message, so repeats of a message in
+    ``rows`` or ``known`` reuse it. ``reused_from_row`` records where it came from.
+    """
+    answered: dict[tuple[str, ...], dict[str, Any]] = {}
+    for earlier in known:
+        answered.setdefault(message_key(earlier), earlier)
     fn = analyzer or run_evidence_analysis
     results: list[dict[str, Any]] = []
     total = len(rows)
@@ -390,6 +419,13 @@ def score_slm_batch(
                 "model_revision": "",
                 "model_file": "",
                 "input_ref": row["input_ref"],
+            }
+        elif message_key(row) in answered:
+            earlier = answered[message_key(row)]
+            item = {
+                **earlier,
+                "input_ref": row["input_ref"],
+                "reused_from_row": earlier.get("reused_from_row") or earlier["row_number"],
             }
         else:
             metadata = {
@@ -418,6 +454,7 @@ def score_slm_batch(
             "text": text,
         }
         results.append(result)
+        answered.setdefault(message_key(result), result)
         if on_result is not None:
             on_result(result)
         if on_progress is not None:
