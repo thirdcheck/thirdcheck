@@ -33,6 +33,11 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(main(["app"]), 2)
         self.assertIn('pip install "thirdcheck[app]"', error.getvalue())
 
+    def test_data_connections_are_optional(self):
+        project = tomllib.loads((PROJECT / "pyproject.toml").read_text())["project"]
+        self.assertEqual(project["dependencies"], [])
+        self.assertIn("snowflake", project["optional-dependencies"])
+
     def test_busy_port_is_explained(self):
         error = io.StringIO()
         with patch.object(launcher, "port_in_use", return_value=True), contextlib.redirect_stderr(error):

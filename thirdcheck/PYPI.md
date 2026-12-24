@@ -10,8 +10,17 @@ ThirdCheck is an open-source tool that guides internal auditors from a regulator
 
 You need **Python 3.11 or later**. Check with `python3 --version` first, or `py --version` on Windows. With an older version, the install fails with "No matching distribution found".
 
+**Choose one install, based on where your data is:**
+
+| Where is your data? | Extra package | Install command |
+| --- | --- | --- |
+| **1. CSV or Excel files** | None | `python -m pip install --pre "thirdcheck[app]"` |
+| **2. Snowflake** | Snowflake connector | `python -m pip install --pre "thirdcheck[app,snowflake]"` |
+| **3. Databricks** | Databricks connector | Coming soon. For now, export to CSV and use option 1 |
+
+Not sure? Choose option 1. You can add Snowflake later, and you can upload files with any option. Then start it:
+
 ```sh
-python -m pip install --pre "thirdcheck[app]"
 thirdcheck app
 ```
 
@@ -33,6 +42,8 @@ For two tests, a model on your own computer can suggest how to read each message
 python -m pip install --pre "thirdcheck[app,ai]"
 thirdcheck setup
 ```
+
+To use Snowflake as well, install `"thirdcheck[app,snowflake,ai]"`.
 
 `thirdcheck setup` picks the right version of [llama.cpp](https://github.com/ggml-org/llama.cpp) for your computer, downloads the model and tries it. It has not been tested on Windows yet.
 

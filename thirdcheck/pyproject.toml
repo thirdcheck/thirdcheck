@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,8 +8,9 @@ dynamic = ["version"]
 description = "Open-source audit testing for the third line, from regulation to workpaper. Starts with TCPA."
 readme = "PYPI.md"
 requires-python = ">=3.11"
-dependencies = ["snowflake-connector-python>=3.15,<5"]
-license = {text = "Apache-2.0"}
+dependencies = []
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [
   {name = "Santosh Vasudevan"},
   {name = "Arunprakash Nagarajan"},
@@ -38,6 +39,8 @@ ai = [
   "zstandard>=0.22,<1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
 app = ["streamlit>=1.66,<2", "pandas>=2.2,<3", "openpyxl>=3.1,<4"]
+# One extra per data connection, so people install only what they use.
+snowflake = ["snowflake-connector-python>=3.15,<5"]
 
 [tool.setuptools.packages.find]
 include = ["thirdcheck*"]
