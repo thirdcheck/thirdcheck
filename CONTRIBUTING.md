@@ -31,7 +31,7 @@ Use Python 3.11 or later. With an older version, the install fails with a messag
 ```bash
 cd thirdcheck
 python3 -m venv .venv
-.venv/bin/python -m pip install -e '.[app,ai]' ruff
+.venv/bin/python -m pip install -e '.[app,ai,snowflake]' ruff
 .venv/bin/thirdcheck app
 ```
 

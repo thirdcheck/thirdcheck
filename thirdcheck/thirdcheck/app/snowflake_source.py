@@ -5,6 +5,7 @@ import io
 import re
 from base64 import b64encode
 from html import escape
+from importlib.util import find_spec
 from pathlib import Path
 
 import streamlit as st
@@ -97,6 +98,20 @@ def choose_context(current):
         st.rerun()
 
 
+INSTALL_HELP = (
+    "**The Snowflake add-on is not installed.** You only need it to read data from Snowflake. "
+    "CSV and Excel uploads work without it.\n\nTo add it, stop ThirdCheck, run "
+    "`python -m pip install --pre \"thirdcheck[app,snowflake]\"`, then start it again."
+)
+
+
+def connector_installed():
+    try:
+        return find_spec("snowflake.connector") is not None
+    except ModuleNotFoundError:
+        return False
+
+
 def connect_sidebar():
     st.markdown("**Data Connectors**")
     current = st.session_state.get("_snowflake")
@@ -117,6 +132,9 @@ def connect_sidebar():
                     st.rerun()
             if not ready or current.get("editing"):
                 choose_context(current)
+            return
+        if not connector_installed():
+            st.info(INSTALL_HELP)
             return
         auth = st.radio("Sign-in method", ["Username and password", "Single sign-on"],
                         horizontal=True, key="snowflake_auth_method")
@@ -150,7 +168,7 @@ def connect_sidebar():
             st.session_state["_snowflake"] = dict(connection=connection, account=account.strip())
             st.rerun()
         except ImportError:
-            st.error("Update your ThirdCheck installation in the Python environment running the app, then restart.")
+            st.error(INSTALL_HELP)
         except Exception:
             if connection:
                 connection.close()
