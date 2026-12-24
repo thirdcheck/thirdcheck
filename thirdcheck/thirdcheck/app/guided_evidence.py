@@ -90,10 +90,6 @@ def show_evidence_source(name, *, source, count=None, role=None):
             st.caption(f"{count:,} records {action}")
 
 
-def show_snowflake_source(name, count=None):
-    show_evidence_source(name, source="snowflake", count=count)
-
-
 def show_attached_evidence(attached, table, remove_key, on_remove, *, restored):
     """Show the evidence role, provider, source name and record count together."""
     if not attached:

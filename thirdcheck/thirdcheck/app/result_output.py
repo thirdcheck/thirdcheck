@@ -231,4 +231,4 @@ def render_result_output(test_id, run):
             _write_to_snowflake(test_id, run, rows, base, f"{base}_{stamp}", zone)
         else:
             _edit_table_name(f"{base}_{stamp}", f"databricks_name_{test_id}_{run.get('run_at')}")
-            st.caption("Databricks output will be available when its connector is added.")
+            st.caption("Saving results to Databricks is not supported yet. Choose CSV or Snowflake instead.")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+CONNECTORS = frozenset({"snowflake", "databricks"})
+
 
 def _invalidate_upload(state, proc_id):
     """A result or model decision must never follow a different source file."""
@@ -38,12 +40,17 @@ class AttachedFile:
         self.metadata = metadata or {}
 
     @property
-    def from_snowflake(self):
-        return self.metadata.get("source") == "snowflake"
+    def from_connector(self):
+        return self.metadata.get("source") in CONNECTORS
+
+    @property
+    def reference_scheme(self):
+        """Prefix for evidence references, such as databricks://catalog.schema.table."""
+        return self.metadata["source"] if self.from_connector else "upload"
 
     @property
     def name(self):
-        return self.parser_filename.removesuffix(".csv") if self.from_snowflake else self.parser_filename
+        return self.parser_filename.removesuffix(".csv") if self.from_connector else self.parser_filename
 
     def getvalue(self) -> bytes:
         return self._data
