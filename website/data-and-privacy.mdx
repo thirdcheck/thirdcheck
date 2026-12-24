@@ -32,7 +32,7 @@ ThirdCheck does not send your audit data anywhere on its own, and Streamlit's us
 
 If you connect to **Snowflake**, ThirdCheck reads the tables you choose using the sign-in details you enter. If you choose to write results to Snowflake, they are saved in your Snowflake account. Replacing an existing table needs a separate confirmation.
 
-If you connect to **Databricks**, ThirdCheck reads the tables you choose using the access token you enter. The token is kept only for that session and is not saved with your engagement. ThirdCheck does not write to Databricks, and the Databricks connector's usage statistics are turned off.
+If you connect to **Databricks**, ThirdCheck reads the tables you choose using the access token you enter. If you choose to write results to Databricks, ThirdCheck saves them as a Delta table in the selected catalog and schema. Replacing an existing table needs a separate confirmation. The token is kept only for that session and is not saved with your engagement. The Databricks connector's usage statistics are turned off.
 
 Tables you bring in from Snowflake or Databricks are copied to your computer and saved with the engagement.
 

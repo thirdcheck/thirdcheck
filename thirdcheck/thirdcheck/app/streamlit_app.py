@@ -32,6 +32,7 @@ from thirdcheck.app.evidence_sources import (
     evidence_input,
 )
 from thirdcheck.app.guided_evidence import (
+    SOURCE_STYLES,
     evidence_guide,
     evidence_role_name,
     review_columns,
@@ -764,8 +765,17 @@ def add_files(test_id):
         st.markdown("#### Saved audit files in this engagement")
         for digest, item in available.items():
             label, action = st.columns([5, 1])
-            name = item['name'].removesuffix('.csv') if item.get('source') in CONNECTORS else item['name']
-            label.caption(f"📄 {name} · {CONNECTOR_LABELS[item['source']] + ' snapshot' if item.get('source') in CONNECTORS else 'Fictional practice file' if item.get('fictional') else 'Uploaded evidence'} · Available for reuse")
+            name = item["name"]
+            provider = item.get("source")
+            if provider in CONNECTORS:
+                name = name.removesuffix(".csv")
+                icon = SOURCE_STYLES[provider][0]
+                description = f"{CONNECTOR_LABELS[provider]} snapshot"
+            else:
+                extension = Path(name).suffix.lower().lstrip(".")
+                icon = SOURCE_STYLES.get(extension, SOURCE_STYLES["csv"])[0]
+                description = "Fictional practice file" if item.get("fictional") else "Uploaded evidence"
+            label.caption(f"{icon} {name} · {description} · Available for reuse")
             action.button("Remove", key=f"remove_{digest}", on_click=remove_audit_file,
                           args=(digest,), width="stretch", help=f"Remove {item['name']} from this engagement")
     else:
@@ -832,14 +842,14 @@ def choose_table(test_id, role, index, single=False):
                              CONNECTORS else Path(item["name"]).suffix.lower().lstrip("."),
                              count=len(rows), role=evidence_role_name(table))
         count_col, found_col = st.columns(2)
-        count_col.metric("Records in this file", f"{len(rows):,}")
+        count_col.metric("Records", f"{len(rows):,}")
         found_col.metric("Required information found", f"{auto_matched} of {len(required_fields)}")
         if auto_matched == len(required_fields):
             st.success("We found the information this test needs. Check the sample rows before continuing.")
         else:
             missing_labels = [label.replace(" (required)", "") for key, label in required_fields if key not in headers]
             st.warning("We could not identify: " + ", ".join(missing_labels) + ". Tell us where to find it below.")
-        st.caption("Sample rows from your original file. Check that dates, identifiers and other values look right.")
+        st.caption("Sample rows from your source. Check that dates, identifiers and other values look right.")
         st.dataframe(pd.DataFrame(rows).head(8), hide_index=True, width="stretch")
         with st.expander(f"Column mapping · {evidence_role_name(table)}",
                          expanded=auto_matched != len(required_fields)):
