@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from thirdcheck.app.evidence_sources import evidence_input
 from thirdcheck.app.guided_evidence import (
     evidence_guide,
     evidence_role_name,
@@ -44,7 +45,6 @@ from thirdcheck.app.slm_demo import (
     slm_available,
     summary_cards_html,
 )
-from thirdcheck.app.snowflake_source import evidence_input
 from thirdcheck.app.upload_state import clear_upload, remember_upload
 from thirdcheck.workspace import read_table
 
@@ -245,7 +245,7 @@ def render_slm_review(task_id, on_scored=None):
         )
         if up_supp:
             supp_complete = True
-            supp_ref = f"{'snowflake' if up_supp.from_snowflake else 'upload'}://{up_supp.name}"
+            supp_ref = f"{up_supp.reference_scheme}://{up_supp.name}"
         elif task_id == "TCPA-07":
             supp_complete = False
             supp_ref = ""
