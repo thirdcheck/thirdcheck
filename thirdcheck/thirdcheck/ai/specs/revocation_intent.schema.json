@@ -1,0 +1,69 @@
+{
+  "$comment": "evidence_v1",
+  "additionalProperties": false,
+  "properties": {
+    "label": {
+      "enum": [
+        "REVOCATION_SIGNAL",
+        "NO_REVOCATION",
+        "AMBIGUOUS",
+        "INSUFFICIENT_CONTEXT"
+      ],
+      "title": "Label",
+      "type": "string"
+    },
+    "evidence_span": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evidence Span"
+    },
+    "requested_scope": {
+      "anyOf": [
+        {
+          "enum": [
+            "all",
+            "marketing_only",
+            "specific_program",
+            "all_except",
+            "unspecified"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Requested Scope"
+    },
+    "requested_channels": {
+      "items": {
+        "enum": [
+          "sms",
+          "voice",
+          "email"
+        ],
+        "type": "string"
+      },
+      "title": "Requested Channels",
+      "type": "array"
+    },
+    "review_required": {
+      "title": "Review Required",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "label",
+    "review_required"
+  ],
+  "title": "RevocationOutput",
+  "type": "object"
+}

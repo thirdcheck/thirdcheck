@@ -1,0 +1,52 @@
+{
+  "$comment": "evidence_v1",
+  "additionalProperties": false,
+  "description": "One piece of evidence. Only ``text`` may be quoted as an evidence span.",
+  "properties": {
+    "channel": {
+      "enum": [
+        "sms",
+        "voice_transcript",
+        "email",
+        "chat",
+        "web_form",
+        "letter"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "direction": {
+      "enum": [
+        "inbound",
+        "outbound"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "text": {
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "context": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Surrounding material, e.g. the message being replied to. Informs the label but is never quoted as evidence.",
+      "title": "Context"
+    }
+  },
+  "required": [
+    "channel",
+    "direction",
+    "text"
+  ],
+  "title": "EvidenceInput",
+  "type": "object"
+}
