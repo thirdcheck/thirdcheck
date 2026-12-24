@@ -48,14 +48,14 @@ class ResultOutputTests(unittest.TestCase):
         row = result_rows("TCPA-13", run, "America/Chicago")[0]
         self.assertEqual(row["run_at_local"], "2026-12-22T18:30:00-06:00")
 
-    def test_snowflake_suggests_an_unused_name_and_refreshes_after_writing(self):
+    def test_snowflake_keeps_the_displayed_target_until_asked_for_a_new_name(self):
         app_source = """
 import streamlit as st
 from thirdcheck.app.result_output import _destination_name, _write_to_snowflake
 
 test_id = st.session_state.test_id
 base = _destination_name(test_id)
-_write_to_snowflake(test_id, {}, [{}], base, base + "_20261223_0830", "America/Chicago")
+_write_to_snowflake(test_id, st.session_state.run, [{}], base, base + "_20261223_0830", "America/Chicago")
 """
         for test_id in ("TCPA-03", "TCPA-13"):
             with self.subTest(test_id=test_id):
@@ -71,10 +71,11 @@ _write_to_snowflake(test_id, {}, [{}], base, base + "_20261223_0830", "America/C
 
                 with (patch("thirdcheck.app.result_output.table_names", return_value=existing),
                       patch("thirdcheck.app.result_output._local_time") as local_time,
-                      patch("thirdcheck.app.result_output.write_snowflake", side_effect=record_write)):
+                      patch("thirdcheck.app.result_output.write_snowflake", side_effect=record_write) as write):
                     local_time.return_value = datetime.fromisoformat("2026-12-23T08:30:22-06:00")
                     app = AppTest.from_string(app_source)
                     app.session_state["test_id"] = test_id
+                    app.session_state["run"] = {"run_at": "2026-12-23T14:30:00+00:00"}
                     app.session_state["_snowflake"] = {
                         "connection": object(), "database": "BANK",
                         "schema": "AUDIT", "warehouse": "COMPUTE",
@@ -84,19 +85,34 @@ _write_to_snowflake(test_id, {}, [{}], base, base + "_20261223_0830", "America/C
 
                     app.selectbox[0].set_value(original).run()
                     self.assertEqual(app.text_input[0].value, original)
-                    self.assertTrue(app.button[0].disabled)
+                    self.assertTrue(next(button for button in app.button if button.label == "Write results to Snowflake").disabled)
 
                     app.selectbox[0].set_value(None).run()
-                    self.assertEqual(app.text_input[0].value, prefix + "0832")
-                    app.button[0].click().run()
+                    target = prefix + "0832"
+                    self.assertEqual(app.text_input[0].value, target)
+
+                    local_time.return_value = datetime.fromisoformat("2026-12-23T08:33:01-06:00")
+                    next(button for button in app.button if button.label == "Write results to Snowflake").click().run()
                     self.assertFalse(app.exception)
-                    self.assertIn(prefix + "0832", app.success[0].value)
-                    self.assertEqual(app.text_input[0].value, prefix + "0833")
+                    self.assertEqual(write.call_args.args[3], target)
+                    self.assertIn(target, app.success[0].value)
+                    self.assertEqual(app.text_input[0].value, target)
+                    app.run()
+                    self.assertIn(target, app.success[0].value)
+                    self.assertEqual(app.text_input[0].value, target)
+                    self.assertTrue(next(button for button in app.button if button.label == "Write results to Snowflake").disabled)
 
-                    app.selectbox[0].set_value(original).run()
-                    local_time.return_value = datetime.fromisoformat("2026-12-23T09:12:00-06:00")
-                    app.selectbox[0].set_value(None).run()
-                    self.assertEqual(app.text_input[0].value, prefix + "0912")
+                    next(button for button in app.button if button.label == "Suggest new table").click().run()
+                    self.assertEqual(app.text_input[0].value, prefix + "0833")
+                    self.assertEqual(write.call_count, 1)
+
+                    # A name taken by someone else after it was shown must not
+                    # be replaced or silently redirected on the next rerun.
+                    existing.append(prefix + "0833")
+                    app.run()
+                    self.assertEqual(app.text_input[0].value, prefix + "0833")
+                    self.assertTrue(next(button for button in app.button if button.label == "Write results to Snowflake").disabled)
+                    self.assertEqual(write.call_count, 1)
 
     def test_staged_rows_are_bound_before_replacing_destination(self):
         connection = MagicMock()

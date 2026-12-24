@@ -111,7 +111,8 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
         st.info("**Connect to Snowflake first.** In the left sidebar, open Data Connectors → Snowflake and choose a warehouse, database and schema.")
         return
     database, schema = current["database"], current["schema"]
-    key = f"write_{test_id}_{database}_{schema}"
+    run_at = run.get("run_at")
+    key = f"write_{test_id}_{current.get('account', '')}_{database}_{schema}_{run_at}"
     try:
         existing = set(table_names(current["connection"], database, schema))
     except Exception:
@@ -122,27 +123,34 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
          if re.fullmatch(re.escape(base) + r"_\d{8}_(?:\d{4}(?:_\d{2,})?|\d{6}(?:_\d{6})?)", name)),
         reverse=True,
     )
-    run_at = run.get("run_at")
-    selection_key = f"{key}_version_{run_at}"
-    minute_key = f"{key}_minute_{run_at}"
+    selection_key = f"{key}_version"
+    suggestion_key = f"{key}_suggestion"
     state = st.session_state
-    if minute_key not in state or state[minute_key][0] != zone:
-        state[minute_key] = (zone, _local_time(zone_name=zone))
 
-    def refresh_suggestion():
+    def clear_suggestion():
+        previous = state.pop(suggestion_key, None)
+        if previous:
+            state.pop(f"{key}_name_{previous}", None)
+
+    def choose_starting_name():
         if state.get(selection_key) is None:
-            state[minute_key] = (zone, _local_time(zone_name=zone))
+            clear_suggestion()
+
+    def suggest_new_name():
+        state[selection_key] = None
+        clear_suggestion()
 
     choice = None
     if versions:
         choice = st.selectbox(
             "Start with", [None, *versions], key=selection_key,
             format_func=lambda item: "Suggested new table name" if item is None else item,
-            on_change=refresh_suggestion,
+            on_change=choose_starting_name,
         )
-    default = choice
+    st.button("Suggest new table", key=f"{key}_suggest", on_click=suggest_new_name)
+    default = choice or state.get(suggestion_key)
     if default is None:
-        local = state[minute_key][1]
+        local = _local_time(zone_name=zone)
         candidate = local.astimezone(timezone.utc)
         while True:
             stamp = candidate.astimezone(local.tzinfo).strftime("%Y%m%d_%H%M")
@@ -150,21 +158,25 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
             if default not in existing:
                 break
             candidate += timedelta(minutes=1)
-    name = _edit_table_name(default, f"{key}_name_{run_at}_{default}", uppercase=True)
+        state[suggestion_key] = default
+    name = _edit_table_name(default, f"{key}_name_{default}", uppercase=True)
     if name is None:
         return
     replace = name in existing
     target = qualified_name(database, schema, name)
     st.code(target, language=None)
-    if replace:
+    exports = run.get("result_exports", [])
+    last_write = exports[-1] if exports else None
+    if (last_write and last_write.get("destination") == "Snowflake"
+            and last_write.get("table") == target
+            and last_write.get("account") == current.get("account")):
+        st.success(f"Wrote {last_write['rows']:,} results to {target}.")
+    elif replace:
         st.warning("**This Snowflake table already exists.** Choose a different name to keep both tables, or confirm replacement below.")
     authorized = not replace or st.checkbox(
         "Replace the existing table with these results",
-        key=f"{key}_{name}_{run.get('run_at')}_confirm",
+        key=f"{key}_{name}_{len(exports)}_confirm",
     )
-    feedback_key = f"{key}_written_{run.get('run_at')}"
-    if message := st.session_state.pop(feedback_key, None):
-        st.success(message)
     if st.button("Write results to Snowflake", key=f"{key}_write_{name}", type="primary", disabled=not authorized):
         try:
             with st.spinner("Writing results…"):
@@ -174,10 +186,9 @@ def _write_to_snowflake(test_id, run, rows, base, version, zone):
                      "To replace a table, your role also needs permission to replace it.")
             return
         run.setdefault("result_exports", []).append({"destination": "Snowflake", "table": target,
+                                                      "account": current.get("account"),
                                                       "rows": len(rows), "query_id": query_id,
                                                       "at": datetime.now(timezone.utc).isoformat()})
-        refresh_suggestion()
-        st.session_state[feedback_key] = f"Wrote {len(rows):,} results to {target}."
         st.rerun()
 
 
