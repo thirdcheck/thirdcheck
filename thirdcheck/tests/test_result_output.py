@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import unittest
 from datetime import datetime
 from unittest.mock import MagicMock, patch
@@ -12,6 +13,7 @@ from thirdcheck.app.result_output import (
     INPUT_VALUES,
     result_csv_bytes,
     result_rows,
+    write_databricks,
     write_snowflake,
 )
 
@@ -48,7 +50,7 @@ class ResultOutputTests(unittest.TestCase):
         row = result_rows("TCPA-13", run, "America/Chicago")[0]
         self.assertEqual(row["run_at_local"], "2026-12-22T18:30:00-06:00")
 
-    def test_snowflake_shows_only_the_receipt_until_the_auditor_exports_again(self):
+    def test_warehouse_shows_only_the_receipt_until_the_auditor_exports_again(self):
         app_source = """
 import streamlit as st
 from thirdcheck.app.result_output import render_result_output
@@ -64,26 +66,33 @@ render_result_output(st.session_state.test_id, st.session_state.run)
             self.assertFalse(app.text_input)
             self.assertFalse(app.selectbox)
             self.assertEqual([item.label for item in app.button], ["Export again"])
-            self.assertEqual(app.success[0].value, "Results saved to Snowflake")
+            self.assertEqual(app.success[0].value, f"Results saved to {destination}")
             self.assertEqual([item.proto.code_text for item in app.get("code")],
-                             [f'"BANK"."AUDIT"."{target}"'])
+                             [f"{mark}{namespace}{mark}.{mark}{schema}{mark}.{mark}{target}{mark}"])
             self.assertTrue(any(item.value == "1 row written" for item in app.caption))
 
-        for test_id in ("TCPA-03", "TCPA-13"):
-            with self.subTest(test_id=test_id):
+        for test_id, destination in (("TCPA-03", "Snowflake"), ("TCPA-13", "Databricks")):
+            with self.subTest(test_id=test_id, destination=destination):
+                provider = destination.lower()
+                snowflake = provider == "snowflake"
+                mark, namespace, schema = ('"', "BANK", "AUDIT") if snowflake else ("`", "bank", "audit")
+                write_label = f"Write results to {destination}"
+                listing = "table_names" if snowflake else "databricks_table_names"
                 prefix = test_id.replace("-", "_") + "_RESULTS_20261223_"
+                if not snowflake:
+                    prefix = prefix.lower()
                 original = prefix + "0830"
                 existing = [original, prefix + "0831"]
 
-                def record_write(connection, database, schema, name, rows, *, overwrite):
-                    self.assertFalse(overwrite)
-                    self.assertNotIn(name, existing)
-                    existing.append(name)
+                def record_write(connection, parent, schema, name, rows, *, overwrite):
+                    self.assertEqual(overwrite, name in existing)
+                    if not overwrite:
+                        existing.append(name)
                     return "query-id"
 
-                with (patch("thirdcheck.app.result_output.table_names", return_value=existing),
+                with (patch(f"thirdcheck.app.result_output.{listing}", return_value=existing),
                       patch("thirdcheck.app.result_output._local_time") as local_time,
-                      patch("thirdcheck.app.result_output.write_snowflake", side_effect=record_write) as write):
+                      patch(f"thirdcheck.app.result_output.write_{provider}", side_effect=record_write) as write):
                     local_time.return_value = datetime.fromisoformat("2026-12-23T08:30:22-06:00")
                     app = AppTest.from_string(app_source)
                     app.session_state["test_id"] = test_id
@@ -92,24 +101,26 @@ render_result_output(st.session_state.test_id, st.session_state.run)
                         "report": {"results": [{"status": "NO_EXCEPTION"}]},
                     }
                     connection = {
-                        "connection": object(), "database": "BANK",
-                        "schema": "AUDIT", "warehouse": "COMPUTE",
+                        "connection": object(), "database" if snowflake else "catalog": namespace,
+                        "schema": schema,
                     }
-                    app.session_state["_snowflake"] = connection
+                    if snowflake:
+                        connection["warehouse"] = "COMPUTE"
+                    app.session_state[f"_{provider}"] = connection
                     app.run()
-                    app.radio(key=f"result_output_{test_id}").set_value("Snowflake").run()
+                    app.radio(key=f"result_output_{test_id}").set_value(destination).run()
                     self.assertEqual(app.text_input[0].value, prefix + "0832")
 
                     app.selectbox[0].set_value(original).run()
                     self.assertEqual(app.text_input[0].value, original)
-                    self.assertTrue(button(app, "Write results to Snowflake").disabled)
+                    self.assertTrue(button(app, write_label).disabled)
 
                     app.selectbox[0].set_value(None).run()
                     target = prefix + "0832"
                     self.assertEqual(app.text_input[0].value, target)
 
                     local_time.return_value = datetime.fromisoformat("2026-12-23T08:33:01-06:00")
-                    button(app, "Write results to Snowflake").click().run()
+                    button(app, write_label).click().run()
                     self.assertEqual(write.call_args.args[3], target)
                     check_receipt(app, target)
                     app.run()
@@ -124,7 +135,7 @@ render_result_output(st.session_state.test_id, st.session_state.run)
                     existing.append(prefix + "0833")
                     app.run()
                     self.assertEqual(app.text_input[0].value, prefix + "0833")
-                    self.assertTrue(button(app, "Write results to Snowflake").disabled)
+                    self.assertTrue(button(app, write_label).disabled)
                     self.assertEqual(write.call_count, 1)
 
                     reopened = AppTest.from_string(app_source)
@@ -132,16 +143,25 @@ render_result_output(st.session_state.test_id, st.session_state.run)
                         reopened.session_state[state_key] = app.session_state[state_key]
                     local_time.return_value = datetime.fromisoformat("2026-12-23T09:12:00-06:00")
                     reopened.run()
-                    self.assertEqual(reopened.radio(key=f"result_output_{test_id}").value, "Snowflake")
+                    self.assertEqual(reopened.radio(key=f"result_output_{test_id}").value, destination)
                     check_receipt(reopened, target)
                     button(reopened, "Export again").click().run()
-                    self.assertTrue(any("Connect to Snowflake first" in item.value for item in reopened.info))
-                    reopened.session_state["_snowflake"] = connection
+                    self.assertTrue(any(f"Connect to {destination} first" in item.value for item in reopened.info))
+                    reopened.session_state[f"_{provider}"] = connection
                     reopened.run()
                     self.assertEqual(reopened.text_input[0].value, prefix + "0912")
-                    button(reopened, "Write results to Snowflake").click().run()
+                    button(reopened, write_label).click().run()
                     self.assertEqual(write.call_count, 2)
                     check_receipt(reopened, prefix + "0912")
+
+                    button(reopened, "Export again").click().run()
+                    reopened.selectbox[0].set_value(original).run()
+                    self.assertTrue(button(reopened, write_label).disabled)
+                    reopened.checkbox[0].check().run()
+                    button(reopened, write_label).click().run()
+                    self.assertEqual(write.call_count, 3)
+                    self.assertTrue(write.call_args.kwargs["overwrite"])
+                    check_receipt(reopened, original)
 
     def test_staged_rows_are_bound_before_replacing_destination(self):
         connection = MagicMock()
@@ -168,6 +188,47 @@ render_result_output(st.session_state.test_id, st.session_state.run)
         commands = [call.args[0] for call in cursor.execute.call_args_list]
         self.assertFalse(any(command.startswith("CREATE TABLE") for command in commands))
         self.assertTrue(commands[-1].startswith("DROP TABLE"))
+
+    def test_databricks_stages_bound_batches_and_publishes_once(self):
+        for overwrite in (False, True):
+            with self.subTest(overwrite=overwrite):
+                connection = MagicMock()
+                cursor = connection.cursor.return_value.__enter__.return_value
+                cursor.query_id = "publish-query-id"
+                rows = result_rows("TCPA-13", {"report": {"results": [
+                    {"status": "POTENTIAL_EXCEPTION", "subject_id": "C-'42",
+                     "reason": "Outside hours", "evidence_refs": ["Call 42"]}
+                ] * 501}})
+                result = write_databricks(connection, "main", "audit", "tcpa_13_results",
+                                          rows, overwrite=overwrite)
+                self.assertEqual(result, "publish-query-id")
+                create, first, second, publish, drop = cursor.execute.call_args_list
+                self.assertTrue(create.args[0].startswith("CREATE TEMPORARY TABLE"))
+                self.assertIn("potential_exception STRING", create.args[0])
+                for call, count in ((first, 500), (second, 1)):
+                    statement, params = call.args
+                    self.assertNotIn("C-'42", statement)
+                    values = json.loads(params[0])
+                    self.assertEqual(len(values), count)
+                    self.assertEqual(values[0]["subject_id"], "C-'42")
+                    self.assertEqual(json.loads(values[0]["evidence_refs"]), ["Call 42"])
+                    self.assertEqual(values[0]["potential_exception"], "Y")
+                    self.assertIsNone(values[0]["event_date"])
+                command = "CREATE OR REPLACE TABLE" if overwrite else "CREATE TABLE"
+                self.assertTrue(publish.args[0].startswith(
+                    f"{command} `main`.`audit`.`tcpa_13_results` USING DELTA AS SELECT"))
+                self.assertTrue(drop.args[0].startswith("DROP TABLE IF EXISTS `thirdcheck_stage_"))
+
+    def test_databricks_does_not_publish_after_a_failed_insert(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.execute.side_effect = [None, RuntimeError("staging error"), None]
+        rows = result_rows("TCPA-13", {"report": {"results": [{"status": "NO_EXCEPTION"}]}})
+        with self.assertRaisesRegex(RuntimeError, "staging error"):
+            write_databricks(connection, "main", "audit", "tcpa_13_results", rows, overwrite=True)
+        commands = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertTrue(commands[-1].startswith("DROP TABLE"))
+        self.assertFalse(any("USING DELTA" in command for command in commands))
 
 
 if __name__ == "__main__":

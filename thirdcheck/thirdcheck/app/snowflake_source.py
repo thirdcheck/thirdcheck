@@ -4,10 +4,11 @@ import hashlib
 import io
 import re
 from base64 import b64encode
-from html import escape
 from pathlib import Path
 
 import streamlit as st
+
+from thirdcheck.app.connector_addons import connector_installed, install_help
 
 MAX_ROWS = 100_000
 MAX_BYTES = 25 * 1024 * 1024
@@ -97,6 +98,9 @@ def choose_context(current):
         st.rerun()
 
 
+INSTALL_HELP = install_help("Snowflake", "snowflake")
+
+
 def connect_sidebar():
     st.markdown("**Data Connectors**")
     current = st.session_state.get("_snowflake")
@@ -117,6 +121,9 @@ def connect_sidebar():
                     st.rerun()
             if not ready or current.get("editing"):
                 choose_context(current)
+            return
+        if not connector_installed("snowflake.connector"):
+            st.info(INSTALL_HELP)
             return
         auth = st.radio("Sign-in method", ["Username and password", "Single sign-on"],
                         horizontal=True, key="snowflake_auth_method")
@@ -150,7 +157,7 @@ def connect_sidebar():
             st.session_state["_snowflake"] = dict(connection=connection, account=account.strip())
             st.rerun()
         except ImportError:
-            st.error("Update your ThirdCheck installation in the Python environment running the app, then restart.")
+            st.error(INSTALL_HELP)
         except Exception:
             if connection:
                 connection.close()
@@ -199,33 +206,3 @@ def choose_snowflake_file(test_id, table):
         "bytes": data, "source": "snowflake", "source_table": full_name,
         "source_account": current["account"], "query_id": query_id,
     }
-
-
-def evidence_input(test_id, slot, table, label, *, key):
-    """Feed either source into the existing upload, mapping and review workflow."""
-    from thirdcheck.app.upload_state import AttachedFile, upload_changed
-
-    state = st.session_state
-    saved = state.get("procedure_uploads", {}).get(test_id, {}).get(slot, {})
-    role_label = re.sub(r"\b(?:CSV|Excel)\b", "", label, flags=re.IGNORECASE)
-    role_label = " ".join(role_label.removeprefix("Upload ").split())
-    heading, separator, suffix = role_label.rpartition(" (")
-    status = suffix[:-1] if separator and suffix in {"required)", "optional)"} else ""
-    title = heading if status else role_label
-    badge = (f'<span class="evidence-input-status {status}">{status.title()}</span>'
-             if status else "")
-    st.html(f'<h4 class="evidence-input-title">{escape(title[:1].upper() + title[1:])}{badge}</h4>')
-    source = st.radio(role_label, ["Upload CSV or Excel", "Snowflake"],
-                      index=int(saved.get("source") == "snowflake"),
-                      horizontal=True, key=f"{key}_source", label_visibility="collapsed",
-                      format_func=lambda value: f"{ICON} Snowflake" if value == "Snowflake" else value)
-    if source == "Snowflake":
-        imported = choose_snowflake_file(test_id, table)
-        if imported:
-            _, item = imported
-            metadata = {field: item[field] for field in ("source", "source_table", "source_account", "query_id")}
-            return AttachedFile(item["name"], item["bytes"], metadata)
-        return None
-    return st.file_uploader(f"Upload {role_label[0].lower() + role_label[1:]}", type=["csv", "xlsx"], key=key,
-                            label_visibility="collapsed",
-                            on_change=upload_changed, args=(state, test_id, slot, key))

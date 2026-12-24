@@ -12,8 +12,17 @@ ThirdCheck is an open-source tool that guides internal auditors from a regulator
 
 You need **Python 3.11 or later**. Check with `python3 --version` first, or `py --version` on Windows. With an older version, the install fails with "No matching distribution found".
 
+**Choose one install, based on where your data is:**
+
+| Where is your data? | Extra package | Install command |
+| --- | --- | --- |
+| **1. CSV or Excel files** | None | `python -m pip install --pre "thirdcheck[app]"` |
+| **2. Snowflake** | Snowflake connector | `python -m pip install --pre "thirdcheck[app,snowflake]"` |
+| **3. Databricks** | Databricks connector | `python -m pip install --pre "thirdcheck[app,databricks]"` |
+
+Not sure? Choose option 1. You can add a connection later, and you can upload files with any option. Then start it:
+
 ```sh
-python -m pip install --pre "thirdcheck[app]"
 thirdcheck app
 ```
 

@@ -22,46 +22,86 @@ You need **Python 3.11 or later**. Many computers have an older version, so chec
 
 If it shows 3.10 or lower, install a newer version from [python.org](https://www.python.org/downloads/), then open a new terminal window. If you installed Python 3.12, use `python3.12` in place of `python3` below, or `py -3.12` in place of `py` on Windows.
 
-<Accordion title="I use Conda">
-  If your prompt starts with `(base)`, you can add a newer Python without changing your existing one:
+## 2. Choose your install
 
-  ```bash
-  conda create -y -n thirdcheck python=3.12
-  conda activate thirdcheck
-  python -m pip install --pre "thirdcheck[app]"
-  thirdcheck app
-  ```
+**Where is the data you want to test?**
 
-  You can then skip step 2. To start ThirdCheck again later, run the `conda activate` line, then `thirdcheck app`.
-</Accordion>
+```mermaid
+flowchart TD
+    Q{"Where is your data?"}
+    Q -->|1| CSV["CSV or Excel files"]
+    Q -->|2| SF["Snowflake"]
+    Q -->|3| DB["Databricks"]
+    CSV --> A["No extra package<br/>thirdcheck[app]"]
+    SF --> B["Adds the Snowflake connector<br/>thirdcheck[app,snowflake]"]
+    DB --> C["Adds the Databricks connector<br/>thirdcheck[app,databricks]"]
+```
 
-## 2. Install and start
+**Not sure? Choose CSV or Excel.** You can add a connection later, and you can upload files with any option.
+
+## 3. Create a space for ThirdCheck
+
+This keeps ThirdCheck separate from other Python tools.
 
 <Tabs>
   <Tab title="Mac or Linux">
     ```bash
     python3 -m venv thirdcheck-env
     source thirdcheck-env/bin/activate
-    python -m pip install --pre "thirdcheck[app]"
-    thirdcheck app
     ```
   </Tab>
   <Tab title="Windows">
     ```powershell
     py -m venv thirdcheck-env
     thirdcheck-env\Scripts\activate
-    python -m pip install --pre "thirdcheck[app]"
-    thirdcheck app
     ```
-    This version has not been tested on Windows.
+    The app has not been tested on Windows.
+  </Tab>
+  <Tab title="Conda">
+    Use this if your prompt starts with `(base)`:
+    ```bash
+    conda create -y -n thirdcheck python=3.12
+    conda activate thirdcheck
+    ```
   </Tab>
 </Tabs>
 
-The first two commands create a separate space for ThirdCheck, so it does not affect other Python tools. `--pre` is needed because this is an early version.
+## 4. Install and start
+
+Run the commands for the option you chose:
+
+<Tabs>
+  <Tab title="1. CSV or Excel">
+    ```bash
+    python -m pip install --pre "thirdcheck[app]"
+    thirdcheck app
+    ```
+  </Tab>
+  <Tab title="2. Snowflake">
+    ```bash
+    python -m pip install --pre "thirdcheck[app,snowflake]"
+    thirdcheck app
+    ```
+    Then open **Data Connectors → Snowflake** in the left sidebar and sign in.
+  </Tab>
+  <Tab title="3. Databricks">
+    ```bash
+    python -m pip install --pre "thirdcheck[app,databricks]"
+    thirdcheck app
+    ```
+    Then open **Data Connectors → Databricks** in the left sidebar. You need your workspace host, the SQL warehouse HTTP path and an access token. To export results, select **Databricks** under **Write test results**. The SQL warehouse must support temporary tables, and your account must have permission to create tables in the selected schema and to replace a table if you confirm an overwrite.
+  </Tab>
+</Tabs>
+
+`--pre` is needed because this is an early version.
+
+**Need both Snowflake and Databricks?** Install `"thirdcheck[app,snowflake,databricks]"`.
+
+**Want AI suggestions too?** They are optional and work with any option. See [AI suggestions](/ai-suggestions).
 
 Your browser opens ThirdCheck at `http://127.0.0.1:8501`. That address works only on your own computer.
 
-**To stop,** press `Ctrl+C` in the terminal. **To start again,** run the `activate` command, then `thirdcheck app`.
+**To stop,** press `Ctrl+C` in the terminal. **To start again,** run the `activate` command from step 3, then `thirdcheck app`.
 
 ## Common problems
 
@@ -69,6 +109,8 @@ Your browser opens ThirdCheck at `http://127.0.0.1:8501`. That address works onl
 | --- | --- |
 | `Port 8501 is already in use` | ThirdCheck may already be open in another window. Close it, or run `thirdcheck app --port 8502`. |
 | `The app needs extra components` | Install with `[app]` in the name, as shown above. |
+| `The Snowflake add-on is not installed`, or Databricks | Run the command for that option in [step 4](#4-install-and-start). |
+| `Failed building wheel for cryptography` | This can happen on Intel Macs with the Snowflake option. Run `python -m pip install --pre --only-binary cryptography "thirdcheck[app,snowflake]"`. |
 | `command not found: thirdcheck` | Run the `activate` command again, then retry. |
 | `No matching distribution found` | Your Python is probably older than 3.11. See [step 1](#1-check-your-python-version). Also check that you included `--pre`. |
 
@@ -79,4 +121,4 @@ python -m pip install --pre --upgrade "thirdcheck[app]"
 python -m pip uninstall thirdcheck
 ```
 
-Neither command deletes your saved work. See [where it is stored](/data-and-privacy).
+If you use Snowflake or Databricks, include it in the first command, such as `"thirdcheck[app,snowflake]"`. Neither command deletes your saved work. See [where it is stored](/data-and-privacy).
