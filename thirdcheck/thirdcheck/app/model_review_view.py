@@ -212,11 +212,11 @@ def render_slm_review(task_id, on_scored=None):
             st.caption("The AI only suggests labels, and it can miss indirect or hostile wording. "
                        "Check a sample of the messages it does not flag, and accept or correct each suggestion.")
         except (OSError, ImportError, ValueError, RuntimeError) as exc:
-            st.warning("**AI suggestions are not ready.** In Terminal, run `thirdcheck model status` to see what is missing.")
+            st.warning("**AI suggestions are not ready.** In Terminal, run `thirdcheck setup` to finish.")
             with st.expander("Setup details"):
                 st.text(str(exc))
     else:
-        st.info("**AI suggestions are optional and not set up.** To add them, run `python -m pip install --pre \"thirdcheck[app,ai]\"`, then `thirdcheck model install`.")
+        st.info("**AI suggestions are optional and not set up.** To add them, run `python -m pip install --pre \"thirdcheck[app,ai]\"`, then `thirdcheck setup`.")
     signature = None
     st.subheader(copy["step1"])
     st.caption(copy["step1_help"])

@@ -13,52 +13,48 @@ The model suggests a label and shows the words it relied on. **You accept or cor
 ## What you need
 
 - A computer with about **16 GB of memory** and **5 GB of free disk space**
-- **llama.cpp**, a free program that runs the model
+- A Mac, Windows or Linux computer. Apple-chip Macs need macOS 13.3 or later. **Windows has not been tested yet**
 - Permission from your organization, if this is a work computer
 
 ## Set it up
 
 <Steps>
-  <Step title="Install the program that runs the model">
-    <Tabs>
-      <Tab title="Mac">
-        ```bash
-        brew install llama.cpp
-        ```
-        This uses [Homebrew](https://brew.sh).
-      </Tab>
-      <Tab title="Windows">
-        ```powershell
-        winget install llama.cpp
-        ```
-        This has not been tested on Windows.
-      </Tab>
-      <Tab title="Linux">
-        Follow the [llama.cpp instructions](https://github.com/ggml-org/llama.cpp).
-      </Tab>
-    </Tabs>
-  </Step>
   <Step title="Add AI to ThirdCheck">
     ```bash
     python -m pip install --pre --upgrade "thirdcheck[app,ai]"
     ```
   </Step>
-  <Step title="Download the model">
+  <Step title="Set up this computer">
     ```bash
-    thirdcheck model install
+    thirdcheck setup
     ```
-    This downloads 4.3 GB and checks that the file is correct. If it stops, run it again to continue.
+    This checks your computer, installs the right program to run the model, downloads the model (4.3 GB), and tries it on two fictional messages. If it stops, run it again to continue.
   </Step>
   <Step title="Use it">
     Run `thirdcheck app`, then open **TCPA-07** or **TCPA-03** in Fieldwork. Upload your files and choose **Analyze messages**.
   </Step>
 </Steps>
 
-To see what is ready or missing, run `thirdcheck model status`.
+To see what is ready or missing, run `thirdcheck setup --check`.
+
+### What gets downloaded
+
+| What | From |
+| --- | --- |
+| The model | [Hugging Face](https://huggingface.co/sv314/workpaper-slm-v0.5-nf4merge-GGUF) |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp), the free program that runs it | GitHub, or conda-forge for Intel Macs |
+
+ThirdCheck accepts only the exact files it was built for. The program goes in ThirdCheck's own folder and does not change the rest of your computer.
+
+<Accordion title="If your organization blocks these downloads">
+Ask your IT team to install llama.cpp and provide the model file. Then set `THIRDCHECK_LLAMA_SERVER` to the location of the `llama-server` program and `THIRDCHECK_MODEL_PATH` to the model file, and run `thirdcheck setup` to check them. ThirdCheck does not verify files you supply yourself.
+
+You can also use your own copy of llama.cpp this way for a Windows or Linux graphics card. The version ThirdCheck installs there uses only the processor.
+</Accordion>
 
 ## How long it takes
 
-On one Mac laptop, the model read about **1,000 different messages an hour**. Identical messages are read once, so a file full of "STOP" replies is much faster. You can see the time left while it works.
+On one Mac laptop, the model read about **1,000 different messages an hour**. Identical messages are read once, so a file full of "STOP" replies is much faster. Computers without a fast graphics chip, including Intel Macs, are slower. `thirdcheck setup` estimates the speed on yours, and the app shows the time left while it works.
 
 ## How accurate it is
 

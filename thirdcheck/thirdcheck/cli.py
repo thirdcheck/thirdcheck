@@ -152,10 +152,15 @@ def main(argv: list[str] | None = None) -> int:
     app.add_argument(
         "--no-browser", action="store_true", help="Do not open a browser window"
     )
-    model = sub.add_parser(
-        "model", help="Set up optional AI suggestions, which run on this computer"
+    setup = sub.add_parser(
+        "setup", help="Set up optional AI suggestions, which run on this computer"
     )
-    model.add_argument("action", choices=["install", "status"])
+    setup.add_argument(
+        "--check", action="store_true", help="Show what is ready without downloading"
+    )
+    setup.add_argument(
+        "--anyway", action="store_true", help="Continue on a computer with little memory"
+    )
     sample = sub.add_parser("sample", help="Save the fictional sample audit to a file")
     sample.add_argument("--output", type=Path, default=Path("tcpa-bank.json"))
     parser.add_argument(
@@ -176,15 +181,15 @@ def main(argv: list[str] | None = None) -> int:
             from .launcher import launch
 
             return launch(args.port, browser=not args.no_browser)
-        elif args.command == "model":
-            if any(find_spec(name) is None for name in ("pydantic", "huggingface_hub")):
+        elif args.command == "setup":
+            if any(find_spec(name) is None for name in ("pydantic", "huggingface_hub", "requests")):
                 raise ValueError(
                     "AI suggestions need extra components. Install them with: "
                     'python -m pip install "thirdcheck[app,ai]"'
                 )
             from .ai import install
 
-            ready = install.install() if args.action == "install" else install.status()
+            ready = install.status() if args.check else install.setup(args.anyway)
             return 0 if ready else 1
         elif args.command == "sample":
             if args.output.exists():

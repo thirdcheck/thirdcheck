@@ -1,36 +1,31 @@
-"""Download the local model and report whether this computer is ready to use it."""
+"""Set up AI suggestions on this computer, and report what is ready."""
 
 from __future__ import annotations
 
+import os
 import shutil
-import sys
+import time
+from pathlib import Path
 
+from . import runner
 from .local_model import (
     DEFAULT_GGUF_BYTES,
     DEFAULT_GGUF_REPO,
+    LocalEvidenceModel,
+    analyze_evidence,
     find_llama_server,
     resolve_gguf_path,
     server_url,
 )
 
-SERVER_HELP = {
-    "darwin": "brew install llama.cpp",
-    "win32": "winget install llama.cpp",
-}
+COMFORTABLE_MEMORY = 15e9  # A 16 GB computer reports slightly less on some systems.
+MINIMUM_MEMORY = 11e9
 
-
-def server_help() -> str:
-    command = SERVER_HELP.get(sys.platform)
-    if command:
-        return f"Install it with: {command}"
-    return "See https://github.com/ggml-org/llama.cpp for how to install it."
-
-
-def _server_line() -> tuple[bool, str]:
-    try:
-        return True, f"Model runner: ready ({find_llama_server()})"
-    except FileNotFoundError as exc:
-        return False, f"Model runner: missing. {exc}\n  {server_help()}"
+# Fictional messages. The first also loads the model, so only the second is timed.
+TRIAL_MESSAGES = (
+    ("Please stop texting me.", "REVOCATION_SIGNAL"),
+    ("Thanks, I got the statement you sent last week.", None),
+)
 
 
 def status() -> bool:
@@ -43,47 +38,105 @@ def status() -> bool:
         model = resolve_gguf_path(local_files_only=True, expected_sha256=None)
         found, line = True, f"Model: downloaded ({model})"
     except (ImportError, OSError, ValueError):
-        found, line = False, "Model: not downloaded. Run: thirdcheck model install"
+        found, line = False, "Model: not downloaded"
     print(line)
-    runner, line = _server_line()
+    try:
+        ready, line = True, f"Model runner: ready ({find_llama_server()})"
+    except FileNotFoundError as exc:
+        ready, line = False, f"Model runner: missing. {exc}"
     print(line)
-    if found and runner:
+    if found and ready:
         print("Ready. Open the app and choose TCPA-03 or TCPA-07.")
-    return found and runner
+    else:
+        print("To finish, run: thirdcheck setup")
+    return found and ready
 
 
-def install() -> bool:
-    """Download the pinned model, verify it, then check for the model runner."""
+def setup(anyway: bool = False) -> bool:
+    """Check the computer, install what is missing, then try the real model."""
+    if server_url():
+        return status()
+    _check_computer(anyway)
+    print("\nStep 1 of 3: the program that runs the model")
+    if os.environ.get("THIRDCHECK_LLAMA_SERVER"):
+        program = find_llama_server()
+        runner.check_runner(program)
+        print(f"Using your own copy: {program}")
+    else:
+        print(f"Installed and checked: {runner.install_runner()}")
+    print("\nStep 2 of 3: the model")
+    _install_model()
+    print("\nStep 3 of 3: a trial with two fictional messages")
+    _trial()
+    print("\nReady. Run: thirdcheck app\nThen choose TCPA-03 or TCPA-07.")
+    return True
+
+
+def _check_computer(anyway: bool) -> None:
+    computer = runner.this_computer()
+    memory = runner.memory_bytes()
+    size = f" with {memory / 2**30:.0f} GB of memory" if memory else ""
+    print(f"This is a {runner.NAMES.get(computer, ' '.join(computer))}{size}.")
+    if memory and memory < MINIMUM_MEMORY and not anyway:
+        raise ValueError(
+            "The model needs about 16 GB of memory, so it would probably not work here. "
+            "Nothing was downloaded. The rest of ThirdCheck works without it. "
+            "To try anyway, run: thirdcheck setup --anyway"
+        )
+    if memory and memory < COMFORTABLE_MEMORY:
+        print("The model works best with 16 GB, so it may be slow here. Close other large apps.")
+    if computer == ("darwin", "x64"):
+        print("AI suggestions work on Intel Macs, but are slower than on Apple chips.")
+
+
+def _install_model() -> None:
+    """Download the pinned model and verify it."""
     from huggingface_hub.constants import HF_HUB_CACHE
     from huggingface_hub.errors import RepositoryNotFoundError
 
     try:
         resolve_gguf_path(local_files_only=True)
-        print("The model is already downloaded and verified.")
+        print("Already downloaded and verified.")
+        return
     except (OSError, ValueError):
-        size = DEFAULT_GGUF_BYTES / 1e9
-        folder = next(p for p in _parents(HF_HUB_CACHE) if p.exists())
-        free = shutil.disk_usage(folder).free
-        if free < DEFAULT_GGUF_BYTES * 1.1:
-            raise ValueError(
-                f"The model needs {size:.1f} GB, but only {free / 1e9:.1f} GB is free "
-                f"in {folder}."
-            ) from None
-        print(f"Downloading the model ({size:.1f} GB). This can take a while.")
-        print("If it stops, run the same command to continue.")
-        try:
-            resolve_gguf_path()
-        except RepositoryNotFoundError:
-            raise ValueError(
-                f"The model {DEFAULT_GGUF_REPO} is not available to you. If it is "
-                "private, sign in with: hf auth login"
-            ) from None
-        print("Downloaded and verified.")
-    return status()
+        if os.environ.get("THIRDCHECK_MODEL_PATH"):
+            raise
+    size = DEFAULT_GGUF_BYTES / 1e9
+    cache = Path(HF_HUB_CACHE).expanduser()
+    folder = next(p for p in (cache, *cache.parents) if p.exists())
+    free = shutil.disk_usage(folder).free
+    if free < DEFAULT_GGUF_BYTES * 1.1:
+        raise ValueError(
+            f"The model needs {size:.1f} GB, but only {free / 1e9:.1f} GB is free "
+            f"in {folder}."
+        )
+    print(f"Downloading {size:.1f} GB. This can take a while.")
+    print("If it stops, run the same command to continue.")
+    try:
+        resolve_gguf_path()
+    except RepositoryNotFoundError:
+        raise ValueError(
+            f"The model {DEFAULT_GGUF_REPO} is not available to you. If it is "
+            "private, sign in with: hf auth login"
+        ) from None
+    print("Downloaded and verified.")
 
 
-def _parents(path):
-    from pathlib import Path
-
-    current = Path(path).expanduser()
-    return [current, *current.parents]
+def _trial() -> None:
+    """Prove the runner and model work together, and estimate the speed."""
+    print("Loading the model. This can take a few minutes the first time.")
+    try:
+        with LocalEvidenceModel(request_timeout=300.0) as model:
+            for text, expected in TRIAL_MESSAGES:
+                started = time.monotonic()
+                result = analyze_evidence("TCPA-07", text, {"channel": "sms"}, model=model)
+                seconds = time.monotonic() - started
+                if not result.valid or expected not in (None, result.label):
+                    raise ValueError(
+                        "The model ran but misread a simple message, so do not use it "
+                        "on this computer. Please report this in the project's Issues."
+                    )
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"The model did not run: {exc}") from exc
+    print(f"It works. One message took {seconds:.1f} seconds, so expect roughly "
+          f"{max(1, round(3600 / max(seconds, 0.1), -1)):,.0f} different messages an hour.")

@@ -18,6 +18,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from thirdcheck.ai.prompts import build_messages
+from thirdcheck.ai.runner import installed_runner
 from thirdcheck.ai.schemas import (
     OUTPUT_MODELS,
     SCHEMA_VERSION,
@@ -164,7 +165,7 @@ def gbnf_grammar_for_task(task: Task) -> str:
 
 
 def find_llama_server(explicit: Path | None = None) -> Path:
-    """Locate the ``llama-server`` binary from explicit path, env, PATH, or cache."""
+    """Locate ``llama-server``: explicit path, env, the copy setup installed, then PATH."""
     if explicit is not None:
         if not explicit.is_file():
             raise FileNotFoundError(f"llama-server not found at {explicit}")
@@ -177,12 +178,14 @@ def find_llama_server(explicit: Path | None = None) -> Path:
                 f"THIRDCHECK_LLAMA_SERVER does not exist: {candidate}"
             )
         return candidate
+    installed = installed_runner()
+    if installed:
+        return installed
     on_path = shutil.which("llama-server")
     if on_path:
         return Path(on_path)
     raise FileNotFoundError(
-        "llama-server was not found. Install llama.cpp, or set "
-        "THIRDCHECK_LLAMA_SERVER to its location."
+        "llama-server was not found."
     )
 
 
@@ -256,7 +259,7 @@ class LocalEvidenceModel:
         gpu_layers: int | None = None,
         local_files_only: bool = False,
         request_timeout: float = 120.0,
-        startup_timeout: float = 120.0,
+        startup_timeout: float = 300.0,
         grammar_constrained: bool = True,
     ) -> None:
         self.model_path = model_path

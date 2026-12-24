@@ -27,12 +27,14 @@ Fixed rules decide the checks, and the same data gives the same results. **You d
 
 ## Optional AI suggestions
 
-For two tests, a model on your own computer can suggest how to read each message. You accept or correct every suggestion. It needs about 16 GB of memory, 5 GB of disk space and [llama.cpp](https://github.com/ggml-org/llama.cpp).
+For two tests, a model on your own computer can suggest how to read each message. You accept or correct every suggestion. It needs about 16 GB of memory and 5 GB of disk space.
 
 ```sh
 python -m pip install --pre "thirdcheck[app,ai]"
-thirdcheck model install
+thirdcheck setup
 ```
+
+`thirdcheck setup` picks the right version of [llama.cpp](https://github.com/ggml-org/llama.cpp) for your computer, downloads the model and tries it. It has not been tested on Windows yet.
 
 The model can miss opt-out requests, so always check a sample of what it does not flag. [Read about its accuracy and limits](https://individual-328190db.mintlify.site/ai-suggestions).
 

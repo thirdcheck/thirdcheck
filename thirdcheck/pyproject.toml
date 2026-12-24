@@ -30,7 +30,13 @@ Issues = "https://github.com/thirdcheck/thirdcheck/issues"
 thirdcheck = "thirdcheck.cli:main"
 
 [project.optional-dependencies]
-ai = ["pydantic>=2.7,<3", "huggingface_hub>=0.34,<2"]
+ai = [
+  "pydantic>=2.7,<3",
+  "huggingface_hub>=0.34,<2",
+  "requests>=2.32,<3",
+  # Unpacks the model runner for Intel Macs.
+  "zstandard>=0.22,<1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
 app = ["streamlit>=1.66,<2", "pandas>=2.2,<3", "openpyxl>=3.1,<4"]
 
 [tool.setuptools.packages.find]

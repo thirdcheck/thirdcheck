@@ -75,12 +75,32 @@ jobs:
           done
           exit 1
 
+  # Installs the real model runner on each kind of computer and starts it.
+  # The model itself is too large to download here.
+  model-runner:
+    name: Model runner / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: thirdcheck
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[ai]"
+      - run: python -c "from thirdcheck.ai.runner import install_runner; print(install_runner())"
+
   # The one check to require in branch protection. It always runs and passes
   # only when every job above has passed.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [tcpa-lint, tcpa-engine, tcpa-app]
+    needs: [tcpa-lint, tcpa-engine, tcpa-app, model-runner]
     runs-on: ubuntu-latest
     steps:
       - name: Check results
