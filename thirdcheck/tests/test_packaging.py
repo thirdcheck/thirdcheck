@@ -31,7 +31,12 @@ class PackagingTests(unittest.TestCase):
         error = io.StringIO()
         with patch("importlib.util.find_spec", return_value=None), contextlib.redirect_stderr(error):
             self.assertEqual(main(["app"]), 2)
-        self.assertIn('pip install "thirdcheck[app]"', error.getvalue())
+        self.assertIn('pip install --upgrade thirdcheck', error.getvalue())
+
+    def test_data_connections_are_optional(self):
+        project = tomllib.loads((PROJECT / "pyproject.toml").read_text())["project"]
+        self.assertFalse([item for item in project["dependencies"] if "snowflake" in item or "databricks" in item])
+        self.assertLessEqual({"snowflake", "databricks"}, set(project["optional-dependencies"]))
 
     def test_busy_port_is_explained(self):
         error = io.StringIO()

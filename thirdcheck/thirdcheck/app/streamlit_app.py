@@ -12,6 +12,9 @@ import streamlit as st
 
 from thirdcheck import load_catalog
 from thirdcheck.app.audit_period_view import engagement_period, future_notice
+from thirdcheck.app.databricks_source import (
+    connect_sidebar as connect_databricks_sidebar,
+)
 from thirdcheck.app.engagement_store import data_directory
 from thirdcheck.app.engagement_ui import (
     configure_storage,
@@ -22,13 +25,19 @@ from thirdcheck.app.engagement_ui import (
     render_storage_sidebar,
     rerun,
 )
+from thirdcheck.app.evidence_sources import (
+    CONNECTOR_LABELS,
+    choose_connector_file,
+    choose_source,
+    evidence_input,
+)
 from thirdcheck.app.guided_evidence import (
+    SOURCE_STYLES,
     evidence_guide,
     evidence_role_name,
     review_columns,
     show_attached_evidence,
     show_evidence_source,
-    show_snowflake_source,
 )
 from thirdcheck.app.procedure_runner import (
     PROCEDURE_GUIDANCE,
@@ -48,12 +57,7 @@ from thirdcheck.app.scoping import (
     procedure_phase,
     scope_decision_for,
 )
-from thirdcheck.app.snowflake_source import (
-    ICON,
-    choose_snowflake_file,
-    connect_sidebar,
-    evidence_input,
-)
+from thirdcheck.app.snowflake_source import connect_sidebar as connect_snowflake_sidebar
 from thirdcheck.app.test_design_view import render_test_design
 from thirdcheck.app.testing_methods import (
     BOTH,
@@ -63,7 +67,7 @@ from thirdcheck.app.testing_methods import (
     chosen,
     coverage,
 )
-from thirdcheck.app.upload_state import clear_upload, remember_upload
+from thirdcheck.app.upload_state import CONNECTORS, clear_upload, remember_upload
 from thirdcheck.app.workflow_state import (
     engagement_zip,
     evidence_roles,
@@ -375,13 +379,13 @@ def record_run(proc_id, output, source, sample=False):
         "engagement": deepcopy(ss.engagement),
         "procedure_notes": ss.test_notes.get(proc_id, ""),
         "procedure_snapshot": procedure_snapshot(proc_id),
-        "evidence_manifest": snowflake_manifest(proc_id),
+        "evidence_manifest": connector_manifest(proc_id),
     }
     ss.stage = "Review"
     rerun()
 
 
-def snowflake_manifest(proc_id):
+def connector_manifest(proc_id):
     spec = PROCEDURE_SPECS[proc_id]
     slots = {"primary": spec.get("population_table", "communications"),
              "supporting": spec.get("supporting_table")}
@@ -390,7 +394,7 @@ def snowflake_manifest(proc_id):
          "sha256": hashlib.sha256(item["bytes"]).hexdigest(),
          **{key: item[key] for key in ("source", "source_table", "source_account", "query_id")}}
         for slot, item in ss.procedure_uploads.get(proc_id, {}).items()
-        if item.get("source") == "snowflake"
+        if item.get("source") in CONNECTORS
     ]
 
 
@@ -499,7 +503,7 @@ def render_csv_procedure(proc_id):
         up_supp = _show_saved_upload(proc_id, "supporting", up_supp, supp_table)
         if up_supp:
             supp_complete = True
-            supp_ref = f"{'snowflake' if up_supp.from_snowflake else 'upload'}://{up_supp.name}"
+            supp_ref = f"{up_supp.reference_scheme}://{up_supp.name}"
         else:
             supp_complete = False
             supp_ref = ""
@@ -761,8 +765,17 @@ def add_files(test_id):
         st.markdown("#### Saved audit files in this engagement")
         for digest, item in available.items():
             label, action = st.columns([5, 1])
-            name = item['name'].removesuffix('.csv') if item.get('source') == 'snowflake' else item['name']
-            label.caption(f"📄 {name} · {'Snowflake snapshot' if item.get('source') == 'snowflake' else 'Fictional practice file' if item.get('fictional') else 'Uploaded evidence'} · Available for reuse")
+            name = item["name"]
+            provider = item.get("source")
+            if provider in CONNECTORS:
+                name = name.removesuffix(".csv")
+                icon = SOURCE_STYLES[provider][0]
+                description = f"{CONNECTOR_LABELS[provider]} snapshot"
+            else:
+                extension = Path(name).suffix.lower().lstrip(".")
+                icon = SOURCE_STYLES.get(extension, SOURCE_STYLES["csv"])[0]
+                description = "Fictional practice file" if item.get("fictional") else "Uploaded evidence"
+            label.caption(f"{icon} {name} · {description} · Available for reuse")
             action.button("Remove", key=f"remove_{digest}", on_click=remove_audit_file,
                           args=(digest,), width="stretch", help=f"Remove {item['name']} from this engagement")
     else:
@@ -776,14 +789,12 @@ def choose_table(test_id, role, index, single=False):
     available = audit_files()
     saved_manifest = next((m for m in ss.prepared.get(test_id, {}).get("manifests", []) if m["table"] == table), {})
     saved_file = saved_manifest.get("sha256")
-    source = st.radio(f"Data source for {human(table).lower()}", ["Uploaded file", "Snowflake"],
-                      index=int(available.get(saved_file, {}).get("source") == "snowflake"),
-                      horizontal=True, key=f"source_{test_id}_{table}",
-                      format_func=lambda value: f"{ICON} Snowflake" if value == "Snowflake" else value)
-    if source == "Snowflake":
+    connector = choose_source(f"Data source for {human(table).lower()}", "Uploaded file",
+                              available.get(saved_file, {}).get("source"), key=f"source_{test_id}_{table}")
+    if connector:
         st.caption("Bring in the full table or view. Check date coverage below before running the procedure.")
-        imported = choose_snowflake_file(test_id, table)
-        selection_key = f"_snowflake_evidence_{test_id}_{table}"
+        imported = choose_connector_file(connector, test_id, table)
+        selection_key = f"_{connector}_evidence_{test_id}_{table}"
         if imported:
             digest, item = imported
             ss.library[digest] = {**item, "sha256": digest}
@@ -793,10 +804,10 @@ def choose_table(test_id, role, index, single=False):
             ss[selection_key] = digest
         available = audit_files()
         selected = ss.get(selection_key) or saved_file
-        if available.get(selected, {}).get("source") != "snowflake":
+        if available.get(selected, {}).get("source") != connector:
             return None, None
     else:
-        available = {key: item for key, item in available.items() if item.get("source") != "snowflake"}
+        available = {key: item for key, item in available.items() if item.get("source") not in CONNECTORS}
         if single and not available:
             st.caption("Upload the communication records file above to continue.")
             return None, None
@@ -815,7 +826,7 @@ def choose_table(test_id, role, index, single=False):
     item = available[selected]
     try:
         data = item["bytes"]
-        display_name = item["name"].removesuffix(".csv") if item.get("source") == "snowflake" else item["name"]
+        display_name = item["name"].removesuffix(".csv") if item.get("source") in CONNECTORS else item["name"]
         if item["name"].lower().endswith(".xlsx"):
             from io import BytesIO
             book = pd.ExcelFile(BytesIO(data))
@@ -828,17 +839,17 @@ def choose_table(test_id, role, index, single=False):
         required_fields = [(key, label) for key, label, required in fields if required]
         auto_matched = sum(key in headers for key, _ in required_fields)
         show_evidence_source(display_name, source=item.get("source") if item.get("source") in
-                             {"snowflake", "databricks"} else Path(item["name"]).suffix.lower().lstrip("."),
+                             CONNECTORS else Path(item["name"]).suffix.lower().lstrip("."),
                              count=len(rows), role=evidence_role_name(table))
         count_col, found_col = st.columns(2)
-        count_col.metric("Records in this file", f"{len(rows):,}")
+        count_col.metric("Records", f"{len(rows):,}")
         found_col.metric("Required information found", f"{auto_matched} of {len(required_fields)}")
         if auto_matched == len(required_fields):
             st.success("We found the information this test needs. Check the sample rows before continuing.")
         else:
             missing_labels = [label.replace(" (required)", "") for key, label in required_fields if key not in headers]
             st.warning("We could not identify: " + ", ".join(missing_labels) + ". Tell us where to find it below.")
-        st.caption("Sample rows from your original file. Check that dates, identifiers and other values look right.")
+        st.caption("Sample rows from your source. Check that dates, identifiers and other values look right.")
         st.dataframe(pd.DataFrame(rows).head(8), hide_index=True, width="stretch")
         with st.expander(f"Column mapping · {evidence_role_name(table)}",
                          expanded=auto_matched != len(required_fields)):
@@ -924,7 +935,7 @@ def evidence(test_id):
         st.caption("Upload your audit evidence to run this test.")
     spec = PROCEDURE_SPECS[test_id]
     st.markdown('<div class="evidence-intro"><strong>Add your audit data</strong>'
-                '<span>Upload a file or choose a Snowflake table for each dataset. We will show a 10-row preview and match column names before running the check.</span></div>',
+                '<span>Upload a file or choose a Snowflake or Databricks table for each dataset. We will show a 10-row preview and match column names before running the check.</span></div>',
                 unsafe_allow_html=True)
     st.markdown("#### Files this test needs")
     for role in evidence_roles(spec):
@@ -989,10 +1000,11 @@ def evidence(test_id):
     if test_id == "TCPA-02":
         timezone = st.selectbox("Source partition timezone", ["UTC", "America/New_York", "America/Chicago", "America/Los_Angeles"])
     ready = files_ready and complete and bool(reference.strip()) and (not apply_scope or bool(scope_ref.strip()))
-    from_snowflake = any(item.get("source") == "snowflake" for item in manifests)
+    connected = [title for name, title in CONNECTOR_LABELS.items()
+                 if any(item.get("source") == name for item in manifests)]
     payload = {"mode": "uploaded", "tables": tables, "manifests": manifests,
                "fictional": fictional_upload,
-               "name": "Audit evidence including Snowflake snapshots" if from_snowflake else
+               "name": f"Audit evidence including {' and '.join(connected)} snapshots" if connected else
                "Downloaded fictional CSVs" if fictional_upload else "Uploaded audit evidence",
                "complete": complete, "reference": reference.strip(), "apply_scope": apply_scope,
                "scope_ref": scope_ref.strip(), "timezone": timezone}
@@ -2355,11 +2367,11 @@ def render_workpapers():
             if key in ss.runs:
                 run = ss.runs[key]
                 source = str(run.get("source", "See evidence references"))
-                snowflake = next((item for item in run.get("evidence_manifest", [])
-                                  if item.get("source") == "snowflake" and
+                connected = next((item for item in run.get("evidence_manifest", [])
+                                  if item.get("source") in CONNECTORS and
                                   item.get("file", "").removesuffix(".csv") == source.removesuffix(".csv")), None)
-                if snowflake:
-                    show_snowflake_source(source.removesuffix(".csv"))
+                if connected:
+                    show_evidence_source(source.removesuffix(".csv"), source=connected["source"])
                 else:
                     st.write("**Evidence source** · " + source)
                 st.caption(" · ".join(f"{LABELS.get(k, k)} · {v:,}" for k, v in run["report"]["summary"].items() if v))
@@ -2402,7 +2414,8 @@ with st.sidebar:
     st.caption(f"{ss.engagement['start']:%b %d} – {ss.engagement['end']:%b %d, %Y}")
     st.caption(f"{len(ss.selected_tests)} tests selected · {sum(len(slots) for slots in ss.procedure_uploads.values())} attached files")
     st.divider()
-    connect_sidebar()
+    connect_snowflake_sidebar()
+    connect_databricks_sidebar()
     st.divider()
     render_storage_sidebar()
     with st.expander("Source and coverage"):

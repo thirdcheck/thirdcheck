@@ -14,6 +14,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from thirdcheck.app.evidence_sources import evidence_input
 from thirdcheck.app.guided_evidence import (
     evidence_guide,
     evidence_role_name,
@@ -44,7 +45,6 @@ from thirdcheck.app.slm_demo import (
     slm_available,
     summary_cards_html,
 )
-from thirdcheck.app.snowflake_source import evidence_input
 from thirdcheck.app.upload_state import clear_upload, remember_upload
 from thirdcheck.workspace import read_table
 
@@ -212,11 +212,11 @@ def render_slm_review(task_id, on_scored=None):
             st.caption("The AI only suggests labels, and it can miss indirect or hostile wording. "
                        "Check a sample of the messages it does not flag, and accept or correct each suggestion.")
         except (OSError, ImportError, ValueError, RuntimeError) as exc:
-            st.warning("**AI suggestions are not ready.** In Terminal, run `thirdcheck setup` to finish.")
+            st.warning("**AI suggestions are not ready.** In Terminal, run `thirdcheck setup --connect none --ai` to finish.")
             with st.expander("Setup details"):
                 st.text(str(exc))
     else:
-        st.info("**AI suggestions are optional and not set up.** To add them, run `python -m pip install --pre \"thirdcheck[app,ai]\"`, then `thirdcheck setup`.")
+        st.info("**AI suggestions are optional and not set up.** To add them, run `thirdcheck setup --connect none --ai`.")
     signature = None
     st.subheader(copy["step1"])
     st.caption(copy["step1_help"])
@@ -252,7 +252,7 @@ def render_slm_review(task_id, on_scored=None):
         )
         if up_supp:
             supp_complete = True
-            supp_ref = f"{'snowflake' if up_supp.from_snowflake else 'upload'}://{up_supp.name}"
+            supp_ref = f"{up_supp.reference_scheme}://{up_supp.name}"
         elif task_id == "TCPA-07":
             supp_complete = False
             supp_ref = ""

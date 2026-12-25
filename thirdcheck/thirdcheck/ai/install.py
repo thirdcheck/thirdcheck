@@ -68,8 +68,19 @@ def setup(anyway: bool = False) -> bool:
     _install_model()
     print("\nStep 3 of 3: a trial with two fictional messages")
     _trial()
-    print("\nReady. Run: thirdcheck app\nThen choose TCPA-03 or TCPA-07.")
+    print("AI suggestions are ready for TCPA-03 and TCPA-07.")
     return True
+
+
+def memory_problem() -> str:
+    """Why the model would probably not work here, or an empty string."""
+    memory = runner.memory_bytes()
+    if server_url() or not memory or memory >= MINIMUM_MEMORY:
+        return ""
+    return (
+        f"The model needs about 16 GB of memory, and this computer has {memory / 2**30:.0f} GB. "
+        "The rest of ThirdCheck works without it. To try anyway, run: thirdcheck setup --anyway"
+    )
 
 
 def _check_computer(anyway: bool) -> None:
@@ -77,12 +88,8 @@ def _check_computer(anyway: bool) -> None:
     memory = runner.memory_bytes()
     size = f" with {memory / 2**30:.0f} GB of memory" if memory else ""
     print(f"This is a {runner.NAMES.get(computer, ' '.join(computer))}{size}.")
-    if memory and memory < MINIMUM_MEMORY and not anyway:
-        raise ValueError(
-            "The model needs about 16 GB of memory, so it would probably not work here. "
-            "Nothing was downloaded. The rest of ThirdCheck works without it. "
-            "To try anyway, run: thirdcheck setup --anyway"
-        )
+    if not anyway and (problem := memory_problem()):
+        raise ValueError(f"{problem}\nThe model was not downloaded.")
     if memory and memory < COMFORTABLE_MEMORY:
         print("The model works best with 16 GB, so it may be slow here. Close other large apps.")
     if computer == ("darwin", "x64"):

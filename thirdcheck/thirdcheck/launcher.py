@@ -61,8 +61,8 @@ def _open_browser(port: int, process: subprocess.Popen) -> None:
 def launch(port: int = 8501, browser: bool = True) -> int:
     if any(importlib.util.find_spec(name) is None for name in REQUIRED):
         raise ValueError(
-            "The app needs extra components. Install them with: "
-            'python -m pip install "thirdcheck[app]"'
+            "Part of ThirdCheck is missing. Repair it with: "
+            "python -m pip install --upgrade thirdcheck"
         )
     if port_in_use(port):
         raise ValueError(

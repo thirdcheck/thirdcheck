@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,8 +8,20 @@ dynamic = ["version"]
 description = "Open-source audit testing for the third line, from regulation to workpaper. Starts with TCPA."
 readme = "PYPI.md"
 requires-python = ">=3.11"
-dependencies = ["snowflake-connector-python>=3.15,<5"]
-license = {text = "Apache-2.0"}
+dependencies = [
+  # The app
+  "streamlit>=1.66,<2",
+  "pandas>=2.2,<3",
+  "openpyxl>=3.1,<4",
+  # AI suggestions. "thirdcheck setup" downloads the model itself.
+  "pydantic>=2.7,<3",
+  "huggingface_hub>=0.34,<2",
+  "requests>=2.32,<3",
+  # Unpacks the model runner for Intel Macs.
+  "zstandard>=0.22,<1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [
   {name = "Santosh Vasudevan"},
   {name = "Arunprakash Nagarajan"},
@@ -30,14 +42,13 @@ Issues = "https://github.com/thirdcheck/thirdcheck/issues"
 thirdcheck = "thirdcheck.cli:main"
 
 [project.optional-dependencies]
-ai = [
-  "pydantic>=2.7,<3",
-  "huggingface_hub>=0.34,<2",
-  "requests>=2.32,<3",
-  # Unpacks the model runner for Intel Macs.
-  "zstandard>=0.22,<1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
-]
-app = ["streamlit>=1.66,<2", "pandas>=2.2,<3", "openpyxl>=3.1,<4"]
+# "thirdcheck setup" installs these for the people who choose them. Keep them in
+# step with CONNECTORS in thirdcheck/app/connector_addons.py.
+snowflake = ["snowflake-connector-python>=3.15,<5"]
+databricks = ["databricks-sql-connector>=3.3,<5"]
+# Now always included. Kept so that older install commands still work.
+app = []
+ai = []
 
 [tool.setuptools.packages.find]
 include = ["thirdcheck*"]

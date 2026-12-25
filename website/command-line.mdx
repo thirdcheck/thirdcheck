@@ -13,8 +13,9 @@ Most auditors only need `thirdcheck app`. These commands are useful for automati
 | `thirdcheck sample` | Save the fictional sample audit as `tcpa-bank.json` |
 | `thirdcheck run` | Run checks on a JSON file |
 | `thirdcheck reproduce` | Run the checks again and compare them with a saved report |
-| `thirdcheck setup` | Set up optional [AI suggestions](/ai-suggestions) on this computer |
-| `thirdcheck setup --check` | Show whether AI suggestions are ready, without downloading anything |
+| `thirdcheck setup` | Choose data connections and [AI suggestions](/ai-suggestions) for this computer |
+| `thirdcheck setup --connect snowflake --no-ai` | Set up without questions. Use `none`, `snowflake`, `databricks` or `both`, and `--ai` or `--no-ai` |
+| `thirdcheck setup --check` | Show which connections and AI parts are ready, without downloading anything |
 | `thirdcheck --version` | Show the installed version |
 
 ## Try it with the sample

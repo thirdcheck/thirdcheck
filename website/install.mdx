@@ -3,80 +3,111 @@ title: "Install"
 description: "Get ThirdCheck running on your computer."
 ---
 
-## 1. Check your Python version
+## 1. Install
 
-You need **Python 3.11 or later**. Many computers have an older version, so check first:
+ThirdCheck needs Python 3.11 or later, and many Macs come with 3.9. We recommend **uv**, a free tool that gets the right Python for ThirdCheck and leaves the one on your computer alone.
 
 <Tabs>
   <Tab title="Mac or Linux">
+    Open **Terminal** and run these one at a time:
     ```bash
-    python3 --version
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    source $HOME/.local/bin/env
+    uv tool install --python 3.12 thirdcheck
     ```
   </Tab>
   <Tab title="Windows">
+    Open **PowerShell** and run:
     ```powershell
-    py --version
+    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
     ```
+    Open a new PowerShell window, then run:
+    ```powershell
+    uv tool install --python 3.12 thirdcheck
+    ```
+    The app has not been tested on Windows.
   </Tab>
-</Tabs>
-
-If it shows 3.10 or lower, install a newer version from [python.org](https://www.python.org/downloads/), then open a new terminal window. If you installed Python 3.12, use `python3.12` in place of `python3` below, or `py -3.12` in place of `py` on Windows.
-
-<Accordion title="I use Conda">
-  If your prompt starts with `(base)`, you can add a newer Python without changing your existing one:
-
-  ```bash
-  conda create -y -n thirdcheck python=3.12
-  conda activate thirdcheck
-  python -m pip install --pre "thirdcheck[app]"
-  thirdcheck app
-  ```
-
-  You can then skip step 2. To start ThirdCheck again later, run the `conda activate` line, then `thirdcheck app`.
-</Accordion>
-
-## 2. Install and start
-
-<Tabs>
-  <Tab title="Mac or Linux">
+  <Tab title="I already use Python">
+    Check that `python3 --version` shows 3.11 or later, then:
     ```bash
     python3 -m venv thirdcheck-env
     source thirdcheck-env/bin/activate
-    python -m pip install --pre "thirdcheck[app]"
-    thirdcheck app
+    python -m pip install thirdcheck
     ```
-  </Tab>
-  <Tab title="Windows">
-    ```powershell
-    py -m venv thirdcheck-env
-    thirdcheck-env\Scripts\activate
-    python -m pip install --pre "thirdcheck[app]"
-    thirdcheck app
-    ```
-    This version has not been tested on Windows.
+    On Windows, use `py -m venv thirdcheck-env`, then `thirdcheck-env\Scripts\activate`. Run the `activate` line again each time you open a new window.
   </Tab>
 </Tabs>
 
-The first two commands create a separate space for ThirdCheck, so it does not affect other Python tools. `--pre` is needed because this is an early version.
+The first command downloads and runs [uv's official installer](https://docs.astral.sh/uv/getting-started/installation/). On a work computer, ask your IT team first.
+
+## 2. Set up
+
+```bash
+thirdcheck setup
+```
+
+Setup asks two questions and installs only what you choose:
+
+```mermaid
+flowchart TD
+    Q1{"Where is your data?"}
+    Q1 -->|1| A["CSV or Excel<br/>Nothing extra"]
+    Q1 -->|2| B["Snowflake<br/>Adds its connector"]
+    Q1 -->|3| C["Databricks<br/>Adds its connector"]
+    Q1 -->|4| D["Both<br/>Adds both connectors"]
+    A --> Q2{"Set up AI suggestions?"}
+    B --> Q2
+    C --> Q2
+    D --> Q2
+    Q2 -->|Yes| E["Downloads the model, 4.3 GB"]
+    Q2 -->|No| F["Skips the download"]
+```
+
+**Not sure? Press Enter for both questions.** You get CSV and Excel uploads, with AI. You can upload files whatever you choose, and you can run `thirdcheck setup` again to add a connection.
+
+[AI suggestions](/ai-suggestions) help with two of the tests and need about 16 GB of memory. Setup skips them on smaller computers. The rest of ThirdCheck works without them.
+
+## 3. Start
+
+```bash
+thirdcheck app
+```
 
 Your browser opens ThirdCheck at `http://127.0.0.1:8501`. That address works only on your own computer.
 
-**To stop,** press `Ctrl+C` in the terminal. **To start again,** run the `activate` command, then `thirdcheck app`.
+**To stop,** press `Ctrl+C` in the terminal. **To start again,** run `thirdcheck app`.
+
+**To use Snowflake or Databricks,** open **Data Connectors** in the left sidebar and sign in. Databricks asks for your workspace host, the SQL warehouse HTTP path and an access token.
+
+**To save results there,** choose Snowflake or Databricks under **Write test results**. Your account needs permission to create tables in the schema you choose, and to replace a table if you confirm an overwrite. For Databricks, the SQL warehouse must also support temporary tables.
+
+## Set up without questions
+
+IT teams can choose in the command instead:
+
+| Command | What it sets up |
+| --- | --- |
+| `thirdcheck setup --connect none --no-ai` | CSV and Excel only |
+| `thirdcheck setup --connect snowflake --no-ai` | Snowflake, without AI |
+| `thirdcheck setup --connect both --ai` | Everything |
 
 ## Common problems
 
 | What you see | What to do |
 | --- | --- |
 | `Port 8501 is already in use` | ThirdCheck may already be open in another window. Close it, or run `thirdcheck app --port 8502`. |
-| `The app needs extra components` | Install with `[app]` in the name, as shown above. |
-| `command not found: thirdcheck` | Run the `activate` command again, then retry. |
-| `No matching distribution found` | Your Python is probably older than 3.11. See [step 1](#1-check-your-python-version). Also check that you included `--pre`. |
+| `Part of ThirdCheck is missing` | Install it again with the command in [step 1](#1-install). |
+| `The Snowflake connection is not installed`, or Databricks | Run `thirdcheck setup` and choose it. |
+| `command not found: thirdcheck` | Run `uv tool update-shell`, then open a new window. If you installed with pip, run the `activate` command again. |
+| `No matching distribution found` | Your Python is older than 3.11. Use uv, as shown in [step 1](#1-install). |
 
 ## Update or remove
 
-```bash
-python -m pip install --pre --upgrade "thirdcheck[app]"
-python -m pip uninstall thirdcheck
-```
+| | With uv | With pip |
+| --- | --- | --- |
+| **Update** | `uv tool upgrade thirdcheck` | `python -m pip install --upgrade thirdcheck` |
+| **Remove** | `uv tool uninstall thirdcheck` | `python -m pip uninstall thirdcheck` |
 
-Neither command deletes your saved work. See [where it is stored](/data-and-privacy).
+**After updating with uv, run `thirdcheck setup` again** if you use Snowflake or Databricks, because the update removes those connections. The AI model stays on your computer.
+
+None of these commands deletes your saved work. See [where it is stored](/data-and-privacy).
