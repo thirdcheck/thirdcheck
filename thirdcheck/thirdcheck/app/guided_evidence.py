@@ -7,6 +7,7 @@ from pathlib import Path
 import streamlit as st
 
 from thirdcheck.app.databricks_source import ICON as DATABRICKS_ICON
+from thirdcheck.app.plain_text import html_text, plain
 from thirdcheck.app.procedure_runner import sample_csv_downloads
 from thirdcheck.app.snowflake_source import ICON as SNOWFLAKE_ICON
 from thirdcheck.app.workflow_state import evidence_roles
@@ -59,6 +60,24 @@ def evidence_guide(test_id, spec):
         st.caption("Choose one source and check the row count and preview.")
 
 
+def confirm_completeness(test_id):
+    """Ask whether the files are complete. Returns (answered, confirmed, reference)."""
+    checked, not_checked = "Yes, I checked", "Not yet"
+    answer = st.radio(
+        "Did you check that these files include every record for the audit period?", [checked, not_checked],
+        index=None, horizontal=True, key=f"completeness_{test_id}",
+        help="Compare record counts or totals with a report from the source system. Matching column names do not show that a file is complete.")
+    if answer == checked:
+        reference = st.text_input("Where did you record that check?", key=f"coverage_ref_{test_id}",
+                                  placeholder="For example: dialer control totals, WP-13").strip()
+        return bool(reference), True, reference
+    if answer == not_checked:
+        st.warning("You can still run the check. The workpaper will say that completeness was not confirmed, and results "
+                   "that depend on it will show missing evidence.")
+        return True, False, ""
+    return False, False, ""
+
+
 SOURCE_STYLES = {
     "snowflake": (SNOWFLAKE_ICON, "Table obtained from Snowflake", "imported"),
     "databricks": (DATABRICKS_ICON, "Table obtained from Databricks", "imported"),
@@ -84,7 +103,7 @@ def show_evidence_source(name, *, source, count=None, role=None):
         st.markdown(f"{icon} **{title}**")
         st.markdown(
             f'<div style="font-family:monospace;font-weight:650;overflow-wrap:anywhere">'
-            f'{html.escape(name)}</div>',
+            f'{html_text(name)}</div>',
             unsafe_allow_html=True,
         )
         if count is not None:
@@ -116,7 +135,7 @@ def review_columns(headers, fields, name, count, prefix, *, table):
     missing = [label for key, label, required in fields if required and key not in headers]
     mapping = {}
     with st.expander(f"Column mapping · {role}", expanded=bool(missing)):
-        st.caption(f"Source · {name} · {count:,} records")
+        st.caption(f"Source · {plain(name)} · {count:,} records")
         if missing:
             st.warning("Choose the columns for " + ", ".join(missing))
         else:

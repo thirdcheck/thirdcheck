@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from tests.ui_support import click, execute, isolate, start
+from tests.ui_support import click, confirm, execute, isolate, start
 from thirdcheck.app.procedure_runner import (
     AUDITOR_METHOD_VALUES,
     PROCEDURE_GUIDANCE,
@@ -149,6 +149,7 @@ class ProcedureRunnerPageTests(unittest.TestCase):
         for widget, (name, data) in zip(app.file_uploader, files):
             widget.set_value((name, data, "text/csv"))
         app.run()
+        confirm(app, "TCPA-02")
         click(app, "proc_run_btn_TCPA-02")
         results = app.session_state["runs"]["TCPA-02"]["report"]["results"]
         self.assertEqual([r["status"] for r in results], ["NO_EXCEPTION"])

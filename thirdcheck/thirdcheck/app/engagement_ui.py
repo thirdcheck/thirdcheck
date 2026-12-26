@@ -10,11 +10,21 @@ from thirdcheck.app.engagement_store import (
     recovery_json,
     state_digest,
 )
+from thirdcheck.app.plain_text import plain
 
 
 def configure_storage(root, context):
     st.session_state._engagement_store = EngagementStore(root)
     st.session_state._source_context = context
+
+
+def _apply_last_save(last_save):
+    ss = st.session_state
+    if last_save and last_save["revision"] > ss.get("save_revision", 0):
+        ss.engagement_id = last_save["id"]
+        ss.saved_at = last_save["updated_at"]
+        ss._saved_digest = last_save["digest"]
+        ss.save_revision = last_save["revision"]
 
 
 def persist_engagement():
@@ -23,16 +33,20 @@ def persist_engagement():
         return True
     if "_engagement_store" not in ss:
         return True
+    # Any session_state access can be cut short by the auditor's next click. A plain
+    # dictionary cannot, so it always knows about a save that reached the database.
+    if "_last_save" not in ss:
+        ss._last_save = {}
+    last_save = ss._last_save
+    _apply_last_save(last_save)
     digest = state_digest(ss, ss._source_context)
     if digest == ss.get("_saved_digest"):
         return True
     try:
-        result = ss._engagement_store.save(ss, ss._source_context,
-                                           ss.get("engagement_id"), ss.get("save_revision", 0))
-        ss.engagement_id = result["id"]
-        ss.save_revision = result["revision"]
-        ss.saved_at = result["updated_at"]
-        ss._saved_digest = digest
+        store, context = ss._engagement_store, ss._source_context
+        engagement_id, revision = ss.get("engagement_id"), ss.get("save_revision", 0)
+        last_save.update(store.save(ss, context, engagement_id, revision), digest=digest)
+        _apply_last_save(last_save)
         ss.pop("save_error", None)
         return True
     except (OSError, ValueError) as exc:
@@ -128,7 +142,7 @@ def render_engagement_home():
         st.caption("Opening an engagement below replaces the unsaved session. Download the recovery file first if you need it. This is a recovery export, not an importable backup.")
     st.button("＋ Start a new engagement", type="primary", on_click=_new_engagement)
     if ss.get("home_error"):
-        st.error(ss.home_error)
+        st.error(plain(ss.home_error))
     if ss.get("home_notice"):
         st.success(ss.home_notice)
     saved = ss._engagement_store.list()
@@ -139,8 +153,8 @@ def render_engagement_home():
     for item in saved:
         with st.container(border=True):
             left, right = st.columns([4, 1.2])
-            left.markdown(f"**{item['name']}**")
-            left.caption(item["organization"] or "Setup in progress")
+            left.markdown(f"**{plain(item['name'])}**")
+            left.caption(plain(item["organization"]) or "Setup in progress")
             stamp = datetime.fromisoformat(item["updated_at"]).astimezone(timezone.utc)
             left.caption(f"Last saved {stamp:%b %d, %Y at %H:%M} UTC · {item['id'][:8]}")
             right.button("Continue", key=f"resume_{item['id']}", width="stretch",
@@ -148,7 +162,7 @@ def render_engagement_home():
             right.button("Delete…", key=f"delete_{item['id']}", width="stretch",
                          on_click=lambda key=item["id"]: setattr(ss, "pending_delete", key))
             if ss.get("pending_delete") == item["id"]:
-                st.warning(f"Delete **{item['name']}** and its saved evidence and results from this Mac?")
+                st.warning(f"Delete **{plain(item['name'])}** and its saved evidence and results from this computer?")
                 cancel, confirm = st.columns([1, 1])
                 cancel.button("Cancel", key=f"cancel_delete_{item['id']}",
                               on_click=lambda: setattr(ss, "pending_delete", None))
