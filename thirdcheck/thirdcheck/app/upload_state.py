@@ -7,20 +7,22 @@ CONNECTORS = frozenset({"snowflake", "databricks"})
 
 def _invalidate_upload(state, proc_id):
     """A result or model decision must never follow a different source file."""
-    for name in ("runs", "result_reviews", "conclusions", "prepared", "combined_pipeline",
+    from thirdcheck.app.workflow_state import supersede_test, utc_now
+
+    supersede_test(proc_id, state, "Source files changed")
+    for name in ("prepared", "combined_pipeline",
                  "combined_extraction", "proc_batch_results"):
         state.get(name, {}).pop(proc_id, None)
     # Keep the audit trail without presenting prior AI decisions for reused record IDs.
     previous = [r for r in state.get("slm_reviews", []) if r.get("tcpa_test_id") == proc_id]
     if previous:
-        from thirdcheck.app.workflow_state import utc_now
         state.setdefault("archived_work", []).append({
             "test_id": proc_id, "archived_at": utc_now(), "reason": "Source files changed",
             "slm_reviews": previous,
         })
         state["slm_reviews"] = [r for r in state["slm_reviews"] if r.get("tcpa_test_id") != proc_id]
     state.pop(f"focus_{proc_id}", None)
-    state.pop(f"coverage_ack_{proc_id}", None)
+    state.pop(f"completeness_{proc_id}", None)
     state.pop(f"coverage_ref_{proc_id}", None)
 
 

@@ -50,13 +50,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Intel Macs start quickly. GitHub is often short of Apple-chip Macs, and the
+        # app is the same Python code on both. "Model runner" still covers Apple chips.
+        os: [ubuntu-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install '.[snowflake,databricks]'
+      - run: python -m pip install --only-binary cryptography '.[snowflake,databricks]'
       - run: python -m unittest discover -s tests -v
       # Install the built package away from the source, as a user would.
       - name: Installed package starts

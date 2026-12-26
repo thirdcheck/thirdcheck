@@ -282,7 +282,8 @@ def render_result_output(test_id, run):
         return
     icons = {name: SOURCE_STYLES[key][0]
              for name, key in (("CSV", "csv"), ("Snowflake", "snowflake"), ("Databricks", "databricks"))}
-    base = _destination_name(test_id)
+    practice = "PRACTICE_" if run.get("sample") else ""
+    base = practice + _destination_name(test_id)
     with st.container(key="results_export"), st.expander("Write test results"):
         st.caption(f"{len(rows):,} results · Potential exception is Y when flagged, otherwise N. "
                    "The Outcome column shows missing evidence and items still needing review.")
@@ -304,7 +305,7 @@ def render_result_output(test_id, run):
             saved = (context, _local_time(zone_name=zone).strftime("%Y%m%d_%H%M"))
             st.session_state[key] = saved
         stamp = saved[1]
-        name = f"{test_id}_results_{stamp}.csv"
+        name = f"{practice}{test_id}_results_{stamp}.csv"
         st.code(name, language=None)
         st.download_button("Download results CSV", result_csv_bytes(test_id, run, zone), name, "text/csv",
                            key=f"download_results_{test_id}", on_click="ignore")

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.ui_support import click, execute, isolate, start
+from tests.ui_support import click, confirm, execute, isolate, start
 from thirdcheck.app import slm_demo
 from thirdcheck.app.procedure_runner import sample_csv_downloads
 
@@ -262,6 +262,8 @@ class SlmPageTests(unittest.TestCase):
                          ["Awaiting review", "Needs further evidence"])
         next(c for c in app.checkbox if c.key.startswith("ack_")).check().run()
         next(b for b in app.button if b.label.startswith("Approve 1 unflagged")).click().run()
+        self.assertTrue(app.button(key="combined_run_TCPA-07").disabled)
+        confirm(app, "TCPA-07")
         click(app, "combined_run_TCPA-07")
         self.assertEqual(app.session_state["stage"], "Review")
         reviews = app.session_state["slm_reviews"]

@@ -3006,8 +3006,8 @@ def run_procedure_batch(
         tables = {"communications": list(extras.pop("communications", []))}
         tables[population] = [dict(row) for row in comm_rows]
         completeness[population] = {
-            "complete": True,
-            "evidence_ref": supporting_ref.strip() or "workpaper://population",
+            "complete": bool(supporting_complete),
+            "evidence_ref": supporting_ref.strip(),
         }
 
     if supporting_table is not None:
@@ -3020,8 +3020,8 @@ def run_procedure_batch(
         tables[name] = rows
     if spec.get("lookahead"):
         completeness["communications_lookahead"] = {
-            "complete": True,
-            "evidence_ref": supporting_ref.strip() or "workpaper://lookahead",
+            "complete": bool(supporting_complete),
+            "evidence_ref": supporting_ref.strip(),
         }
 
     if test_id == "TCPA-02":
@@ -3047,10 +3047,8 @@ def run_procedure_batch(
                 s.strip() for s in expected_sources if str(s).strip()
             ]
     else:
-        reconciliation = {
-            "expected_contacts": len(tables.get("communications", [])),
-            "evidence_ref": "workpaper://batch-count",
-        }
+        # Comparing the file's count with itself would not be a reconciliation.
+        reconciliation = {}
 
     if window_from is not None and window_through is not None:
         if window_from > window_through:

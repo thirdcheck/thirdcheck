@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-from tests.ui_support import attach, click, execute
+from tests.ui_support import attach, click, confirm, execute
 from thirdcheck import load_catalog
 from thirdcheck.app.procedure_runner import (
     PROCEDURE_SPECS,
@@ -85,6 +85,7 @@ class WorkflowTests(unittest.TestCase):
         check_hint(reset=True)
         attach(app, key, limit=20)
         check_hint(reset=False)
+        confirm(app, key)
         click(app, "proc_run_btn_" + key)
         self.assertEqual(app.session_state["stage"], "Review")
         click(app, "step_Execute Test")
@@ -113,7 +114,7 @@ class WorkflowTests(unittest.TestCase):
         execute(app, "TCPA-09")
         attach(app, "TCPA-09", renamed=True)
         self.assertTrue(app.button(key="proc_run_btn_TCPA-09").disabled)
-        app.checkbox(key="coverage_ack_TCPA-09").check().run()
+        app.radio(key="completeness_TCPA-09").set_value("Yes, I checked").run()
         self.assertTrue(app.button(key="proc_run_btn_TCPA-09").disabled)
         app.text_input(key="coverage_ref_TCPA-09").set_value("WP-01").run()
         click(app, "proc_run_btn_TCPA-09")

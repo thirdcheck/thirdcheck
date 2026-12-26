@@ -9,7 +9,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from tests.ui_support import click, execute, start
+from tests.ui_support import click, confirm, execute, start
 from thirdcheck.app.procedure_runner import run_procedure_batch, sample_csv_downloads
 from thirdcheck.app.scoping import (
     default_scope_assessment,
@@ -176,6 +176,7 @@ class ScopingTests(unittest.TestCase):
         load_records()
         self.assertIn("(1)", app.radio(key=scope_key).label)
         app.radio(key=scope_key).set_value("Leave them for review").run()
+        confirm(app, test_id)
         click(app, f"proc_run_btn_{test_id}")
         summary = app.session_state["runs"][test_id]["report"]["summary"]
         self.assertEqual(summary["REVIEW_REQUIRED"], 1)

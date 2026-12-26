@@ -78,14 +78,14 @@ class AppTests(unittest.TestCase):
         self.assertEqual(report["selected_test_ids"], ["TCPA-13"])
         self.assertEqual(len(report["results"]), 1200)
 
-    def test_review_is_separate_and_rerun_clears_it(self):
+    def test_review_is_separate_and_survives_an_unchanged_rerun(self):
         app = self.run_check("TCPA-13")
         original = deepcopy(app.session_state["runs"]["TCPA-13"]["report"]["results"])
         self.record_decision(app, "TCPA-13")
         self.assertEqual(app.session_state["runs"]["TCPA-13"]["report"]["results"], original)
         click(app, "step_Execute Test")
         click(app, "proc_run_btn_TCPA-13")
-        self.assertNotIn("TCPA-13", app.session_state["result_reviews"])
+        self.assertEqual(len(app.session_state["result_reviews"]["TCPA-13"]), 1)
 
     def test_empty_state_and_invalid_period_block_execution(self):
         app = start()
@@ -113,6 +113,9 @@ class AppTests(unittest.TestCase):
         attach(app, "TCPA-13", limit=3)
         for store in ("runs", "result_reviews", "conclusions"):
             self.assertNotIn("TCPA-13", app.session_state[store])
+        kept = app.session_state["archived_work"][-1]
+        self.assertEqual((kept["test_id"], len(kept["reviews"])), ("TCPA-13", 1))
+        self.assertNotIn("bundle", str(kept))
         self.assertIn("3 row(s)", app.button(key="proc_run_btn_TCPA-13").label)
         app.file_uploader[0].set_value(None).run()
         self.assertFalse(app.exception)
