@@ -43,7 +43,7 @@ Fixed rules decide the checks, and the same data gives the same results. **You d
 
 ## AI suggestions
 
-For two tests, a model on your own computer can suggest how to read each message. You accept or correct every suggestion. It needs about 16 GB of memory and 5 GB of disk space, and `thirdcheck setup` skips it on smaller computers. The rest of ThirdCheck works without it.
+For two tests, a model on your own computer can suggest how to read each message. You accept or reject every suggestion. It needs about 16 GB of memory and 5 GB of disk space, and `thirdcheck setup` skips it on smaller computers. The rest of ThirdCheck works without it.
 
 The model can miss opt-out requests, so always check a sample of what it does not flag. [Read about its accuracy and limits](https://individual-328190db.mintlify.site/ai-suggestions).
 

@@ -40,7 +40,7 @@ An applicability value is `{"decision": "yes", "evidence_ref": "workpaper://scop
 
 The team determines applicability from destination jurisdiction, recipient/line type, purpose, technology, caller identity, applicable exemptions and legal effective dates. A normalized `yes` is not itself evidence that the legal analysis was correct. Review the scope memo independently.
 
-Do not infer timezone from area code alone. UTC instants resolve daylight-saving ambiguity, while an unzoned local timestamp does not. The implemented federal boundary is inclusive at exactly 08:00 and exactly 21:00; a contact at 21:00:00.000001 is flagged. More restrictive bank policies and state requirements need separate tests.
+`reconciliation.audit_period` uses the local date of each event: the date in `recipient_timezone` when present, otherwise the date at the UTC offset in the timestamp. Rule versions use the UTC date. Do not infer timezone from area code alone. UTC instants resolve daylight-saving ambiguity, while an unzoned local timestamp does not. The implemented federal boundary is inclusive at exactly 08:00 and exactly 21:00; a contact at 21:00:00.000001 is flagged. More restrictive bank policies and state requirements need separate tests.
 
 ## Consent history
 
