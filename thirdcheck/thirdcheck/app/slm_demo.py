@@ -6,11 +6,12 @@ Keeps ``thirdcheck`` standard-library-only by isolating ``thirdcheck.ai`` import
 from __future__ import annotations
 
 import csv
-import html
 import time
 from datetime import datetime, timezone
 from io import StringIO
 from typing import Any
+
+from thirdcheck.app.plain_text import html_text
 
 SLM_TESTS = ("TCPA-07", "TCPA-03")
 SLM_DISPOSITIONS = (
@@ -186,14 +187,14 @@ def highlighted_html(text: str, span: str | None) -> str:
     """Render ``text`` safely inside a bordered quote card with ``span`` highlighted."""
     before, match, after = highlight_span_parts(text, span)
     if not match:
-        body = html.escape(text)
+        body = html_text(text)
     else:
         body = (
-            f"{html.escape(before)}"
+            f"{html_text(before)}"
             "<mark style='background:#fff3a8;padding:1px 4px;border-radius:4px;"
             "font-weight:600;'>"
-            f"{html.escape(match)}</mark>"
-            f"{html.escape(after)}"
+            f"{html_text(match)}</mark>"
+            f"{html_text(after)}"
         )
     return (
         "<div style='background:#f8fbfd;border:1px solid #dce5eb;border-radius:10px;"
@@ -222,16 +223,16 @@ def summary_cards_html(analysis: dict[str, Any]) -> str:
         (
             "Suggested label",
             f"<div style='font-size:1.15rem;font-weight:700;color:#102e42;'>"
-            f"{html.escape(pretty_label)}</div>"
+            f"{html_text(pretty_label)}</div>"
             f"<div style='font-size:0.75rem;color:#536675;font-family:monospace;"
-            f"margin-top:3px;'>{html.escape(raw_label)}</div>",
+            f"margin-top:3px;'>{html_text(raw_label)}</div>",
             "#ffffff",
             "#dce5eb",
         ),
         (
             "Review routing",
             f"<div style='font-size:1.05rem;font-weight:700;color:{review_fg};'>"
-            f"{html.escape(review_title)}</div>"
+            f"{html_text(review_title)}</div>"
             "<div style='font-size:0.75rem;color:#536675;margin-top:3px;'>"
             "Auditor sign-off required</div>",
             review_bg,
@@ -245,9 +246,9 @@ def summary_cards_html(analysis: dict[str, Any]) -> str:
             (
                 "Scope & channels",
                 f"<div style='font-size:1.0rem;font-weight:600;color:#102e42;'>"
-                f"{html.escape(str(scope))}</div>"
+                f"{html_text(str(scope))}</div>"
                 f"<div style='font-size:0.78rem;color:#536675;margin-top:3px;'>"
-                f"Channels: {html.escape(channels)}</div>",
+                f"Channels: {html_text(channels)}</div>",
                 "#ffffff",
                 "#dce5eb",
             )
@@ -256,7 +257,7 @@ def summary_cards_html(analysis: dict[str, Any]) -> str:
         f"<div style='flex:1;min-width:170px;background:{bg};"
         f"border:1px solid {border};border-radius:12px;padding:12px 15px;'>"
         f"<div style='font-size:0.75rem;color:#536675;margin-bottom:4px;'>"
-        f"{html.escape(title)}</div>{inner}</div>"
+        f"{html_text(title)}</div>{inner}</div>"
         for title, inner, bg, border in cards
     )
     return (

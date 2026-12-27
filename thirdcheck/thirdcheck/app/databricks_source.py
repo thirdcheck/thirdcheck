@@ -9,6 +9,7 @@ from pathlib import Path
 import streamlit as st
 
 from thirdcheck.app.connector_addons import connector_installed, install_help
+from thirdcheck.app.plain_text import plain
 
 MAX_ROWS = 100_000
 MAX_BYTES = 25 * 1024 * 1024
@@ -132,7 +133,7 @@ def connect_sidebar():
                 finally:
                     st.rerun()
             if ready:
-                st.caption(f"{current['catalog']}.{current['schema']}")
+                st.caption(plain(f"{current['catalog']}.{current['schema']}"))
                 if not current.get("editing") and st.button("Change catalog or schema", key="databricks_edit"):
                     current["editing"] = True
                     st.rerun()
@@ -206,7 +207,7 @@ def choose_databricks_file(test_id, table):
         with st.spinner("Reading Databricks records…"):
             data, query_id = fetch_csv(current["connection"], full_name)
     except ValueError as exc:
-        st.error(str(exc))
+        st.error(plain(exc))
         return None
     except Exception:
         st.error("Could not read this table. Check SELECT privileges, warehouse status or reconnect.")

@@ -13,7 +13,15 @@ description: "What the rules decide, and what stays with you."
 | Explains each outcome | Decide whether an exception is a finding |
 | Drafts workpapers | Reach and sign off the conclusion |
 
-AI never decides a result. For TCPA-03 and TCPA-07, an [optional model](/ai-suggestions) can suggest how to read each message, and you accept or correct it.
+AI never decides a result. For TCPA-03 and TCPA-07, an [optional model](/ai-suggestions) can suggest how to read each message, and you accept or reject it.
+
+## Choose how to test
+
+In **Execute Test**, choose how to do each test:
+
+- **Run the automated check on records** compares every record you supply with a fixed rule.
+- **Review the evidence myself** covers policies, samples and walkthroughs. It does not test the whole population, so ThirdCheck asks why and says so in the workpaper.
+- **Do both** records each one separately.
 
 ## Outcomes
 
@@ -31,9 +39,17 @@ Missing evidence never counts as a pass. It also does not prove that a control f
 
 For each item, record **Confirmed exception**, **Explained / no finding** or **More evidence needed**, with your reason. This does not change the original result, and both appear in the workpapers.
 
+If you change a decision after writing your conclusion, ThirdCheck keeps the conclusion and asks you to check that it still fits. If you test different data, your earlier decisions and conclusion move to the engagement's history.
+
 ## Complete data matters
 
 ThirdCheck can only test what you give it. Start with **TCPA-02, Population completeness and accuracy**, which compares your records with independent totals. Even matching totals do not prove that every record is there.
+
+Before a check runs on your own files, ThirdCheck asks whether you compared them with an independent source. If you did, say where you recorded it. If not, you can still run the check. The workpaper will say that completeness was **not confirmed**, and results that depend on it show **Missing or invalid evidence**.
+
+## Which dates count
+
+A record is inside the audit period if its **local date** is. ThirdCheck uses the customer's time zone when the record has one, and otherwise the UTC offset in the timestamp. A call at 9:30 p.m. in New York on October 31 counts as October 31. The choice of rule version still uses the UTC date.
 
 ## Changes to the rules
 

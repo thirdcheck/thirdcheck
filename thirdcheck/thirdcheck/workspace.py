@@ -10,11 +10,11 @@ import csv
 import json
 from datetime import date, datetime, timezone
 from io import BytesIO, StringIO
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from .catalog import list_tests
 from .cli import reject_constant, render_report, strict_object
-from .engine import instant, prepare
+from .engine import instant, local_day, prepare
 from .tables import TABLES
 
 TEST_IDS = [test["id"] for test in list_tests(implemented_only=True)]
@@ -63,8 +63,15 @@ def read_table(data: bytes, filename: str) -> tuple[list[str], list[dict]]:
         rows = list(csv.reader(StringIO(data.decode("utf-8-sig"))))
     elif filename.lower().endswith(".xlsx"):
         from openpyxl import load_workbook
+        from openpyxl.utils.exceptions import InvalidFileException
 
-        workbook = load_workbook(BytesIO(data), read_only=True, data_only=False)
+        try:
+            workbook = load_workbook(BytesIO(data), read_only=True, data_only=False)
+        except (BadZipFile, InvalidFileException, KeyError, OSError) as exc:
+            raise ValueError(
+                "This file could not be read as an Excel workbook. It may be damaged, "
+                "password-protected or a different type of file. Save it again as .xlsx or CSV."
+            ) from exc
         try:
             sheet = workbook.worksheets[0]
             rows = []
@@ -232,14 +239,14 @@ def period_issues(bundle: dict, start: date, end: date) -> list[str]:
     outside = []
     for row in bundle["communications"]:
         try:
-            at = instant(row.get("occurred_at"))
+            instant(row.get("occurred_at"))
         except ValueError:
             continue  # Engine surfaces invalid timestamps as missing evidence.
-        if not start <= at.date() <= end:
+        if not start <= local_day(row["occurred_at"], row.get("recipient_timezone")) <= end:
             outside.append(row["id"])
     if outside:
         issues.append(
-            f"{len(outside)} contact(s) fall outside the audit period (UTC). Adjust the period or your source extract; no records have been silently removed."
+            f"{len(outside)} contact(s) fall outside the audit period. Adjust the period or your source extract; no records have been silently removed."
         )
     return issues
 
@@ -309,11 +316,17 @@ def export_workpapers(
     engagement: dict,
     reviews: list[dict],
     history: list[dict],
+    *,
+    readable: str | None = None,
+    practice: bool = False,
+    extra: dict[str, str | bytes] | None = None,
 ) -> bytes:
     data = BytesIO()
     with ZipFile(data, "w", ZIP_DEFLATED) as archive:
         archive.writestr("audit.json", json.dumps(report, indent=2))
-        archive.writestr("audit.md", render_report(report))
+        archive.writestr("audit.md", readable or render_report(report))
+        for name, content in (extra or {}).items():
+            archive.writestr(name, content)
         archive.writestr("input.json", json.dumps(bundle, indent=2))
         archive.writestr(
             "engagement.json", json.dumps(engagement, indent=2, default=str)
@@ -321,7 +334,7 @@ def export_workpapers(
         archive.writestr("review-notes.json", json.dumps(reviews, indent=2))
         archive.writestr("review-history.json", json.dumps(history, indent=2))
         archive.writestr(
-            "results.csv",
+            "results-PRACTICE.csv" if practice else "results.csv",
             csv_bytes(
                 report["results"],
                 [

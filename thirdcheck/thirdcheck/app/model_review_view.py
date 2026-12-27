@@ -16,11 +16,13 @@ import streamlit as st
 
 from thirdcheck.app.evidence_sources import evidence_input
 from thirdcheck.app.guided_evidence import (
+    confirm_completeness,
     evidence_guide,
     evidence_role_name,
     review_columns,
     show_attached_evidence,
 )
+from thirdcheck.app.plain_text import plain
 from thirdcheck.app.procedure_runner import (
     PROCEDURE_SPECS,
     STATUS_TITLES,
@@ -76,7 +78,7 @@ def map_procedure_upload(uploaded, fields, key_prefix, table):
         st.markdown(f"**Preview · {evidence_role_name(table)}**")
         st.dataframe(pd.DataFrame(prepared).head(8), hide_index=True, width="stretch")
     else:
-        st.caption(f"`{uploaded.name}` has headers but no data rows.")
+        st.caption(f"{plain(uploaded.name)} has headers but no data rows.")
     return prepared
 
 
@@ -183,6 +185,32 @@ def verified_model():
     return resolve_gguf_path(local_files_only=True)
 
 
+def ai_ready():
+    """True when the model can be used now, without downloading anything."""
+    if not slm_available():
+        return False
+    from thirdcheck.ai.local_model import server_url
+    try:
+        return bool(server_url() or verified_model())
+    except (OSError, ImportError, ValueError, RuntimeError):
+        return False
+
+
+def ai_review_record(suggestions, decisions):
+    """Keep what the model suggested beside what the auditor decided."""
+    from thirdcheck.ai.local_model import server_url
+    return {
+        "location": server_url() or "this computer",
+        "items": [{
+            "row_number": item["row_number"], "input_ref": item.get("input_ref", ""), "message": item.get("text", ""),
+            "suggested_label": item["label"], "supporting_words": item.get("evidence_span") or "",
+            "flagged_for_review": item["review_required"], "valid_output": item["valid"],
+            "auditor_decision": decision["decision"], "reused_from_row": item.get("reused_from_row"),
+            "model_repo": item.get("model_repo", ""), "model_revision": item.get("model_revision", ""),
+        } for item, decision in zip(suggestions, decisions)],
+    }
+
+
 def progress_text(done, total, elapsed, processed, to_analyze=None):
     """Estimate time from the messages the model must read, not from repeats."""
     remaining = total - done
@@ -205,12 +233,12 @@ def render_slm_review(task_id, on_scored=None):
         try:
             from thirdcheck.ai.local_model import server_url
             if server_url():
-                st.warning(f"**Message text will be sent to {server_url()}.** Confirm that your organization approves this address.")
+                st.warning(f"**Message text will be sent to {plain(server_url())}.** Confirm that your organization approves this address.")
             else:
                 verified_model()
             ready = True
             st.caption("The AI only suggests labels, and it can miss indirect or hostile wording. "
-                       "Check a sample of the messages it does not flag, and accept or correct each suggestion.")
+                       "Check a sample of the messages it does not flag, and accept or reject each suggestion.")
         except (OSError, ImportError, ValueError, RuntimeError) as exc:
             st.warning("**AI suggestions are not ready.** In Terminal, run `thirdcheck setup --connect none --ai` to finish.")
             with st.expander("Setup details"):
@@ -268,13 +296,13 @@ def render_slm_review(task_id, on_scored=None):
             key=f"combined_practice_{task_id}",
         )
         if practice_run:
-            st.caption("Practice datasets are clearly labeled in results and exported workpapers.")
+            st.caption("Practice runs are marked as fictional in results and workpapers.")
 
     if up_primary:
         try:
             headers, records = read_table(up_primary.getvalue(), up_primary.parser_filename)
         except (ValueError, UnicodeError) as exc:
-            st.error(str(exc))
+            st.error(plain(exc))
         else:
             if not records:
                 st.warning("The selected source has no data rows.")
@@ -316,7 +344,7 @@ def render_slm_review(task_id, on_scored=None):
                     st.markdown(f"**Preview · {evidence_role_name(spec.get('population_table', 'communications'))}**")
                     st.dataframe(preview.head(8), hide_index=True, width="stretch")
                 if map_error:
-                    st.info(map_error)
+                    st.info(plain(map_error))
 
                 try:
                     if prepared_population is None:
@@ -360,7 +388,7 @@ def render_slm_review(task_id, on_scored=None):
                     prepared_evidence = evidence_records
                 except ValueError as exc:
                     if not map_error:
-                        st.info(str(exc))
+                        st.info(plain(exc))
                     map_error = str(exc)
 
                 if up_supp:
@@ -373,7 +401,7 @@ def render_slm_review(task_id, on_scored=None):
                         )
                     except (ValueError, UnicodeError) as exc:
                         map_error = str(exc)
-                        st.info(f"Could not map `{up_supp.name}`: {exc}")
+                        st.info(f"Could not map {plain(up_supp.name)}: {plain(exc)}")
 
                 if (
                     not map_error
@@ -392,7 +420,7 @@ def render_slm_review(task_id, on_scored=None):
                     )
                     if saved.get("signature") == signature and saved.get("error"):
                         st.error(
-                            f"Label extraction failed: {saved['error']}. "
+                            f"Label extraction failed: {plain(saved['error'])}. "
                             f"Extracted labels for {len(saved.get('suggestions') or [])} of {len(prepared_evidence)} row(s) are kept in the table. "
                             "Continue extraction to process the remaining rows."
                         )
@@ -541,7 +569,7 @@ def render_slm_review(task_id, on_scored=None):
     if pipeline and signature and pipeline.get("signature") == signature and pipeline.get("suggestions"):
         suggestions = pipeline["suggestions"]
         summary = batch_summary(task_id, suggestions)
-        st.markdown(f"**Review extracted labels · {pipeline['filename']}**")
+        st.markdown(f"**Review extracted labels · {plain(pipeline['filename'])}**")
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Rows extracted", summary["total"])
         m2.metric("Possible opt-outs" if task_id == "TCPA-07" else "Promotional messages", summary["key_hits"])
@@ -622,12 +650,15 @@ def render_slm_review(task_id, on_scored=None):
             error = pipeline.get("extraction_error")
             st.warning(
                 f"Label extraction is incomplete: {len(suggestions)} of {total_rows} row(s) have labels."
-                + (f" Label extraction failed: {error}." if error else "")
+                + (f" Label extraction failed: {plain(error)}." if error else "")
                 + " Continue extraction above before comparing the results."
             )
         if pending:
             st.info("Review the remaining suggestions before comparing records. You can mark uncertain items as needing evidence.")
-        compare_blocked = bool(pending or invalid) or (not extraction_complete) or (
+        answered, confirmed, reference = True, True, "Fictional practice files. Completeness was not checked."
+        if not practice_run:
+            answered, confirmed, reference = confirm_completeness(task_id)
+        compare_blocked = not answered or bool(pending or invalid) or (not extraction_complete) or (
             task_id == "TCPA-07" and not up_supp
         )
         if st.button(
@@ -649,16 +680,16 @@ def render_slm_review(task_id, on_scored=None):
                     window_from=st.session_state.get("engagement", {}).get("start"),
                     window_through=st.session_state.get("engagement", {}).get("end"),
                     supporting_rows=pipeline.get("supporting_rows") or [],
-                    supporting_complete=pipeline.get("supporting_complete", True),
-                    supporting_ref=pipeline.get(
-                        "supporting_ref", "workpaper://batch-reconciliation"
-                    ),
+                    supporting_complete=confirmed,
+                    supporting_ref=reference,
                 )
                 pipeline["decisions"] = edited.to_dict("records")
                 pipeline["labeled_rows"] = labeled_rows
                 pipeline["report"] = output["report"]
                 pipeline["bundle"] = output["bundle"]
                 pipeline["sample"] = practice_run
+                pipeline["completeness"] = {"confirmed": confirmed, "reference": reference}
+                pipeline["ai_review"] = ai_review_record(suggestions, pipeline["decisions"])
                 st.session_state.combined_pipeline[task_id] = pipeline
                 st.session_state.proc_batch_results[task_id] = {
                     "filename": pipeline["filename"],
@@ -684,7 +715,7 @@ def render_slm_review(task_id, on_scored=None):
                 else:
                     st.rerun()
             except (ValueError, TypeError) as exc:
-                st.error(f"Could not run {task_id}: {exc}")
+                st.error(f"Could not run {task_id}: {plain(exc)}")
 
         render_combined_pipeline_results(task_id, pipeline)
 

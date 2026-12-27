@@ -33,12 +33,14 @@ from thirdcheck.app.evidence_sources import (
 )
 from thirdcheck.app.guided_evidence import (
     SOURCE_STYLES,
+    confirm_completeness,
     evidence_guide,
     evidence_role_name,
     review_columns,
     show_attached_evidence,
     show_evidence_source,
 )
+from thirdcheck.app.plain_text import html_text, plain
 from thirdcheck.app.procedure_runner import (
     PROCEDURE_GUIDANCE,
     PROCEDURE_SPECS,
@@ -74,7 +76,9 @@ from thirdcheck.app.workflow_state import (
     fingerprint,
     invalidate_test,
     ordered_test_ids,
+    same_run,
     state_label,
+    supersede_test,
     utc_now,
 )
 from thirdcheck.planning import citations, potential_sources
@@ -370,9 +374,10 @@ def render_guidance_panel(test_id):
         st.info("You tailored this procedure. The analytical check still uses the original pack rules; review your changed criteria manually.")
 
 
-def record_run(proc_id, output, source, sample=False):
+def record_run(proc_id, output, source, sample=False, completeness=None, ai_review=None):
     """Hand a Santosh procedure result to the auditor review stage."""
-    invalidate_test(proc_id, ss)
+    if not same_run(ss.runs.get(proc_id), output):
+        supersede_test(proc_id, ss, "The test was run again with different data or rules")
     ss.pop(f"focus_{proc_id}", None)
     ss.runs[proc_id] = {
         **output, "sample": bool(sample), "source": source, "run_at": utc_now(),
@@ -380,6 +385,10 @@ def record_run(proc_id, output, source, sample=False):
         "procedure_notes": ss.test_notes.get(proc_id, ""),
         "procedure_snapshot": procedure_snapshot(proc_id),
         "evidence_manifest": connector_manifest(proc_id),
+        "files": [{"file": item["name"], "used_as": slot.removeprefix("extra_"),
+                   "sha256": hashlib.sha256(item["bytes"]).hexdigest()}
+                  for slot, item in ss.procedure_uploads.get(proc_id, {}).items()],
+        "completeness": None if sample else completeness, "ai_review": ai_review,
     }
     ss.stage = "Review"
     rerun()
@@ -445,6 +454,45 @@ def render_row_scope(proc_id, rows):
     return False, ""
 
 
+PRACTICE_REFERENCE = "Fictional practice files. Completeness was not checked."
+METHOD_LABELS = {
+    DATA: "Run the automated check on records",
+    CONTROL: "Review the evidence myself",
+    BOTH: "Do both",
+}
+AI_LABELS, FILE_LABELS = "Suggest labels with AI", "My file already has labels that a person reviewed"
+
+
+def change_method(test_id):
+    method = ss[f"method_{test_id}"]
+    ss.testing_methods[test_id] = method
+    if method == CONTROL and test_id in ss.runs:
+        supersede_test(test_id, ss, "Testing method changed to evidence review")
+    elif test_id in ss.conclusions:
+        ss.conclusions[test_id]["recheck"] = "The testing method changed after this conclusion was written."
+
+
+def choose_method(test_id):
+    """Let the auditor decide how to test, and say what a manual review leaves out."""
+    method = chosen(ss, test_id)
+    st.radio("How do you want to do this test?", list(METHOD_LABELS), index=list(METHOD_LABELS).index(method),
+             format_func=METHOD_LABELS.get, horizontal=True, key=f"method_{test_id}",
+             on_change=change_method, args=(test_id,),
+             help="The automated check compares every record you supply. Reviewing evidence yourself covers policies, "
+                  "samples and walkthroughs, but does not test the whole population.")
+
+
+def choose_label_source(test_id):
+    """Allow TCPA-03 and TCPA-07 without the AI model."""
+    from thirdcheck.app.model_review_view import ai_ready
+
+    started = test_id in ss.combined_pipeline or test_id in ss.get("combined_extraction", {})
+    return st.radio("Where do the message labels come from?", [AI_LABELS, FILE_LABELS],
+                    index=0 if started or ai_ready() else 1, horizontal=True, key=f"label_source_{test_id}",
+                    help="A label says what a message means, such as an opt-out request. AI is optional: people can "
+                         "read and label the messages in your file instead.")
+
+
 def render_csv_procedure(proc_id):
     """Upload, map, preview, and run. No single-item path."""
     spec = deepcopy(PROCEDURE_SPECS[proc_id])
@@ -456,6 +504,11 @@ def render_csv_procedure(proc_id):
             for item in spec["extra_files"]:
                 if item["table"] == "calendar":
                     item["optional"] = True
+    if proc_id in {"TCPA-03", "TCPA-07"}:
+        spec["primary_fields"] = [(key, label.replace("optional; filled in Step 1", "reviewed by a person"), required)
+                                  for key, label, required in spec["primary_fields"]]
+        spec["primary_fields"].append(("message_text", "Message text, shown during review (optional)", False))
+        st.caption("Messages without a reviewed label are left for auditor judgment.")
     evidence_guide(proc_id, spec)
     st.subheader("Add your audit data")
     population_table = spec.get("population_table", "communications")
@@ -464,8 +517,6 @@ def render_csv_procedure(proc_id):
     up_comm = _show_saved_upload(proc_id, "primary", up_comm, population_table)
     supp_table = spec.get("supporting_table")
     up_supp = None
-    supp_complete = True
-    supp_ref = "workpaper://batch-reconciliation"
     expected_sources_list = []
     ptz_batch, win_from_batch, win_through_batch = "UTC", ss.engagement["start"], ss.engagement["end"]
 
@@ -501,12 +552,6 @@ def render_csv_procedure(proc_id):
         up_supp = evidence_input(proc_id, "supporting", supp_table,
                                  human(supp_table) + " (required)", key=f"proc_supp_csv_{proc_id}")
         up_supp = _show_saved_upload(proc_id, "supporting", up_supp, supp_table)
-        if up_supp:
-            supp_complete = True
-            supp_ref = f"{up_supp.reference_scheme}://{up_supp.name}"
-        else:
-            supp_complete = False
-            supp_ref = ""
     extra_uploads = {}
     for file_spec in spec.get("extra_files") or []:
         extra_uploads[file_spec["table"]] = _show_saved_upload(
@@ -522,7 +567,7 @@ def render_csv_procedure(proc_id):
     try:
         comm_headers, comm_records = read_table(up_comm.getvalue(), up_comm.parser_filename)
     except (ValueError, UnicodeError) as exc:
-        st.error(str(exc))
+        st.error(plain(exc))
         return
     if not comm_records:
         st.warning("The uploaded file has headers but no data rows.")
@@ -537,7 +582,7 @@ def render_csv_procedure(proc_id):
     except ValueError as exc:
         comm_map_error = str(exc)
     if comm_map_error:
-        st.info(comm_map_error)
+        st.info(plain(comm_map_error))
     elif prepared_comm is not None:
         st.markdown(f"**Preview · {evidence_role_name(population_table)}**")
         st.dataframe(pd.DataFrame(prepared_comm).head(8), hide_index=True, width="stretch")
@@ -548,7 +593,7 @@ def render_csv_procedure(proc_id):
             supp_headers, supp_records = read_table(up_supp.getvalue(), up_supp.parser_filename)
         except (ValueError, UnicodeError) as exc:
             supp_map_error = str(exc)
-            st.info(f"Could not read `{up_supp.name}`: {supp_map_error}")
+            st.info(f"Could not read {plain(up_supp.name)}: {plain(supp_map_error)}")
         else:
             supp_stamp = hashlib.sha256(up_supp.getvalue()).hexdigest()[:12]
             supp_mapping = review_columns(supp_headers, spec["supporting_fields"], up_supp.name, len(supp_records), f"proc_smap_{proc_id}_{supp_stamp}", table=supp_table)
@@ -557,12 +602,12 @@ def render_csv_procedure(proc_id):
             except ValueError as exc:
                 supp_map_error = str(exc)
             if supp_map_error:
-                st.info(supp_map_error)
+                st.info(plain(supp_map_error))
             elif prepared_supp:
                 st.markdown(f"**Preview · {evidence_role_name(supp_table)}**")
                 st.dataframe(pd.DataFrame(prepared_supp).head(8), hide_index=True, width="stretch")
             elif not supp_records:
-                st.caption(f"`{up_supp.name}` has headers but no data rows.")
+                st.caption(f"{plain(up_supp.name)} has headers but no data rows.")
     prepared_extra = {}
     extra_error = None
     missing_extra = [
@@ -592,10 +637,10 @@ def render_csv_procedure(proc_id):
                     width="stretch",
                 )
             else:
-                st.caption(f"`{uploaded.name}` has headers but no data rows.")
+                st.caption(f"{plain(uploaded.name)} has headers but no data rows.")
         except (ValueError, UnicodeError) as exc:
             extra_error = str(exc)
-            st.info(extra_error)
+            st.info(plain(extra_error))
     missing_supporting = bool(supp_table) and not up_supp
     if missing_supporting:
         st.info(f"Upload the {spec['supporting_label']} before running this check.")
@@ -619,18 +664,15 @@ def render_csv_procedure(proc_id):
     apply_scope, scope_ref = False, ""
     if ready and population_table == "communications" and spec.get("unit") == "communication":
         apply_scope, scope_ref = render_row_scope(proc_id, prepared_comm)
-    st.caption("Check the dates and counts against an independent source. Matching column names alone cannot establish completeness.")
     is_practice_upload = packaged or st.checkbox(
         "Label this run as a fictional / practice dataset (not real engagement evidence)",
         value=packaged,
         key=f"practice_flag_{proc_id}",
     )
-    if proc_id == "TCPA-09" and up_supp and not is_practice_upload:
-        supp_complete = st.checkbox("I checked that the suppression history covers the audit period",
-                                    key=f"coverage_ack_{proc_id}")
-        supp_ref = st.text_input("Where did you verify coverage?", placeholder="Source report or workpaper reference",
-                                 key=f"coverage_ref_{proc_id}").strip()
-        ready = ready and supp_complete and bool(supp_ref)
+    supp_complete, supp_ref = True, PRACTICE_REFERENCE
+    if not is_practice_upload:
+        answered, supp_complete, supp_ref = confirm_completeness(proc_id)
+        ready = ready and answered
     if is_practice_upload:
         st.info("Practice run · Results and workpapers will be marked as fictional.")
     if st.button(
@@ -646,9 +688,10 @@ def render_csv_procedure(proc_id):
                 window_through=win_through_batch, extra_tables=prepared_extra,
                 expected_sources=expected_sources_list if proc_id == "TCPA-02" else None,
             )
-            record_run(proc_id, output, up_comm.name, sample=is_practice_upload)
+            record_run(proc_id, output, up_comm.name, sample=is_practice_upload,
+                       completeness={"confirmed": supp_complete, "reference": supp_ref})
         except (ValueError, TypeError) as exc:
-            st.error(f"Could not run {proc_id}: {exc}")
+            st.error(f"Could not run {proc_id}: {plain(exc)}")
 
 
 def understand(test_id):
@@ -725,23 +768,24 @@ def remove_audit_file(digest):
     name = ss.library[digest]["name"]
     for test_id, prepared in list(ss.prepared.items()):
         if any(item.get("sha256") == digest for item in prepared.get("manifests", [])):
-            invalidate_test(test_id, ss)
+            supersede_test(test_id, ss, "An audit file was removed")
             ss.prepared.pop(test_id, None)
             if ss.active_test == test_id:
                 ss.stage = "Execute Test"
     for test_id, run in list(ss.runs.items()):
         if any(item.get("sha256") == digest for item in run.get("evidence_manifest", [])):
-            invalidate_test(test_id, ss)
+            supersede_test(test_id, ss, "An audit file was removed")
             ss.prepared.pop(test_id, None)
-    ss.archived_work = [entry for entry in ss.archived_work
-                        if not any(item.get("sha256") == digest
-                                   for item in (entry.get("run") or {}).get("evidence_manifest", []))]
+    for entry in ss.archived_work:
+        # Drop the copied evidence, but keep what the auditor concluded from it.
+        if any(item.get("sha256") == digest for item in (entry.get("run") or {}).get("evidence_manifest", [])):
+            entry["run"] = None
     for key in list(ss):
         if key.startswith("role_") and ss[key] == digest:
             del ss[key]
     ss.library.pop(digest, None)
     ss["_upload_epoch"] = ss.get("_upload_epoch", 0) + 1
-    ss.notice = f"Removed {name}. Any results based on this file were cleared."
+    ss.notice = f"Removed {plain(name)}. Any results based on this file were cleared."
 
 
 def add_files(test_id):
@@ -775,9 +819,9 @@ def add_files(test_id):
                 extension = Path(name).suffix.lower().lstrip(".")
                 icon = SOURCE_STYLES.get(extension, SOURCE_STYLES["csv"])[0]
                 description = "Fictional practice file" if item.get("fictional") else "Uploaded evidence"
-            label.caption(f"{icon} {name} · {description} · Available for reuse")
+            label.caption(f"{icon} {plain(name)} · {description} · Available for reuse")
             action.button("Remove", key=f"remove_{digest}", on_click=remove_audit_file,
-                          args=(digest,), width="stretch", help=f"Remove {item['name']} from this engagement")
+                          args=(digest,), width="stretch", help=f"Remove {plain(item['name'])} from this engagement")
     else:
         st.caption("No audit files uploaded yet. Practice data stays separate from this file list.")
 
@@ -815,7 +859,7 @@ def choose_table(test_id, role, index, single=False):
         file_labels = {None: "Choose an uploaded file…", **{key: f"{value['name']} · uploaded" for key, value in available.items()}}
         if single and len(available) == 1 and (saved_file in available or ss.get(f"_recent_upload_{test_id}") in available):
             selected = next(iter(available))
-            st.success(f"Using {available[selected]['name']} for {human(table).lower()}.")
+            st.success(f"Using {plain(available[selected]['name'])} for {human(table).lower()}.")
         else:
             selected = st.selectbox(f"Choose a file for {human(table).lower()}", options,
                                     index=options.index(saved_file) if saved_file in options else 0,
@@ -854,7 +898,7 @@ def choose_table(test_id, role, index, single=False):
         with st.expander(f"Column mapping · {evidence_role_name(table)}",
                          expanded=auto_matched != len(required_fields)):
             st.write(
-                f"For each item the test needs, choose the column in `{display_name}` that contains it. "
+                f"For each item the test needs, choose the column in {plain(display_name)} that contains it. "
                 "For example, your 'Call Date' column may contain the contact time."
             )
             mapping = {}
@@ -877,7 +921,7 @@ def choose_table(test_id, role, index, single=False):
         return prepared, {"file": display_name, "sha256": selected, "table": table, "mapping": mapping,
                           **{key: item[key] for key in ("source", "source_table", "source_account", "query_id") if key in item}}
     except (ValueError, TypeError, UnicodeError, ImportError) as exc:
-        st.error(f"Could not prepare {human(table).lower()}: {exc}")
+        st.error(f"Could not prepare {human(table).lower()}: {plain(exc)}")
         return None, None
 
 
@@ -1010,7 +1054,7 @@ def evidence(test_id):
                "scope_ref": scope_ref.strip(), "timezone": timezone}
     if st.button("Save evidence for this test", type="primary", disabled=not ready):
         if fingerprint(payload) != fingerprint(ss.prepared.get(test_id)):
-            invalidate_test(test_id, ss)
+            supersede_test(test_id, ss, "The evidence for this test changed")
         ss.prepared[test_id] = payload
         ss.stage = "Execute Test"
         rerun()
@@ -1021,6 +1065,8 @@ def execute_test(test_id):
     """Santosh procedure execution inside the auditor fieldwork stages."""
     with st.expander("Review test design & sources"):
         render_test_design(TESTS[test_id])
+    if available(test_id):
+        choose_method(test_id)
     method = chosen(ss, test_id)
     if method != DATA:
         if method == BOTH:
@@ -1039,7 +1085,7 @@ def execute_test(test_id):
             st.button("Review both results →", on_click=go, args=("Review",))
     spec = PROCEDURE_SPECS.get(test_id)
     if spec and spec.get("runner") != "manual" and spec.get("primary_fields"):
-        if test_id in {"TCPA-03", "TCPA-07"}:
+        if test_id in {"TCPA-03", "TCPA-07"} and choose_label_source(test_id) == AI_LABELS:
             from thirdcheck.app.model_review_view import render_slm_review
 
             def _scored(output, pipeline, proc_id=test_id):
@@ -1048,6 +1094,8 @@ def execute_test(test_id):
                     output,
                     pipeline.get("filename") or "uploaded",
                     sample=bool(pipeline.get("sample")),
+                    completeness=pipeline.get("completeness"),
+                    ai_review=pipeline.get("ai_review"),
                 )
 
             render_slm_review(test_id, on_scored=_scored)
@@ -1100,17 +1148,20 @@ def assess(test_id):
             if not output["report"]["results"]:
                 st.warning("No records were evaluated. Review the evidence requirements; this is not a clear result.")
                 return
-            invalidate_test(test_id, ss)
+            if not same_run(ss.runs.get(test_id), output):
+                supersede_test(test_id, ss, "The test was run again with different data or rules")
             ss.runs[test_id] = {**output, "sample": is_sample,
                                 "source": prepared.get("name", "Uploaded engagement evidence"),
                                 "run_at": utc_now(), "engagement": deepcopy(ss.engagement),
                                 "procedure_notes": ss.test_notes.get(test_id, ""),
                                 "procedure_snapshot": procedure_snapshot(test_id),
-                                "evidence_manifest": prepared.get("manifests", [])}
+                                "evidence_manifest": prepared.get("manifests", []),
+                                "completeness": None if is_sample else {
+                                    "confirmed": prepared["complete"], "reference": prepared["reference"]}}
             ss.stage = "Review"
             rerun()
         except (ValueError, TypeError, KeyError) as exc:
-            st.error(f"The check could not finish: {exc}")
+            st.error(f"The check could not finish: {plain(exc)}")
 
 
 def render_execution_context(test_id, run):
@@ -1971,36 +2022,38 @@ def render_generic_review(test_id, run):
         with st.container(border=True):
             bg, fg, _ = RESULT_STYLE[result["status"]]
             st.markdown(f'<div style="background:{bg};color:{fg};padding:12px 16px;border-radius:10px;font-weight:650">'
-                        f'{outcome_label(result["status"])} · {html.escape(result_title(test_id, result))}</div>',
+                        f'{outcome_label(result["status"])} · {html_text(result_title(test_id, result))}</div>',
                         unsafe_allow_html=True)
             st.caption(RESULT_MEANING[result["status"]])
             st.caption("Audit basis · " + TESTS[test_id]["provision"])
             disposition = review_disposition(test_id, result, bundle)
-            st.write(f"**Why this outcome** · {disposition}")
+            st.markdown(f"**Why this outcome** · {plain(disposition)}")
             if test_id == "TCPA-03":
                 communication, _campaign = tcpa03_rows(result, bundle)
                 extraction = tcpa03_extraction(communication)
                 label = str((communication or {}).get("purpose_label") or "").strip()
                 if label:
-                    st.write(f"**Extracted label:** {extracted_label_title(label)}")
-                message = str((extraction or {}).get("analysis", {}).get("text") or "").strip()
+                    st.write(f"**Extracted label:** {plain(extracted_label_title(label))}")
+                message = str((extraction or {}).get("analysis", {}).get("text") or (communication or {}).get("message_text") or "").strip()
                 span = str((extraction or {}).get("analysis", {}).get("evidence_span") or "").strip()
                 if message:
-                    st.write(f"**Message text:** {message}")
+                    st.markdown("**Message text:**")
+                    st.text(message)
                 if span:
-                    st.write(f"**Text used for the extracted label:** {span}")
+                    st.markdown(f"**Text used for the extracted label:** {plain(span)}")
             if test_id == "TCPA-07":
                 inbound, _case = tcpa07_rows(result, bundle)
                 extraction = slm_extraction_for("TCPA-07", inbound)
                 label = str((inbound or {}).get("revocation_label") or "").strip()
                 if label:
-                    st.write(f"**Extracted label:** {extracted_label_title(label)}")
+                    st.write(f"**Extracted label:** {plain(extracted_label_title(label))}")
                 message = str((extraction or {}).get("analysis", {}).get("text") or (inbound or {}).get("message_text") or "").strip()
                 span = str((extraction or {}).get("analysis", {}).get("evidence_span") or "").strip()
                 if message:
-                    st.write(f"**Message text:** {message}")
+                    st.markdown("**Message text:**")
+                    st.text(message)
                 if span:
-                    st.write(f"**Text used for the extracted label:** {span}")
+                    st.markdown(f"**Text used for the extracted label:** {plain(span)}")
             if test_id == "TCPA-17":
                 communication = None
                 for table, rows in related_source_rows(result, bundle):
@@ -2009,7 +2062,7 @@ def render_generic_review(test_id, run):
                         break
                 label = str((communication or {}).get("purpose_label") or "").strip()
                 if label:
-                    st.write(f"**Extracted label:** {extracted_label_title(label)}")
+                    st.write(f"**Extracted label:** {plain(extracted_label_title(label))}")
             if test_id == "TCPA-02":
                 population, controls = tcpa02_related_rows(result, bundle)
                 groups = [(table, rows) for table, rows in (("control_totals", controls), ("communications", population)) if rows]
@@ -2092,7 +2145,7 @@ def render_generic_review(test_id, run):
                     st.dataframe(readable_source_rows(rows), hide_index=True, width="stretch")
             refs = [ref for ref in result.get("evidence_refs") or [] if ref]
             if refs:
-                st.caption("Evidence references: " + ", ".join(refs))
+                st.caption("Evidence references: " + ", ".join(plain(ref) for ref in refs))
 
     render_result_output(test_id, run)
     if not displayed:
@@ -2111,11 +2164,13 @@ def render_generic_review(test_id, run):
             try:
                 record = review_record(test_id, subject_of(result), disposition, reviewer, note)
                 ss.result_reviews.setdefault(test_id, {})[row_key] = record
-                ss.conclusions.pop(test_id, None)
-                ss.notice = "Result review saved. Revisit the procedure conclusion if needed."
+                ss.notice = "Result review saved."
+                if test_id in ss.conclusions:
+                    ss.conclusions[test_id]["recheck"] = "A record decision changed after this conclusion was written."
+                    ss.notice += " Your conclusion was kept. Check that it still fits, then save it again."
                 rerun()
             except ValueError as exc:
-                st.error(str(exc))
+                st.error(plain(exc))
 
 
 def render_result_review(test_id, run):
@@ -2141,7 +2196,7 @@ def review(test_id):
             st.markdown("**Control evidence and observations**")
             st.text(ss.manual_evidence[test_id])
             if ss.skip_reasons.get(test_id):
-                st.write("**Reason for skipping analytics**", ss.skip_reasons[test_id])
+                st.markdown("**Reason for skipping analytics** · " + plain(ss.skip_reasons[test_id]))
         else:
             pending.append("record control evidence")
     if method == CONTROL and available(test_id) and not ss.skip_reasons.get(test_id):
@@ -2159,6 +2214,8 @@ def review(test_id):
     st.markdown("#### Procedure review note")
     st.caption("Record what you actually performed and what remains. This note is not an independent sign-off or proof of complete coverage.")
     previous = ss.conclusions.get(test_id, {})
+    if previous.get("recheck"):
+        st.warning(f"**Check your conclusion.** {previous['recheck']} Update it if needed, then save it again.")
     with st.form(f"conclusion_{test_id}"):
         if test_id == "TCPA-02":
             opts = ["Further evidence needed", "Ready with documented limitations", "Ready for testing"]
@@ -2197,6 +2254,9 @@ def review(test_id):
                     "or 'Further evidence needed' and document the impact on subsequent testing."
                 )
             else:
+                if previous and (previous.get("note"), previous.get("disposition")) != (note.strip(), disposition):
+                    ss.archived_work.append({"test_id": test_id, "archived_at": utc_now(),
+                                             "reason": "Conclusion revised", "conclusion": deepcopy(previous)})
                 ss.conclusions[test_id] = {"test_id": test_id, "historical_source": source.strip(), "coverage": coverage(ss, test_id), "disposition": disposition,
                                            "reviewer": reviewer.strip(), "note": note.strip(), "at": utc_now(),
                                            "evidence": ss.manual_evidence.get(test_id, ""),
@@ -2276,7 +2336,7 @@ def render_test():
         pop_conc = ss.conclusions.get("TCPA-02")
         if pop_conc and pop_conc.get("disposition") in {"Ready with documented limitations", "Further evidence needed"}:
             st.warning(
-                f"Inherited TCPA-02 population status: **{pop_conc['disposition']}** — {pop_conc.get('note', '')}"
+                f"Inherited TCPA-02 population status: **{pop_conc['disposition']}** — {plain(pop_conc.get('note', ''))}"
             )
     method = chosen(ss, test_id)
     st.caption(f"{test_id}  ·  {procedure_phase(test_id)}  ·  {test_status(test_id)}")
@@ -2316,7 +2376,8 @@ def render_workpapers():
     planned = [k for k in keys if k != "TCPA-01"]
     recorded = sum(k in ss.conclusions for k in planned)
     unresolved = [k for k in planned if k not in ss.conclusions or ss.conclusions[k]["disposition"] in
-                  {"Further work needed", "Further evidence needed", "Ready with documented limitations"}]
+                  {"Further work needed", "Further evidence needed", "Ready with documented limitations"}
+                  or ss.conclusions[k].get("recheck")]
     first, second, third = st.columns(3)
     first.metric("Reviews recorded", f"{recorded} / {len(planned)}")
     second.metric("Tests to follow up", len(unresolved))
@@ -2356,13 +2417,18 @@ def render_workpapers():
             st.caption("Older results are retained for traceability, not presented as current assessments.")
             st.json(ss.procedure_history)
             st.caption(f"{len(ss.archived_work)} superseded work record(s) included in the export.")
+            for entry in ss.archived_work:
+                old = entry.get("conclusion") or {}
+                if old.get("note"):
+                    st.text(f"{entry['test_id']} · {entry['reason']} · {str(entry.get('archived_at', ''))[:10]}\n"
+                            f"{old.get('disposition', '')} · {old.get('reviewer', '')}\n{old['note']}")
     st.subheader("Workpapers by test")
     for key in keys:
         with st.expander(f"{key} · {TESTS[key]['title']}"):
             show_period(key)
             st.caption(f"Control testing · {details[key]['control']}   /   Analytics · {details[key]['analytics']}")
             if details[key].get("skip_reason"):
-                st.write("**Reason for skipping analytics**", details[key]["skip_reason"])
+                st.markdown("**Reason for skipping analytics** · " + plain(details[key]["skip_reason"]))
             render_test_design(TESTS[key])
             if key in ss.runs:
                 run = ss.runs[key]
@@ -2373,21 +2439,21 @@ def render_workpapers():
                 if connected:
                     show_evidence_source(source.removesuffix(".csv"), source=connected["source"])
                 else:
-                    st.write("**Evidence source** · " + source)
+                    st.markdown("**Evidence source** · " + plain(source))
                 st.caption(" · ".join(f"{LABELS.get(k, k)} · {v:,}" for k, v in run["report"]["summary"].items() if v))
             if key in ss.manual_evidence:
                 st.text(ss.manual_evidence[key])
             if key in ss.conclusions:
                 record = ss.conclusions[key]
-                st.write(f"**{record['disposition']}** · {record['reviewer']}")
-                st.write(record["note"])
+                st.markdown(f"**{record['disposition']}** · {plain(record['reviewer'])}")
+                st.text(record["note"])
                 if record.get("historical_source"):
                     st.text("Historical source · " + record["historical_source"])
             if key in ss.runs:
                 show_output_columns()
                 st.download_button(
                     "Download test results", result_csv_bytes(key, ss.runs[key], st.context.timezone),
-                    f"{key}-results.csv", "text/csv", key=f"csv_{key}",
+                    f"{'PRACTICE-' if ss.runs[key].get('sample') else ''}{key}-results.csv", "text/csv", key=f"csv_{key}",
                 )
             if key == "TCPA-01":
                 st.button("Review scope", on_click=open_tcpa01_scoping)
@@ -2410,7 +2476,7 @@ with st.sidebar:
     st.markdown("## ◈ ThirdCheck")
     st.radio("Navigation", ["Audit Planning", "Fieldwork", "Reporting"], key="nav", label_visibility="collapsed")
     st.divider()
-    st.markdown(f"**{html.escape(ss.engagement['name'])}**")
+    st.markdown(f"**{plain(ss.engagement['name'])}**")
     st.caption(f"{ss.engagement['start']:%b %d} – {ss.engagement['end']:%b %d, %Y}")
     st.caption(f"{len(ss.selected_tests)} tests selected · {sum(len(slots) for slots in ss.procedure_uploads.values())} attached files")
     st.divider()

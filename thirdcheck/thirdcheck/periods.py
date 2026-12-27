@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .temporal import EvidenceIssue, instant
+from .temporal import EvidenceIssue, instant, local_day
 
 # Date of the assertion, not the date on which a supporting file was uploaded.
 POPULATIONS = {
@@ -19,6 +19,7 @@ POPULATIONS = {
     "TCPA-26": ("complaints", "received_at"),
     "TCPA-27": ("artifact_index", "created_at"),
 }
+OUTSIDE_PERIOD = "Event falls outside the selected audit period, using the local date in the record."
 GROUPED = {"TCPA-16", "TCPA-18", "TCPA-21", "TCPA-25"}
 
 
@@ -63,6 +64,14 @@ def event_day(row, field):
     return instant(value).date()
 
 
+def period_day(row, field):
+    """Local date used for the audit period. Rule versions still use the UTC date."""
+    value = row.get(field)
+    if field == "created_at" and isinstance(value, str) and len(value) == 10:
+        return date.fromisoformat(value)
+    return local_day(value, row.get("recipient_timezone"))
+
+
 def split_population(test, bundle):
     """Keep unsupported rows out of executors, including ones without internal date checks."""
     key = test["id"]
@@ -81,10 +90,11 @@ def split_population(test, bundle):
             # Preserve the executor's specific invalid-evidence checks.
             eligible.append(row)
             continue
-        if window and not (window["from"] <= str(day) <= window["through"]):
+        local = period_day(row, field)
+        if window and not (window["from"] <= str(local) <= window["through"]):
             held.append({"subject_type": table, "subject_id": row["id"], "status": "NOT_APPLICABLE",
-                         "reason": "Event falls outside the selected audit period (UTC).",
-                         "rule_version": "OUTSIDE_PERIOD", "event_date": str(day),
+                         "reason": OUTSIDE_PERIOD,
+                         "rule_version": "OUTSIDE_PERIOD", "event_date": str(local),
                          "evidence_refs": [row["evidence_ref"]] if row.get("evidence_ref") else []})
         elif rule_for(test, day):
             eligible.append(row)

@@ -8,6 +8,7 @@ import streamlit as st
 
 from thirdcheck.app.audit_period_view import future_notice
 from thirdcheck.app.engagement_ui import persist_engagement, rerun
+from thirdcheck.app.plain_text import html_text, plain
 from thirdcheck.app.scoping import (
     BUSINESS_UNIT_OPTIONS,
     CHANNEL_OPTIONS,
@@ -275,11 +276,11 @@ def _setup(ss, archive_work):
                     placeholder="Name of the person responsible for this engagement",
                 )
                 st.markdown("#### Review your engagement")
-                st.write(f"**{draft['name']}**")
-                st.write(draft["organization"])
+                st.markdown(f"**{plain(draft['name'])}**")
+                st.text(draft["organization"])
                 st.write(f"TCPA · {draft['start']:%b %d, %Y} – {draft['end']:%b %d, %Y}")
                 if draft.get("focus"):
-                    st.caption(draft["focus"])
+                    st.caption(plain(draft["focus"]))
                 if ss.engagement_saved:
                     st.caption("Changed engagement details move existing test work and prior scope confirmation to history for a fresh review; evidence files are retained.")
                 if st.form_submit_button("Save engagement & determine scope →", type="primary"):
@@ -658,7 +659,7 @@ def _test_program(ss, tests, manual, sources, save_procedure, archive_work, navi
     with left:
         st.markdown(
             '<div class="engagement-summary"><b>' + html.escape(e["name"]) + '</b><p>'
-            + html.escape(e["organization"]) + f' · TCPA</p><p>{e["start"]:%b %d} – {e["end"]:%b %d, %Y}'
+            + html_text(e["organization"]) + f' · TCPA</p><p>{e["start"]:%b %d} – {e["end"]:%b %d, %Y}'
             + ' · ' + html.escape(e["reviewer"]) + '</p></div>',
             unsafe_allow_html=True,
         )

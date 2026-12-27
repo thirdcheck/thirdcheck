@@ -23,7 +23,23 @@ def cell(value: object) -> str:
     )
 
 
-def render_report(report: dict) -> str:
+COUNT_CHECK = {
+    "EMPTY_POPULATION": "no records were supplied",
+    "UNRECONCILED": "record count not compared with an independent total",
+    "COUNT_MATCH_ONLY": "record count matches the independent total supplied",
+    "COUNT_MISMATCH": "record count does NOT match the independent total supplied",
+}
+
+
+def render_report(report: dict, single_test: str | None = None) -> str:
+    """Describe a run. With single_test, leave out tests that this run did not cover."""
+    coverage = [item for item in report["coverage"] if single_test in (None, item["test_id"])]
+    limitations = [item for item in report["limitations"]
+                   if not single_test or "catalog procedures were not selected" not in item]
+    reconciliation = report["population"]["count_reconciliation"]
+    if single_test:
+        reconciliation = COUNT_CHECK.get(reconciliation, reconciliation)
+        limitations.append(f"This workpaper covers only {single_test}. See engagement-report.html for the other tests.")
     lines = [
         "# Regulatory audit analytical workpaper",
         "",
@@ -32,7 +48,7 @@ def render_report(report: dict) -> str:
         "These are analytical dispositions, not a legal or audit opinion.",
         "",
         f"Supplied contacts: {report['population']['supplied_contacts']}. "
-        f"Reconciliation: {report['population']['count_reconciliation']}.",
+        f"Reconciliation: {reconciliation}.",
         f"Unique contacts with potential exceptions: {report['unique_contacts_with_potential_exceptions']}.",
         "Full-population assurance: NOT_ESTABLISHED.",
         "",
@@ -45,7 +61,7 @@ def render_report(report: dict) -> str:
         "| Test | Execution | No exception | Potential exception | Insufficient data | Review required | Not applicable | Assessment coverage |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
-    for item in report["coverage"]:
+    for item in coverage:
         counts = item["counts"]
         fraction = item["assessment_coverage"]
         percent = f"{fraction:.1%}" if fraction is not None else "—"
@@ -102,7 +118,7 @@ def render_report(report: dict) -> str:
         "## Limitations",
         "",
     ]
-    lines += [f"- {item}" for item in report["limitations"]]
+    lines += [f"- {item}" for item in limitations]
     return "\n".join(lines) + "\n"
 
 
@@ -269,6 +285,9 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"Workpapers: {args.output.resolve()}")
         return 0
+    except KeyboardInterrupt:
+        print("\nStopped.", file=sys.stderr)
+        return 130
     except (ValueError, OSError) as exc:
         print(f"thirdcheck: {exc}", file=sys.stderr)
         return 2

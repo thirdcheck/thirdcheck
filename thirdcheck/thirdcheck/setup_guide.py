@@ -79,7 +79,7 @@ def run(connect: str | None = None, ai: bool | None = None, anyway: bool = False
         print()
         try:
             install.setup(anyway)
-        except (ValueError, OSError) as exc:
+        except Exception as exc:  # Libraries that download files raise many kinds of error.
             print(f"\nAI suggestions are not set up. {exc}", file=sys.stderr)
             print("The rest of ThirdCheck works. To start it, run: thirdcheck app\n"
                   "To try AI again, run: thirdcheck setup")

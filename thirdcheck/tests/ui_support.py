@@ -38,6 +38,13 @@ def execute(app, key):
     click(app, "step_Execute Test")
 
 
+def confirm(app, key, reference="WP-1"):
+    """Say that the files are complete, as an auditor must for real evidence."""
+    app.radio(key="completeness_" + key).set_value("Yes, I checked").run()
+    app.text_input(key="coverage_ref_" + key).set_value(reference).run()
+    assert not app.exception, [e.message for e in app.exception]
+
+
 def attach(app, key, *, renamed=False, limit=None):
     files = sample_csv_downloads(key)
     assert len(app.file_uploader) == len(files)

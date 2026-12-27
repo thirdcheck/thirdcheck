@@ -14,9 +14,9 @@ from pathlib import Path
 
 from . import __version__
 from .catalog import load_catalog
-from .periods import bounds, result_version, rule_for, split_population
+from .periods import OUTSIDE_PERIOD, bounds, result_version, rule_for, split_population
 from .tables import TABLES, VIRTUAL_COMPLETENESS
-from .temporal import EvidenceIssue, instant, interval, text_field, zone
+from .temporal import EvidenceIssue, instant, interval, local_day, text_field, zone
 from .wave1 import WAVE1_EXECUTORS
 from .wave2 import WAVE2_EXECUTORS
 from .wave3 import WAVE3_EXECUTORS
@@ -309,9 +309,10 @@ def assess(contact: dict, test: dict, context: dict) -> dict:
         at = instant(contact.get("occurred_at"))
         window = context["bundle"].get("reconciliation", {})
         window = window.get("audit_period") if isinstance(window, dict) else None
-        if window and not (date.fromisoformat(window["from"]) <= at.date() <= date.fromisoformat(window["through"])):
-            return {**outcome("NOT_APPLICABLE", "Event falls outside the selected audit period (UTC)."),
-                    "event_date": str(at.date()), "rule_version": "OUTSIDE_PERIOD"}
+        day = local_day(contact["occurred_at"], contact.get("recipient_timezone"))
+        if window and not (date.fromisoformat(window["from"]) <= day <= date.fromisoformat(window["through"])):
+            return {**outcome("NOT_APPLICABLE", OUTSIDE_PERIOD),
+                    "event_date": str(day), "rule_version": "OUTSIDE_PERIOD"}
         text_field(contact, "evidence_ref")
         for field in ("caller_id", "recipient_id", "purpose", "channel"):
             text_field(contact, field)

@@ -30,6 +30,19 @@ def instant(value: object) -> datetime:
     return result.astimezone(timezone.utc)
 
 
+def local_day(value: object, timezone_name: object = None) -> date:
+    """The calendar date where the event happened, for deciding if it is in the audit period.
+
+    Uses the recipient's timezone when the record has a valid one, and otherwise the
+    UTC offset written in the timestamp. Only a timestamp given in UTC uses the UTC date.
+    """
+    moment = instant(value)
+    try:
+        return moment.astimezone(zone(timezone_name)).date()
+    except EvidenceIssue:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+
+
 def iso_date(value: object, field_name: str = "date") -> date:
     if not isinstance(value, str) or len(value.strip()) != 10:
         raise EvidenceIssue(f"Invalid {field_name}: expected YYYY-MM-DD")
